@@ -1,0 +1,42 @@
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parents[2] / "data"
+SOURCE = DATA / "source/rivers"
+WORLD = "world"
+WORLD_BOUNDS = (-180.0, -90.0, 180.0, 90.0)
+REGIONS = {
+    "recife": (-35.4, -8.6, -34.7, -7.5),
+    "fernando_de_noronha": (-32.70, -4.05, -32.15, -3.65),
+}
+DATASETS = (WORLD, *REGIONS)
+REGION_LEVEL = 14
+REGION_DECIMALS = 7
+WORLD_DECIMALS = 5
+WORLD_LEVELS = {
+    3: {"maximum_rank": 6, "simplification_degrees": 0.02},
+    6: {"maximum_rank": None, "simplification_degrees": 0.0},
+}
+NATURAL_EARTH_RIVERS = (
+    "ne_10m_rivers_lake_centerlines",
+    "ne_10m_rivers_australia",
+    "ne_10m_rivers_europe",
+    "ne_10m_rivers_north_america",
+)
+NATURAL_EARTH_LAKES = (
+    "ne_10m_lakes",
+    "ne_10m_lakes_australia",
+    "ne_10m_lakes_europe",
+    "ne_10m_lakes_north_america",
+)
+
+
+def natural_earth_path(layer: str) -> Path:
+    return SOURCE / f"natural_earth/{layer}.zip"
+
+
+def openstreetmap_path(region: str) -> Path:
+    return SOURCE / f"openstreetmap/{region}.json.gz"
+
+
+def output_path(dataset: str) -> Path:
+    return DATA / "rivers" if dataset == WORLD else DATA / f"regions/{dataset}/rivers"
