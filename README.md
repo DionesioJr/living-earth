@@ -107,7 +107,7 @@ Each dataset has its own license. Some require attribution, some require share-a
 | 5 | City enrichment: generated buildings replaced by our own models, keeping their geographic identity |
 | 6 | Planetary scale and gameplay: streets, buildings and vegetation worldwide, satellite imagery, water surface, diving and boats, atmosphere, day/night cycle, sun and moon, ground vehicles and aircraft with physics, live weather, wind and clouds, traffic and characters, MCP server |
 
-This order prevails over the one in section 9 of the [vision document](./docs/world-engine-visao-tecnica.md) (in Portuguese).
+This order prevails over the one in section 9 of the [vision document](./docs/world-engine-technical-vision.md) (in Portuguese).
 
 ## Tech Stack
 
@@ -125,7 +125,7 @@ Candidate stack, not final. Each choice will be confirmed by performance, compat
 | 3D models | glTF / GLB, Blender |
 | Object storage | S3 compatible or MinIO |
 
-Full list and reasoning in section 5 of the [vision document](./docs/world-engine-visao-tecnica.md) (in Portuguese).
+Full list and reasoning in section 5 of the [vision document](./docs/world-engine-technical-vision.md) (in Portuguese).
 
 ## Contributing
 

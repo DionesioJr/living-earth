@@ -107,7 +107,7 @@ Cada base de dados tem sua própria licença. Algumas exigem atribuição, outra
 | 5 | Enriquecimento de cidade: edificações geradas substituídas por modelos próprios, mantendo a identidade geográfica |
 | 6 | Escala planetária e gameplay: ruas, edificações e vegetação no mundo todo, imagens de satélite, superfície da água, mergulho e embarcações, atmosfera, ciclo dia e noite, sol e lua, veículos terrestres e aeronaves com física, clima, vento e nuvens em tempo real, tráfego e personagens, servidor MCP |
 
-Esta ordem prevalece sobre a da seção 9 do [documento de visão](./docs/world-engine-visao-tecnica.md).
+Esta ordem prevalece sobre a da seção 9 do [documento de visão](./docs/world-engine-technical-vision.md).
 
 ## Stack Técnica
 
@@ -125,7 +125,7 @@ Stack candidata, não definitiva. Cada escolha será confirmada por testes de de
 | Modelos 3D | glTF / GLB, Blender |
 | Armazenamento de objetos | S3 compatível ou MinIO |
 
-Lista completa e justificativas na seção 5 do [documento de visão](./docs/world-engine-visao-tecnica.md).
+Lista completa e justificativas na seção 5 do [documento de visão](./docs/world-engine-technical-vision.md).
 
 ## Contribuindo
 
