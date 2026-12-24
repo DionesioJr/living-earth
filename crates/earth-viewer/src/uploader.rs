@@ -6,8 +6,9 @@ use earth_core::lod::TileDetail;
 use earth_core::mesh::{GroundGrid, TerrainMesh};
 use earth_core::tile::TileId;
 
+use crate::layers::tiles::{GroundBuffer, TileMesh};
 use crate::loader::LoadedTile;
-use crate::renderer::{Gpu, GroundBuffer, TileMesh};
+use crate::renderer::Gpu;
 
 const KEPT_GROUND_ROWS: usize = 96;
 

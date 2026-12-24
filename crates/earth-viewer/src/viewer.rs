@@ -18,13 +18,15 @@ use crate::body_style::{self, SATURN_RING_OUTER_M};
 use crate::camera::{Camera, CameraMode, MIN_CLEARANCE_M, Pose, VERTICAL_FOV};
 use crate::clock::Clock;
 use crate::format;
+use crate::layers::bodies::{
+    BodyInstance, KIND_EMISSIVE, KIND_GLOW, KIND_LIT, KIND_MARKER, KIND_RING,
+};
+use crate::layers::orbits::LineVertex;
+use crate::layers::tiles::TileMesh;
 use crate::loader::{Job, LoadedTile, Loader, LoaderEvent, TerrainFolders};
 use crate::menu::{Action, Menu, MenuKind, MenuState};
 use crate::places::Place;
-use crate::renderer::{
-    BodyInstance, Environment, Frame, Gpu, KIND_EMISSIVE, KIND_GLOW, KIND_LIT, KIND_MARKER,
-    KIND_RING, LineVertex, Renderer, TileMesh,
-};
+use crate::renderer::{Environment, Frame, Gpu, Renderer};
 use crate::uploader::Uploader;
 use crate::walker::Motion;
 

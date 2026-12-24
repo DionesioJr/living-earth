@@ -3,6 +3,7 @@ mod camera;
 mod clock;
 mod format;
 mod helicopter;
+mod layers;
 mod loader;
 mod menu;
 mod offscreen;
