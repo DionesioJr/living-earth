@@ -21,7 +21,7 @@ from sources import (
 )
 
 GLOBAL_LEVELS = range(8)
-GLOBAL_OUTPUT = DATA / "terrain_water"
+GLOBAL_OUTPUT = DATA / "water"
 BLOCK_PIXELS = 1024
 CLASSES = {"land": LAND, "ocean": OCEAN, "lake": LAKE, "river": RIVER, "unknown": UNKNOWN}
 CLASS_VALUES = np.array(list(CLASSES.values()), np.uint8)

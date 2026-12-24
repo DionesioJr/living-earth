@@ -106,7 +106,7 @@ def compare_places(root: Path, level: int, source: GebcoArchive) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verifica os blocos de relevo publicados.")
     parser.add_argument("--archive", type=Path, default=Path.home() / "earth-terrain-work/gebco_2026_geotiff.zip")
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "data/terrain")
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[3] / "data/terrain")
     parser.add_argument("--levels", type=int, nargs="*")
     parser.add_argument("--places", action="store_true")
     options = parser.parse_args()

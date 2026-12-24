@@ -19,6 +19,15 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 
 - Só código e documentação entram no Git. Dados baixados ou gerados (`data/`) ficam apenas na pasta do jogo.
 
+## Nomes de pastas
+
+Cada assunto tem um nome só, igual em todo lugar: `terrain`, `water`, `rivers`, `streets`, `buildings`, `places`, `weather`.
+
+- `pipelines/<assunto>`: código que gera. Quando planeta e regiões têm geradores diferentes, `global` e `regional` dentro dele.
+- `data/<assunto>`: resultado do planeta.
+- `data/regions/<região>/<assunto>`: resultado da região.
+- `data/source/<fonte ou assunto>`: arquivo original baixado.
+
 ## Histórico e pendências
 
 - Entrega com commit entra no [`changelog.md`](./changelog.md). O que falta, com status, fica no [`backlog.md`](./backlog.md). Os dois são atualizados na mesma hora da mudança, pela sessão que coordena.

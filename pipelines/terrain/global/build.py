@@ -127,7 +127,7 @@ def publish_metadata(output: Path, max_level: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera os blocos de relevo a partir do GEBCO_2026.")
     parser.add_argument("--archive", type=Path, default=Path.home() / "earth-terrain-work/gebco_2026_geotiff.zip")
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "data/terrain")
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[3] / "data/terrain")
     parser.add_argument("--max-level", type=int, choices=range(8), default=7)
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
