@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/earth-core", "crates/earth-viewer"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+half = { version = "2", features = ["bytemuck"] }
+glam = { version = "0.34", features = ["bytemuck"] }
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
