@@ -10,6 +10,8 @@
 - Só entra o que já tem commit. O que falta fica em [`backlog.md`](./backlog.md).
 
 ## 24/12/2026
+- Prédios em 3D sobre o relevo do Recife, arredores e Fernando de Noronha, com a altura da fonte. Sem altura na fonte, aparecem em cinza com 3 m, e a tela avisa. Carregam conforme a distância, e a tecla B liga e desliga (`earth-core::buildings`, `earth-viewer/src/buildings.rs`).
+- Desenho separado em camadas, um arquivo por assunto, para as próximas etapas andarem sem disputar os mesmos arquivos (`earth-viewer/src/layers`).
 - Fluidez: de cerca de 20 para 60 FPS voando sobre o Recife em tela cheia. O programa desenha oito vezes menos triângulos, prepara o relevo em volta da câmera e à frente do voo, e envia os blocos aos poucos para não engasgar ao girar (`earth-core::lod`, `uploader.rs`).
 - Modo helicóptero, que mantém a altura sobre o chão e desvia dos morros, e passeio automático pelo litoral, pelo Capibaribe e pelos morros do Recife, na lista de lugares (`helicopter.rs`).
 - Ícone na janela, na barra de tarefas e no executável (`build.rs`, `window.rs`).
