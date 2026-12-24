@@ -5,7 +5,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 ## Preferências do usuário
 
 - Idioma: português do Brasil, em texto e em voz.
-- Voz: suave e feminina, sempre em português do Brasil. Usar desde o início da chamada e manter se a linha cair e voltar.
+- Voz: suave e feminina, sempre em português do Brasil. Falar um pouco mais rápido e ser breve. Usar desde o início da chamada e manter se a linha cair e voltar.
 - Em chamada, contar sempre em voz alta o que apareceu na tela, em resumo, sem pedir que o usuário leia.
 
 ## Idioma do código
@@ -18,3 +18,18 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 ## Git
 
 - Só código e documentação entram no Git. Dados baixados ou gerados (`data/`) ficam apenas na pasta do jogo.
+
+## Histórico e pendências
+
+- Entrega com commit entra no [`changelog.md`](./changelog.md). O que falta, com status, fica no [`backlog.md`](./backlog.md). Os dois são atualizados na mesma hora da mudança, pela sessão que coordena.
+
+## Divisão do trabalho entre as contas
+
+Vale só para a sessão do Windows, que coordena. Quem recebe uma tarefa executa por conta própria, sem delegar.
+
+- A sessão do Windows coordena, confere, faz os commits e abre as janelas para o usuário. A execução vai para as contas do WSL, Ubuntu e Debian.
+- Tarefa nova vai para a conta com menor uso na sessão de 5 horas. Quando os usos se igualam, dividir entre as duas.
+- Tarefa delegada usa por padrão o modelo Sonnet 5.6 com esforço médio, salvo pedido diferente do usuário.
+- A conta do Windows também pode executar, com subagente, quando o usuário pedir ou quando as outras estiverem perto do limite.
+- Tarefa iniciada termina na conta em que começou.
+- Duas tarefas nunca editam os mesmos arquivos ao mesmo tempo.
