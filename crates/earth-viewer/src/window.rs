@@ -220,6 +220,7 @@ impl App {
             Key::Named(NamedKey::ArrowUp) => viewer.clock.step(24.0 * HOUR_SECONDS),
             Key::Named(NamedKey::ArrowDown) => viewer.clock.step(-24.0 * HOUR_SECONDS),
             Key::Character(key) => match key.to_lowercase().as_str() {
+                "b" => viewer.perform(Action::ToggleBuildings),
                 "c" => viewer.cycle_mode(),
                 "e" => viewer.perform(Action::CycleExaggeration),
                 "g" => viewer.perform(Action::OpenPlaces),

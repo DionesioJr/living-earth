@@ -1,4 +1,5 @@
 mod body_style;
+mod buildings;
 mod camera;
 mod clock;
 mod format;
@@ -67,8 +68,7 @@ fn start() -> Result<(), String> {
         camera.land();
     }
     let clock = options.time.map_or_else(Clock::live, Clock::fixed);
-    let mut viewer = Viewer::new(terrain_folders(), camera, clock, options.exaggeration)
-        .map_err(|error| error.to_string())?;
+    let mut viewer = Viewer::new(terrain_folders(), camera, clock, options.exaggeration)?;
     match options.focus {
         Some(Focus::Body(body)) => viewer.travel_to(body),
         Some(Focus::System) => viewer.show_system(),

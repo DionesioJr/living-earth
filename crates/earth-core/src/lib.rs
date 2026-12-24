@@ -1,3 +1,5 @@
+pub mod buildings;
+pub mod data_file;
 pub mod geodesy;
 pub mod lod;
 pub mod mesh;
@@ -6,3 +8,4 @@ pub mod terrain;
 pub mod tide;
 pub mod tile;
 pub mod time;
+pub mod vector_tiles;

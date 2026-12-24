@@ -1,0 +1,372 @@
+use std::path::{Path, PathBuf};
+
+use bytemuck::{Pod, Zeroable};
+use earcut::Earcut;
+use glam::{DVec2, DVec3};
+use serde::Deserialize;
+
+use crate::data_file::{DataError, open_layers, region_folders};
+use crate::geodesy::{EnuFrame, Geodetic};
+use crate::tile::TileId;
+use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
+
+pub const UNKNOWN_HEIGHT_M: f64 = 3.0;
+const FOUNDATION_M: f64 = 3.0;
+const SHORTEST_WALL_M: f64 = 0.01;
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Building {
+    #[serde(rename = "height")]
+    pub source_height_m: Option<f64>,
+    #[serde(rename = "min_height")]
+    pub clearance_m: Option<f64>,
+    pub rings: Vec<Vec<LongitudeLatitude>>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct BuildingTile {
+    pub buildings: Vec<Building>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct BuildingMetadata {
+    pub attribution: String,
+    pub level: u8,
+    pub encoding: String,
+    pub bounds: [f64; 4],
+}
+
+pub struct BuildingStore {
+    layers: Vec<(PathBuf, BuildingMetadata)>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct BuildingVertex {
+    pub position: [i16; 3],
+    pub above_ground: i16,
+    pub normal: [i8; 3],
+    pub has_known_height: i8,
+}
+
+pub struct BuildingMesh {
+    pub center: DVec3,
+    pub axes: [DVec3; 3],
+    pub reach: DVec3,
+    pub vertices: Vec<BuildingVertex>,
+    pub indices: Vec<u32>,
+}
+
+struct Corner {
+    position: DVec3,
+    above_ground: f64,
+    normal: DVec3,
+    has_known_height: bool,
+}
+
+struct MeshBuilder {
+    frame: EnuFrame,
+    earcut: Earcut<f64>,
+    corners: Vec<Corner>,
+    indices: Vec<u32>,
+}
+
+impl BuildingMetadata {
+    pub fn contains(&self, latitude: f64, longitude: f64) -> bool {
+        let [west, south, east, north] = self.bounds;
+        (west..=east).contains(&longitude) && (south..=north).contains(&latitude)
+    }
+
+    fn touches(&self, tile: TileId) -> bool {
+        let [west, south, east, north] = self.bounds;
+        let area = tile.bounds();
+        tile.level == self.level
+            && west < area.east()
+            && area.west < east
+            && south < area.north
+            && area.south() < north
+    }
+}
+
+impl BuildingStore {
+    pub fn open(regions: &Path) -> Result<Self, DataError> {
+        Ok(Self {
+            layers: open_layers(
+                region_folders(regions, "buildings")?,
+                |metadata: &BuildingMetadata| encoding_problem(&metadata.encoding),
+            )?,
+        })
+    }
+
+    pub fn metadata(&self) -> impl Iterator<Item = &BuildingMetadata> {
+        self.layers.iter().map(|(_, metadata)| metadata)
+    }
+
+    pub fn covers(&self, tile: TileId) -> bool {
+        self.metadata().any(|metadata| metadata.touches(tile))
+    }
+
+    pub fn load(&self, tile: TileId) -> Result<BuildingTile, DataError> {
+        let mut merged = BuildingTile::default();
+        for (folder, metadata) in &self.layers {
+            if metadata.touches(tile)
+                && let Some(found) = read_tile::<BuildingTile>(folder, tile)?
+            {
+                merged.buildings.extend(found.buildings);
+            }
+        }
+        Ok(merged)
+    }
+}
+
+impl BuildingMesh {
+    pub fn build(
+        tile: TileId,
+        buildings: &[Building],
+        smallest_size_m: f64,
+        ground_m: impl Fn(f64, f64) -> f64,
+    ) -> Self {
+        let bounds = tile.bounds();
+        let frame = Geodetic::new(bounds.latitude(0.5), bounds.longitude(0.5), 0.0).enu_frame();
+        let mut builder = MeshBuilder {
+            frame,
+            earcut: Earcut::new(),
+            corners: Vec::new(),
+            indices: Vec::new(),
+        };
+        for building in buildings {
+            builder.add(building, smallest_size_m, &ground_m);
+        }
+        let reach = builder
+            .corners
+            .iter()
+            .fold(DVec3::ONE, |reach, corner| reach.max(corner.position.abs()));
+        let quantize = |value: f64| (value.clamp(-1.0, 1.0) * f64::from(i16::MAX)).round() as i16;
+        let vertices = builder
+            .corners
+            .iter()
+            .map(|corner| BuildingVertex {
+                position: (corner.position / reach).to_array().map(quantize),
+                above_ground: quantize(corner.above_ground / reach.z),
+                normal: corner
+                    .normal
+                    .to_array()
+                    .map(|value| (value * f64::from(i8::MAX)).round() as i8),
+                has_known_height: if corner.has_known_height { i8::MAX } else { 0 },
+            })
+            .collect();
+        Self {
+            center: frame.origin,
+            axes: [frame.east, frame.north, frame.up],
+            reach,
+            vertices,
+            indices: builder.indices,
+        }
+    }
+}
+
+impl MeshBuilder {
+    fn add(
+        &mut self,
+        building: &Building,
+        smallest_size_m: f64,
+        ground_m: &impl Fn(f64, f64) -> f64,
+    ) {
+        let height = building.source_height_m.unwrap_or(UNKNOWN_HEIGHT_M);
+        let rings: Vec<Vec<DVec2>> = building
+            .rings
+            .iter()
+            .map(|ring| self.flatten(ring))
+            .collect();
+        let Some(outline) = rings.first().filter(|ring| ring.len() >= 3) else {
+            return;
+        };
+        let (lowest, highest) = outline.iter().fold(
+            (DVec2::INFINITY, DVec2::NEG_INFINITY),
+            |(lowest, highest), point| (lowest.min(*point), highest.max(*point)),
+        );
+        if (height * lowest.distance(highest)).sqrt() < smallest_size_m {
+            return;
+        }
+        let grounds: Vec<f64> = building.rings[0]
+            .iter()
+            .map(|[longitude, latitude]| ground_m(*latitude, *longitude))
+            .collect();
+        let lowest_ground = grounds.iter().copied().fold(f64::INFINITY, f64::min);
+        let ground = grounds.iter().sum::<f64>() / grounds.len() as f64;
+        let bottom = match building.clearance_m.filter(|clearance| *clearance < height) {
+            Some(clearance) => ground + clearance,
+            None => lowest_ground - FOUNDATION_M,
+        };
+        let top = ground + height;
+        let is_known = building.source_height_m.is_some();
+        for ring in &rings {
+            self.add_walls(ring, [bottom, top], ground, is_known);
+        }
+        self.add_roof(&rings, top, ground, is_known);
+    }
+
+    fn flatten(&self, ring: &[LongitudeLatitude]) -> Vec<DVec2> {
+        let mut points: Vec<DVec2> = ring
+            .iter()
+            .map(|[longitude, latitude]| {
+                let position = Geodetic::new(*latitude, *longitude, 0.0).to_ecef();
+                self.frame.from_ecef(position).truncate()
+            })
+            .collect();
+        if points.len() > 1 && points.first() == points.last() {
+            points.pop();
+        }
+        points
+    }
+
+    fn add_walls(&mut self, ring: &[DVec2], [bottom, top]: [f64; 2], ground: f64, is_known: bool) {
+        for (index, start) in ring.iter().enumerate() {
+            let end = ring[(index + 1) % ring.len()];
+            let along = end - *start;
+            if along.length() < SHORTEST_WALL_M {
+                continue;
+            }
+            let normal = DVec2::new(along.y, -along.x).normalize().extend(0.0);
+            let first = self.corners.len() as u32;
+            for (point, height) in [(*start, bottom), (end, bottom), (end, top), (*start, top)] {
+                self.corners.push(Corner {
+                    position: point.extend(height),
+                    above_ground: height - ground,
+                    normal,
+                    has_known_height: is_known,
+                });
+            }
+            self.indices
+                .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
+        }
+    }
+
+    fn add_roof(&mut self, rings: &[Vec<DVec2>], top: f64, ground: f64, is_known: bool) {
+        let points: Vec<[f64; 2]> = rings
+            .iter()
+            .flatten()
+            .map(|point| point.to_array())
+            .collect();
+        let holes: Vec<u32> = rings
+            .iter()
+            .scan(0, |count, ring| {
+                *count += ring.len() as u32;
+                Some(*count)
+            })
+            .take(rings.len() - 1)
+            .collect();
+        let mut triangles: Vec<u32> = Vec::new();
+        self.earcut.earcut_slice(&points, &holes, &mut triangles);
+        let first = self.corners.len() as u32;
+        for [a, b, c] in triangles.as_chunks::<3>().0 {
+            let [start, middle, end] =
+                [a, b, c].map(|index| DVec2::from_array(points[*index as usize]));
+            let is_counterclockwise = (middle - start).perp_dot(end - start) > 0.0;
+            let (b, c) = if is_counterclockwise { (b, c) } else { (c, b) };
+            self.indices.extend([a, b, c].map(|index| first + index));
+        }
+        self.corners.extend(points.iter().map(|point| Corner {
+            position: DVec2::from_array(*point).extend(top),
+            above_ground: top - ground,
+            normal: DVec3::Z,
+            has_known_height: is_known,
+        }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data_file::tests::{Folder, deflate, real_data};
+
+    const COURTYARD: &str = r#"{"buildings":[{"id":"a","name":null,"kind":null,"height":20.0,"height_source":"measured","floors":null,"min_height":null,
+        "rings":[[[-34.9,-8.12],[-34.8996,-8.12],[-34.8996,-8.1196],[-34.9,-8.1196],[-34.9,-8.12]],
+                 [[-34.8999,-8.1199],[-34.8999,-8.1197],[-34.8997,-8.1197],[-34.8997,-8.1199],[-34.8999,-8.1199]]]}]}"#;
+
+    fn courtyard() -> (TileId, BuildingTile) {
+        (
+            TileId::containing(14, -8.1198, -34.8998),
+            serde_json::from_str(COURTYARD).unwrap(),
+        )
+    }
+
+    fn position(mesh: &BuildingMesh, index: u32) -> DVec3 {
+        let [x, y, z] = mesh.vertices[index as usize].position.map(f64::from);
+        DVec3::new(x, y, z) / f64::from(i16::MAX) * mesh.reach
+    }
+
+    #[test]
+    fn triangles_face_the_same_way_as_their_normals() {
+        let (tile, content) = courtyard();
+        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 5.0);
+        let mut roof_area = 0.0;
+        for triangle in mesh.indices.as_chunks::<3>().0 {
+            let [a, b, c] = triangle.map(|index| position(&mesh, index));
+            let normal = mesh.vertices[triangle[0] as usize].normal.map(f64::from);
+            let facing = (b - a).cross(c - a);
+            assert!(facing.dot(DVec3::from_array(normal)) > 0.0);
+            if normal[2] > 0.0 {
+                roof_area += facing.length() / 2.0;
+            }
+        }
+        let expected = 44.07 * 44.23 * 0.75;
+        assert!((roof_area - expected).abs() < 15.0, "{roof_area}");
+    }
+
+    #[test]
+    fn stands_on_the_ground_with_the_height_from_the_source() {
+        let (tile, content) = courtyard();
+        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 5.0);
+        let heights: Vec<f64> = (0..mesh.vertices.len() as u32)
+            .map(|index| position(&mesh, index).z)
+            .collect();
+        let highest = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let lowest = heights.iter().copied().fold(f64::INFINITY, f64::min);
+        assert!((highest - 25.0).abs() < 0.01);
+        assert!((lowest - (5.0 - FOUNDATION_M)).abs() < 0.01);
+        assert!(mesh.vertices.iter().all(|v| v.has_known_height == i8::MAX));
+    }
+
+    #[test]
+    fn unknown_heights_are_marked_and_small_buildings_can_be_skipped() {
+        let (tile, mut content) = courtyard();
+        content.buildings[0].source_height_m = None;
+        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 0.0);
+        assert!(mesh.vertices.iter().all(|v| v.has_known_height == 0));
+        let distant = BuildingMesh::build(tile, &content.buildings, 25.0, |_, _| 0.0);
+        assert!(distant.indices.is_empty());
+    }
+
+    #[test]
+    fn reads_only_the_covered_tiles() {
+        let folder = Folder::new();
+        let (tile, content) = courtyard();
+        folder.write(
+            "recife/buildings/metadata.json",
+            br#"{"attribution":"a","level":14,"encoding":"zlib-json","bounds":[-35.4,-8.6,-34.7,-7.5]}"#,
+        );
+        folder.write(
+            &format!("recife/buildings/{}/{}.bin", tile.x, tile.y),
+            &deflate(COURTYARD.as_bytes()),
+        );
+        let store = BuildingStore::open(&folder.0).unwrap();
+        assert!(store.covers(tile));
+        assert!(!store.covers(TileId::containing(14, 0.0, 0.0)));
+        assert_eq!(store.load(tile).unwrap(), content);
+        let empty = store.load(tile.neighbor(1, 0).unwrap()).unwrap();
+        assert_eq!(empty, BuildingTile::default());
+    }
+
+    #[test]
+    #[ignore = "precisa da pasta data, indicada em EARTH_DATA"]
+    fn real_boa_viagem_has_tall_buildings() {
+        let store = BuildingStore::open(&real_data().join("regions")).unwrap();
+        let tile = TileId::containing(14, -8.12, -34.899);
+        let content = store.load(tile).unwrap();
+        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 0.0);
+        assert!(content.buildings.len() > 500);
+        assert!((80.0..200.0).contains(&mesh.reach.z), "{}", mesh.reach.z);
+        assert!(mesh.reach.truncate().max_element() < 2_000.0);
+    }
+}

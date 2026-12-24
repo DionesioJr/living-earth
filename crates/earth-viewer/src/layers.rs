@@ -1,4 +1,5 @@
 pub mod bodies;
+pub mod buildings;
 pub mod orbits;
 pub mod sky;
 pub mod terrain;

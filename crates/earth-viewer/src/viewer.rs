@@ -3,24 +3,25 @@ mod hud;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use earth_core::buildings::BuildingStore;
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid};
 use earth_core::lod::{self, DrawTile, LodView, TileDetail};
 use earth_core::mesh::TerrainMesh;
 use earth_core::solar::{Body, SolarSystem};
-use earth_core::terrain::{
-    HIGHEST_ELEVATION_M, Heightfield, LOWEST_ELEVATION_M, TerrainCatalog, TerrainError,
-};
+use earth_core::terrain::{HIGHEST_ELEVATION_M, Heightfield, LOWEST_ELEVATION_M, TerrainCatalog};
 use earth_core::tide::{EquilibriumTide, TideModel};
 use earth_core::tile::TileId;
 use glam::{DVec3, Vec3};
 
 use crate::body_style::{self, SATURN_RING_OUTER_M};
+use crate::buildings::Buildings;
 use crate::camera::{Camera, CameraMode, MIN_CLEARANCE_M, Pose, VERTICAL_FOV};
 use crate::clock::Clock;
 use crate::format;
 use crate::layers::bodies::{
     BodyInstance, KIND_EMISSIVE, KIND_GLOW, KIND_LIT, KIND_MARKER, KIND_RING,
 };
+use crate::layers::buildings::BuildingBlock;
 use crate::layers::orbits::LineVertex;
 use crate::layers::tiles::TileMesh;
 use crate::loader::{Job, LoadedTile, Loader, LoaderEvent, TerrainFolders};
@@ -99,6 +100,7 @@ pub struct Viewer {
     pub keys: Keys,
     uses_real_sun: bool,
     shows_sea: bool,
+    shows_buildings: bool,
     menu_areas: Vec<Rect>,
     last_pose: Option<Pose>,
     velocity: DVec3,
@@ -106,6 +108,7 @@ pub struct Viewer {
     exaggeration: f64,
     loader: Loader,
     uploader: Uploader,
+    buildings: Buildings,
     catalog: TerrainCatalog,
     generation: u64,
     problem: Option<String>,
@@ -181,8 +184,13 @@ impl Viewer {
         camera: Camera,
         clock: Clock,
         exaggeration: f64,
-    ) -> Result<Self, TerrainError> {
-        let store = folders.open()?;
+    ) -> Result<Self, String> {
+        let store = folders.open().map_err(|error| error.to_string())?;
+        let buildings = BuildingStore::open(&folders.regions).map_err(|error| error.to_string())?;
+        let buildings = Buildings::start(
+            buildings,
+            folders.open().map_err(|error| error.to_string())?,
+        );
         Ok(Self {
             camera,
             cursor: (0.0, 0.0),
@@ -194,6 +202,7 @@ impl Viewer {
             keys: Keys::default(),
             uses_real_sun: true,
             shows_sea: true,
+            shows_buildings: true,
             menu_areas: Vec::new(),
             last_pose: None,
             velocity: DVec3::ZERO,
@@ -202,6 +211,7 @@ impl Viewer {
             catalog: store.catalog().clone(),
             loader: Loader::start(folders, store),
             uploader: Uploader::start(),
+            buildings,
             generation: 0,
             problem: None,
             tiles: HashMap::new(),
@@ -284,6 +294,7 @@ impl Viewer {
             Action::EnterMode(mode) => self.enter_mode(mode),
             Action::ToggleRealSun => self.uses_real_sun = !self.uses_real_sun,
             Action::ToggleSea => self.shows_sea = !self.shows_sea,
+            Action::ToggleBuildings => self.shows_buildings = !self.shows_buildings,
             Action::ToggleOrbits => self.shows_orbits = !self.shows_orbits,
             Action::CycleExaggeration => self.cycle_exaggeration(),
             Action::ReturnToNow => self.clock.return_to_now(),
@@ -347,6 +358,7 @@ impl Viewer {
             mode: self.camera.mode(),
             uses_real_sun: self.uses_real_sun,
             shows_sea: self.shows_sea,
+            shows_buildings: self.shows_buildings,
             shows_orbits: self.shows_orbits,
             exaggeration: self.exaggeration,
             is_live: self.clock.is_live(),
@@ -368,11 +380,17 @@ impl Viewer {
             .iter()
             .map(|tile| TerrainMesh::surface_index_count(tile.stride) / 3)
             .sum();
+        let building_triangles: usize = self
+            .buildings
+            .drawn()
+            .map(BuildingBlock::triangle_count)
+            .sum();
         format!(
-            "Blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões",
+            "Blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões, prédios: {} milhões",
             self.drawn.len(),
             self.tiles.len(),
-            format::number(triangles as f64 / 1.0e6, 1)
+            format::number(triangles as f64 / 1.0e6, 1),
+            format::number(building_triangles as f64 / 1.0e6, 1)
         )
     }
 
@@ -528,7 +546,13 @@ impl Viewer {
                 .map(|tile| Job::Mesh(*tile)),
         );
         self.drawn = selection.draw;
-        self.pending = jobs.len() + uploading;
+        self.buildings.update(
+            gpu,
+            pose.eye,
+            &frustum_normals(&pose, width / height),
+            self.shows_buildings && on_earth,
+        );
+        self.pending = jobs.len() + uploading + self.buildings.pending();
         self.loader.request(jobs);
         self.evict();
 
@@ -562,6 +586,7 @@ impl Viewer {
                 .iter()
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
+            buildings: self.buildings.drawn().collect(),
             bodies,
             overlays,
             lines: orbit_lines(&system, &pose),

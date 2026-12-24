@@ -17,6 +17,7 @@ pub enum Action {
     EnterMode(CameraMode),
     ToggleRealSun,
     ToggleSea,
+    ToggleBuildings,
     ToggleOrbits,
     CycleExaggeration,
     ReturnToNow,
@@ -36,6 +37,7 @@ pub struct MenuState {
     pub mode: CameraMode,
     pub uses_real_sun: bool,
     pub shows_sea: bool,
+    pub shows_buildings: bool,
     pub shows_orbits: bool,
     pub exaggeration: f64,
     pub is_live: bool,
@@ -120,6 +122,11 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
             Action::ToggleRealSun,
         ),
         switch("Superfície do mar (M)", state.shows_sea, Action::ToggleSea),
+        switch(
+            "Prédios (B)",
+            state.shows_buildings,
+            Action::ToggleBuildings,
+        ),
         switch(
             "Linhas de órbita (O)",
             state.shows_orbits,

@@ -8,6 +8,7 @@ use wgpu_text::{BrushBuilder, TextBrush};
 
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::layers::bodies::{BodyInstance, BodyLayer};
+use crate::layers::buildings::{BuildingBlock, BuildingLayer};
 use crate::layers::orbits::{LineVertex, OrbitLayer};
 use crate::layers::sky::SkyLayer;
 use crate::layers::terrain::TerrainLayer;
@@ -81,6 +82,7 @@ pub struct Frame<'a> {
     pub environment: Environment,
     pub exaggeration: f64,
     pub tiles: Vec<(&'a TileMesh, DrawTile)>,
+    pub buildings: Vec<&'a BuildingBlock>,
     pub bodies: Vec<BodyInstance>,
     pub overlays: Vec<BodyInstance>,
     pub lines: Vec<LineVertex>,
@@ -103,6 +105,7 @@ pub struct Renderer {
     sky: SkyLayer,
     terrain: TerrainLayer,
     water: WaterLayer,
+    buildings: BuildingLayer,
     bodies: BodyLayer,
     orbits: OrbitLayer,
     panel_pipeline: wgpu::RenderPipeline,
@@ -176,6 +179,10 @@ impl Gpu {
         self.buffer(bytemuck::cast_slice(contents), wgpu::BufferUsages::VERTEX)
     }
 
+    pub fn index_buffer(&self, indices: &[u32]) -> wgpu::Buffer {
+        self.buffer(bytemuck::cast_slice(indices), wgpu::BufferUsages::INDEX)
+    }
+
     fn buffer(&self, contents: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
         self.device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -229,6 +236,7 @@ impl Renderer {
             sky: SkyLayer::new(&factory),
             terrain: TerrainLayer::new(&factory),
             water: WaterLayer::new(&factory),
+            buildings: BuildingLayer::new(&factory),
             bodies: BodyLayer::new(&factory),
             orbits: OrbitLayer::new(&factory),
             panel_pipeline: panel_pipeline(device, format),
@@ -354,6 +362,8 @@ impl Renderer {
                 self.sky.draw(&mut pass);
             }
             self.terrain.draw(&mut pass, &tiles);
+            self.buildings
+                .draw(gpu, &mut pass, pose.eye, &frame.buildings);
             self.bodies.draw_solids(gpu, &mut pass, &frame.bodies);
             self.orbits.draw(gpu, &mut pass, &frame.lines);
             if environment.sea > MIN_VISIBLE_AMOUNT {

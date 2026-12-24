@@ -1,3 +1,4 @@
+use earth_core::buildings::UNKNOWN_HEIGHT_M;
 use earth_core::solar::{Body, MoonPhase, SolarSystem};
 use earth_core::tide::{EquilibriumTide, TideCycle, TideModel};
 
@@ -80,7 +81,12 @@ impl Viewer {
         if let Some(rate) = self.frames_per_second {
             lines.push((format!("FPS: {}", format::number(rate, 0)), MUTED_COLOR));
         }
-        if let Some(problem) = &self.problem {
+        if self.buildings.drawn().next().is_some() {
+            let height = format::number(UNKNOWN_HEIGHT_M, 0);
+            let text = format!("Prédios em cinza: sem altura na fonte, marcados com {height} m");
+            lines.push((text, MUTED_COLOR));
+        }
+        if let Some(problem) = self.problem.as_ref().or(self.buildings.problem.as_ref()) {
             lines.push((problem.clone(), WARNING_COLOR));
         }
         lines
@@ -266,6 +272,11 @@ impl Viewer {
         let mut credits = Vec::new();
         for layer in self.catalog.layers_at(latitude, longitude) {
             credits.extend(wrapped(&layer.attribution, CREDIT_COLUMNS));
+        }
+        if self.buildings.drawn().next().is_some() {
+            for attribution in self.buildings.attributions(latitude, longitude) {
+                credits.extend(wrapped(attribution, CREDIT_COLUMNS));
+            }
         }
         let hints = [
             "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   Setas: hora e dia   N: agora",
