@@ -1,0 +1,87 @@
+mod body_style;
+mod camera;
+mod clock;
+mod format;
+mod loader;
+mod menu;
+mod offscreen;
+mod options;
+mod places;
+mod renderer;
+mod viewer;
+mod walker;
+mod window;
+mod zoom_path;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use camera::{Camera, CameraMode};
+use clock::Clock;
+use earth_core::geodesy::Geodetic;
+use loader::TerrainFolders;
+use options::{Focus, Options, USAGE};
+use viewer::Viewer;
+
+fn main() -> ExitCode {
+    match start() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("Erro: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn start() -> Result<(), String> {
+    let options =
+        Options::parse(std::env::args().skip(1)).map_err(|error| format!("{error}\n\n{USAGE}"))?;
+    if options.help {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let mut camera = Camera::new(
+        options.latitude,
+        options.longitude,
+        options.altitude,
+        options.tilt,
+        options.heading,
+    );
+    if options.mode != CameraMode::Orbit {
+        let eye = Geodetic::new(options.latitude, options.longitude, options.altitude);
+        camera.place_walker(eye, options.heading, options.tilt - 90.0);
+    }
+    if options.mode == CameraMode::Ground {
+        camera.land();
+    }
+    let clock = options.time.map_or_else(Clock::live, Clock::fixed);
+    let mut viewer = Viewer::new(terrain_folders(), camera, clock, options.exaggeration)
+        .map_err(|error| error.to_string())?;
+    match options.focus {
+        Some(Focus::Body(body)) => viewer.travel_to(body),
+        Some(Focus::System) => viewer.show_system(),
+        None => {}
+    }
+    if let Some(place) = options.place {
+        viewer.visit(place);
+    }
+    viewer.camera.finish_flight();
+    match &options.screenshot {
+        _ if options.benchmark => offscreen::benchmark(viewer),
+        Some(path) => offscreen::capture(viewer, path),
+        None => window::run(viewer),
+    }
+}
+
+fn terrain_folders() -> TerrainFolders {
+    let local = PathBuf::from("data");
+    let data = if local.join("terrain").is_dir() {
+        local
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+    };
+    TerrainFolders {
+        global: data.join("terrain"),
+        regions: data.join("regions"),
+    }
+}

@@ -1,0 +1,179 @@
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::format::number;
+use crate::renderer::{Gpu, Renderer};
+use crate::viewer::Viewer;
+
+const SCREENSHOT_WIDTH: u32 = 1600;
+const SCREENSHOT_HEIGHT: u32 = 1000;
+const BENCHMARK_SIZES: [(u32, u32); 2] = [(1920, 1030), (960, 515)];
+const BENCHMARK_FRAMES: usize = 120;
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
+const SETTLED_FRAMES: u32 = 5;
+
+struct Offscreen {
+    gpu: Gpu,
+    renderer: Renderer,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+impl Offscreen {
+    fn open(width: u32, height: u32) -> Result<Self, String> {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let (gpu, _) = pollster::block_on(Gpu::request(&instance, None))?;
+        let renderer = Renderer::new(&gpu, FORMAT, width, height)?;
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("offscreen"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            texture_binding_view_dimension: None,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        Ok(Self {
+            gpu,
+            renderer,
+            texture,
+            view,
+        })
+    }
+
+    fn draw(&mut self, viewer: &mut Viewer, seconds: f64) -> Result<(), String> {
+        viewer.frame(&self.gpu, &mut self.renderer, &self.view, seconds)?;
+        wait(&self.gpu)
+    }
+
+    fn settle(&mut self, viewer: &mut Viewer) -> Result<(), String> {
+        let (width, height) = self.renderer.size();
+        viewer.cursor = (width / 2.0, height / 2.0);
+        let started = Instant::now();
+        let mut settled = 0;
+        while settled < SETTLED_FRAMES {
+            if started.elapsed() > LOAD_TIMEOUT {
+                return Err("O relevo demorou demais para carregar".to_owned());
+            }
+            self.draw(viewer, 1.0)?;
+            settled = if viewer.is_settled() { settled + 1 } else { 0 };
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+}
+
+pub fn capture(mut viewer: Viewer, path: &Path) -> Result<(), String> {
+    let mut offscreen = Offscreen::open(SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)?;
+    offscreen.settle(&mut viewer)?;
+    let pixels = read_pixels(&offscreen.gpu, &offscreen.texture)?;
+    save(path, &pixels).map_err(|e| format!("Não foi possível salvar {}: {e}", path.display()))?;
+    println!("Imagem salva em {}", path.display());
+    if !viewer.has_relief() {
+        println!("Aviso: nenhum dado de relevo foi usado nesta imagem");
+    }
+    Ok(())
+}
+
+pub fn benchmark(mut viewer: Viewer) -> Result<(), String> {
+    for (width, height) in BENCHMARK_SIZES {
+        let mut offscreen = Offscreen::open(width, height)?;
+        viewer.forget_uploads();
+        offscreen.settle(&mut viewer)?;
+        let mut processor = Vec::new();
+        let mut total = Vec::new();
+        for _ in 0..BENCHMARK_FRAMES {
+            let started = Instant::now();
+            viewer.frame(
+                &offscreen.gpu,
+                &mut offscreen.renderer,
+                &offscreen.view,
+                1.0 / 60.0,
+            )?;
+            processor.push(started.elapsed().as_secs_f64() * 1000.0);
+            wait(&offscreen.gpu)?;
+            total.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!("Quadros de {width}x{height}");
+        println!("  Processador: {}", percentiles(processor));
+        println!("  Total com a placa de vídeo: {}", percentiles(total));
+        println!("  {}", viewer.load_summary());
+    }
+    Ok(())
+}
+
+fn percentiles(mut times: Vec<f64>) -> String {
+    times.sort_by(f64::total_cmp);
+    let at = |percent: usize| number(times[(times.len() - 1) * percent / 100], 2);
+    format!(
+        "mediana {} ms, p95 {} ms, p99 {} ms",
+        at(50),
+        at(95),
+        at(99)
+    )
+}
+
+fn wait(gpu: &Gpu) -> Result<(), String> {
+    gpu.device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map(|_| ())
+        .map_err(|error| format!("A placa de vídeo não respondeu: {error}"))
+}
+
+fn read_pixels(gpu: &Gpu, texture: &wgpu::Texture) -> Result<Vec<u8>, String> {
+    let bytes_per_row = texture.width() * 4;
+    debug_assert!(bytes_per_row.is_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT));
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("screenshot"),
+        size: u64::from(bytes_per_row * texture.height()),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: None,
+            },
+        },
+        texture.size(),
+    );
+    gpu.queue.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    wait(gpu)?;
+    let mapped = buffer
+        .slice(..)
+        .get_mapped_range()
+        .map_err(|error| format!("Não foi possível ler a imagem: {error}"))?;
+    Ok(mapped.to_vec())
+}
+
+fn save(path: &Path, pixels: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let mut encoder = png::Encoder::new(
+        BufWriter::new(File::create(path)?),
+        SCREENSHOT_WIDTH,
+        SCREENSHOT_HEIGHT,
+    );
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header()?.write_image_data(pixels)?;
+    Ok(())
+}

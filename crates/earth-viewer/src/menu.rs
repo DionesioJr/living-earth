@@ -1,0 +1,132 @@
+use earth_core::solar::Body;
+
+use crate::body_style;
+use crate::camera::CameraMode;
+use crate::places::{Place, search};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MenuKind {
+    Main,
+    Places,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Action {
+    OpenPlaces,
+    EnterMode(CameraMode),
+    ToggleRealSun,
+    ToggleSea,
+    ToggleOrbits,
+    CycleExaggeration,
+    ReturnToNow,
+    ShowSystem,
+    TravelTo(Body),
+    Visit(&'static Place),
+}
+
+pub struct Menu {
+    pub kind: MenuKind,
+    pub text: String,
+    pub selected: usize,
+}
+
+pub struct MenuState {
+    pub mode: CameraMode,
+    pub uses_real_sun: bool,
+    pub shows_sea: bool,
+    pub shows_orbits: bool,
+    pub exaggeration: f64,
+    pub is_live: bool,
+}
+
+pub struct MenuItem {
+    pub label: String,
+    pub action: Action,
+}
+
+impl Menu {
+    pub fn open(kind: MenuKind) -> Self {
+        Self {
+            kind,
+            text: String::new(),
+            selected: 0,
+        }
+    }
+
+    pub fn title(&self) -> &'static str {
+        match self.kind {
+            MenuKind::Main => "Menu",
+            MenuKind::Places => "Ir para um lugar",
+        }
+    }
+
+    pub fn items(&self, state: &MenuState) -> Vec<MenuItem> {
+        match self.kind {
+            MenuKind::Main => main_items(state),
+            MenuKind::Places => search(&self.text)
+                .into_iter()
+                .map(|place| item(place.name, Action::Visit(place)))
+                .collect(),
+        }
+    }
+
+    pub fn move_selection(&mut self, step: isize, count: usize) {
+        if count > 0 {
+            self.selected = (self.selected as isize + step).rem_euclid(count as isize) as usize;
+        }
+    }
+}
+
+fn item(label: &str, action: Action) -> MenuItem {
+    MenuItem {
+        label: label.to_owned(),
+        action,
+    }
+}
+
+fn switch(label: &str, is_on: bool, action: Action) -> MenuItem {
+    let state = if is_on { "ligado" } else { "desligado" };
+    item(&format!("{label}: {state}"), action)
+}
+
+pub fn mode_name(mode: CameraMode) -> &'static str {
+    match mode {
+        CameraMode::Orbit => "órbita",
+        CameraMode::Free => "voo livre",
+        CameraMode::Ground => "no chão",
+    }
+}
+
+fn main_items(state: &MenuState) -> Vec<MenuItem> {
+    let mut items = vec![item("Ir para um lugar (G)", Action::OpenPlaces)];
+    for mode in [CameraMode::Orbit, CameraMode::Free, CameraMode::Ground] {
+        let mark = if mode == state.mode { " (atual)" } else { "" };
+        let label = format!("Câmera: {}{mark}", mode_name(mode));
+        items.push(item(&label, Action::EnterMode(mode)));
+    }
+    items.extend([
+        switch(
+            "Luz real do Sol (L)",
+            state.uses_real_sun,
+            Action::ToggleRealSun,
+        ),
+        switch("Superfície do mar (M)", state.shows_sea, Action::ToggleSea),
+        switch(
+            "Linhas de órbita (O)",
+            state.shows_orbits,
+            Action::ToggleOrbits,
+        ),
+    ]);
+    let heights = if state.exaggeration == 1.0 {
+        "Alturas: reais (E aumenta)".to_owned()
+    } else {
+        format!("Alturas: aumentadas {}×, não reais (E)", state.exaggeration)
+    };
+    items.push(item(&heights, Action::CycleExaggeration));
+    if !state.is_live {
+        items.push(item("Voltar para agora (N)", Action::ReturnToNow));
+    }
+    items.push(item("Sistema solar (V)", Action::ShowSystem));
+    items.extend(Body::ALL.map(|body| item(body_style::name(body), Action::TravelTo(body))));
+    items
+}

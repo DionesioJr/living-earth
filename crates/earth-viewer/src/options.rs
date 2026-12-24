@@ -1,0 +1,207 @@
+use std::path::PathBuf;
+
+use earth_core::solar::{Body, FIRST_VALID_YEAR, LAST_VALID_YEAR};
+use earth_core::time::{CivilTime, Instant};
+
+use crate::body_style;
+use crate::camera::CameraMode;
+use crate::format::check_destination;
+use crate::places::{Place, search};
+
+pub const USAGE: &str = "Uso: earth-viewer [opções]
+  --lat <graus>          latitude inicial, de -90 a 90
+  --lon <graus>          longitude inicial, de -180 a 180
+  --alt <metros>         altitude da câmera acima do nível do mar
+  --tilt <graus>         inclinação da câmera, 0 olha para baixo, máximo 85
+  --heading <graus>      rumo da câmera, 0 é o norte
+  --exaggeration <fator> exagero vertical do relevo, de 1 a 50
+  --time <AAAA-MM-DDTHH:MM> data e hora UTC fixas
+  --mode <modo>          orbit (órbita), free (voo livre) ou ground (no chão)
+  --place <nome>         lugar da lista, por exemplo noronha
+  --focus <astro>        sun, mercury, venus, earth, moon, mars, jupiter, saturn,
+                         uranus, neptune ou system (sistema inteiro)
+  --screenshot <arquivo.png> salva uma imagem e encerra
+  --benchmark            mede o tempo de quadro sem abrir janela e encerra
+  --help                 mostra esta ajuda";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Focus {
+    Body(Body),
+    System,
+}
+
+#[derive(Debug)]
+pub struct Options {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub altitude: f64,
+    pub tilt: f64,
+    pub heading: f64,
+    pub exaggeration: f64,
+    pub time: Option<Instant>,
+    pub focus: Option<Focus>,
+    pub screenshot: Option<PathBuf>,
+    pub mode: CameraMode,
+    pub place: Option<&'static Place>,
+    pub benchmark: bool,
+    pub help: bool,
+}
+
+impl Options {
+    pub fn parse(arguments: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut options = Self {
+            latitude: -15.0,
+            longitude: -50.0,
+            altitude: 2.0e7,
+            tilt: 0.0,
+            heading: 0.0,
+            exaggeration: 1.0,
+            time: None,
+            focus: None,
+            screenshot: None,
+            mode: CameraMode::Orbit,
+            place: None,
+            benchmark: false,
+            help: false,
+        };
+        let mut arguments = arguments;
+        while let Some(name) = arguments.next() {
+            if name == "--help" {
+                options.help = true;
+                continue;
+            }
+            if name == "--benchmark" {
+                options.benchmark = true;
+                continue;
+            }
+            let mut value = || {
+                arguments
+                    .next()
+                    .ok_or_else(|| format!("Falta o valor da opção {name}"))
+            };
+            match name.as_str() {
+                "--lat" => options.latitude = number(&name, &value()?)?,
+                "--lon" => options.longitude = number(&name, &value()?)?,
+                "--alt" => options.altitude = number(&name, &value()?)?,
+                "--tilt" => options.tilt = number(&name, &value()?)?,
+                "--heading" => options.heading = number(&name, &value()?)?,
+                "--exaggeration" => options.exaggeration = number(&name, &value()?)?,
+                "--time" => options.time = Some(parse_time(&value()?)?),
+                "--mode" => options.mode = parse_mode(&value()?)?,
+                "--place" => options.place = Some(parse_place(&value()?)?),
+                "--focus" => options.focus = Some(parse_focus(&value()?)?),
+                "--screenshot" => options.screenshot = Some(value()?.into()),
+                _ => return Err(format!("Opção desconhecida: {name}")),
+            }
+        }
+        check_destination(options.latitude, options.longitude, Some(options.altitude))?;
+        if !(0.0..=85.0).contains(&options.tilt) {
+            return Err("A inclinação deve ficar entre 0 e 85".to_owned());
+        }
+        if !(1.0..=50.0).contains(&options.exaggeration) {
+            return Err("O exagero vertical deve ficar entre 1 e 50".to_owned());
+        }
+        Ok(options)
+    }
+}
+
+fn number(name: &str, text: &str) -> Result<f64, String> {
+    text.replace(',', ".")
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
+        .ok_or_else(|| format!("Valor inválido para {name}: {text}"))
+}
+
+fn parse_mode(text: &str) -> Result<CameraMode, String> {
+    match text {
+        "orbit" => Ok(CameraMode::Orbit),
+        "free" => Ok(CameraMode::Free),
+        "ground" => Ok(CameraMode::Ground),
+        _ => Err(format!("Modo de câmera desconhecido: {text}")),
+    }
+}
+
+fn parse_place(text: &str) -> Result<&'static Place, String> {
+    search(text)
+        .first()
+        .copied()
+        .ok_or_else(|| format!("Lugar desconhecido: {text}"))
+}
+
+fn parse_focus(text: &str) -> Result<Focus, String> {
+    match text {
+        "system" => Ok(Focus::System),
+        _ => body_style::from_option(text)
+            .map(Focus::Body)
+            .ok_or_else(|| format!("Astro desconhecido: {text}")),
+    }
+}
+
+fn parse_time(text: &str) -> Result<Instant, String> {
+    let invalid = || format!("Data inválida: {text}. Use o formato 2026-06-21T12:00");
+    let fields: Vec<u32> = text
+        .split(['-', 'T', ':'])
+        .map(|field| field.parse().ok())
+        .collect::<Option<_>>()
+        .ok_or_else(invalid)?;
+    let [year, month, day, hour, minute] = fields[..] else {
+        return Err(invalid());
+    };
+    let civil = CivilTime {
+        year: i64::from(year),
+        month,
+        day,
+        hour,
+        minute,
+    };
+    if !(1..=12).contains(&month) || day > 31 || Instant::from_civil(civil).civil() != civil {
+        return Err(invalid());
+    }
+    if !(FIRST_VALID_YEAR..=LAST_VALID_YEAR).contains(&civil.year) {
+        return Err(format!(
+            "O ano deve ficar entre {FIRST_VALID_YEAR} e {LAST_VALID_YEAR}"
+        ));
+    }
+    Ok(Instant::from_civil(civil))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str) -> Result<Options, String> {
+        Options::parse(text.split_whitespace().map(str::to_owned))
+    }
+
+    #[test]
+    fn reads_all_options() {
+        let options = parse(
+            "--lat -8.05 --lon -34.9 --alt 5000 --tilt 60 --time 2026-06-21T12:00 --screenshot a.png",
+        )
+        .unwrap();
+        assert_eq!((options.latitude, options.longitude), (-8.05, -34.9));
+        assert_eq!((options.altitude, options.tilt), (5000.0, 60.0));
+        assert_eq!(options.screenshot, Some("a.png".into()));
+        assert_eq!(options.time.unwrap().civil().month, 6);
+    }
+
+    #[test]
+    fn rejects_invalid_options() {
+        for text in [
+            "--lat",
+            "--lat abc",
+            "--lat 95",
+            "--unknown 1",
+            "--tilt 90",
+            "--time 2026-02-30T00:00",
+            "--time 2200-01-01T00:00",
+            "--exaggeration 0",
+            "--focus pluto",
+            "--mode sideways",
+            "--place atlantis",
+        ] {
+            assert!(parse(text).is_err(), "{text}");
+        }
+    }
+}

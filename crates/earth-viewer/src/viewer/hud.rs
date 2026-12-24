@@ -1,0 +1,418 @@
+use earth_core::solar::{Body, MoonPhase, SolarSystem};
+use earth_core::tide::{EquilibriumTide, TideCycle, TideModel};
+
+use super::{GroundPoint, LABEL_SIZE, Rect, Viewer};
+use crate::body_style;
+use crate::camera::{CameraMode, Pose};
+use crate::format;
+use crate::menu::{Menu, MenuKind, mode_name};
+use crate::renderer::{Anchor, Label, Panel};
+
+const TEXT_COLOR: [f32; 4] = [0.93, 0.96, 1.0, 1.0];
+const MUTED_COLOR: [f32; 4] = [0.70, 0.76, 0.84, 1.0];
+const WARNING_COLOR: [f32; 4] = [1.0, 0.75, 0.35, 1.0];
+const SELECTED_COLOR: [f32; 4] = [1.0, 0.88, 0.45, 1.0];
+const PANEL_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.50];
+const MENU_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.82];
+const LEVEL_ZERO_SPACING_M: f64 = 78_271.5;
+const DARK_DEPTH_M: f64 = -200.0;
+const MENU_WIDTH: f64 = 420.0;
+const LINE_HEIGHT: f64 = 1.35;
+const CHARACTER_WIDTH: f64 = 0.41;
+
+type Line = (String, [f32; 4]);
+
+pub struct Hud {
+    pub labels: Vec<Label>,
+    pub panels: Vec<Panel>,
+}
+
+impl Viewer {
+    pub(super) fn hud(
+        &mut self,
+        cursor: Option<GroundPoint>,
+        pose: &Pose,
+        system: &SolarSystem,
+        (width, height): (f64, f64),
+    ) -> Hud {
+        let mut hud = Hud {
+            labels: self.target_labels(),
+            panels: Vec::new(),
+        };
+        let focused = self.camera.body();
+        let mut lines = if focused == Body::Earth {
+            self.earth_lines(cursor.as_ref(), pose, system)
+        } else {
+            distant_body_lines(focused, system, pose)
+        };
+        lines.push(self.date_line());
+        if matches!(focused, Body::Earth | Body::Moon) {
+            let phase = phase_name(system.moon_phase());
+            let lit = format::number(system.moon_illuminated_fraction() * 100.0, 0);
+            lines.push((format!("Lua: {phase}, {lit}% iluminada"), TEXT_COLOR));
+        }
+        if pose.geodetic.height_m < DARK_DEPTH_M && focused == Body::Earth {
+            let text = "Luz: da câmera, a luz do Sol não chega a esta profundidade";
+            lines.push((text.to_owned(), WARNING_COLOR));
+        } else if !self.uses_real_sun {
+            let text = "Luz: artificial para ver o relevo, não é a luz real";
+            lines.push((text.to_owned(), WARNING_COLOR));
+        }
+        if let Some(rate) = self.frames_per_second {
+            lines.push((format!("FPS: {}", format::number(rate, 0)), MUTED_COLOR));
+        }
+        if let Some(problem) = &self.problem {
+            lines.push((problem.clone(), WARNING_COLOR));
+        }
+        let scale = self.text_scale;
+        let margin = 14.0 * scale;
+        hud.block(lines, (margin, margin), 16.0 * scale, PANEL_COLOR);
+        self.footer(&mut hud, (width, height));
+        self.draw_menu(&mut hud, (width, height));
+        hud
+    }
+
+    fn date_line(&self) -> Line {
+        let civil = self.clock.now().civil();
+        let date = format!(
+            "{:02}/{:02}/{} {:02}:{:02} UTC",
+            civil.day, civil.month, civil.year, civil.hour, civil.minute
+        );
+        if self.clock.is_live() {
+            return (format!("Agora: {date}"), TEXT_COLOR);
+        }
+        let pace = if self.clock.is_paused() {
+            "pausado".to_owned()
+        } else {
+            format!("{}×", format::number(self.clock.rate(), 0))
+        };
+        (
+            format!("Simulado: {date}, {pace} (N volta para agora)"),
+            WARNING_COLOR,
+        )
+    }
+
+    fn earth_lines(
+        &self,
+        cursor: Option<&GroundPoint>,
+        pose: &Pose,
+        system: &SolarSystem,
+    ) -> Vec<Line> {
+        let mode = self.camera.mode();
+        let eye = pose.geodetic;
+        let mut lines = vec![(
+            format!("Terra, câmera: {} (C muda)", mode_name(mode)),
+            TEXT_COLOR,
+        )];
+        if let Some(point) = cursor {
+            let place = format::coordinates(point.latitude, point.longitude);
+            lines.push((format!("Cursor: {place}"), TEXT_COLOR));
+            lines.push((self.elevation_text(point), TEXT_COLOR));
+        }
+        lines.push((
+            format!("Altitude da câmera: {}", format::distance(eye.height_m)),
+            TEXT_COLOR,
+        ));
+        let surface = self.surface_below(eye.latitude_deg, eye.longitude_deg);
+        if let Some(speed) = self.camera.walking_speed(surface) {
+            let speed = format::number(speed * 3.6, 0);
+            lines.push((
+                format!("Velocidade: {speed} km/h (roda ajusta)"),
+                TEXT_COLOR,
+            ));
+        }
+        if self.exaggeration != 1.0 {
+            let factor = format::number(self.exaggeration, 0);
+            let text = format!("Altura aumentada {factor}×, não real (E muda)");
+            lines.push((text, WARNING_COLOR));
+        }
+        lines.push(self.relief_status());
+        let hour = system.local_solar_hour(self.camera.focus().1);
+        lines.push((
+            format!(
+                "Hora solar local: {:02}:{:02}",
+                hour as u32,
+                (hour.fract() * 60.0) as u32
+            ),
+            TEXT_COLOR,
+        ));
+        let ocean = cursor
+            .filter(|point| {
+                self.elevation(point.latitude, point.longitude)
+                    .is_some_and(|h| h < 0.0)
+            })
+            .map(|point| (point.latitude, point.longitude));
+        if let Some((latitude, longitude)) = ocean {
+            lines.push((self.tide_text(latitude, longitude, system), TEXT_COLOR));
+        }
+        lines
+    }
+
+    fn tide_text(&self, latitude: f64, longitude: f64, system: &SolarSystem) -> String {
+        let instant = self.clock.now();
+        let height = EquilibriumTide.height_m(latitude, longitude, instant);
+        let trend = if EquilibriumTide.is_rising(latitude, longitude, instant) {
+            "subindo"
+        } else {
+            "descendo"
+        };
+        let cycle = match TideCycle::at(system) {
+            TideCycle::Spring => "sizígia",
+            TideCycle::Neap => "quadratura",
+            TideCycle::Intermediate => "entre sizígia e quadratura",
+        };
+        let sign = if height >= 0.0 { "+" } else { "" };
+        let height = format::number(height, 2);
+        format!("Maré astronômica teórica: {sign}{height} m, {trend}, {cycle}")
+    }
+
+    fn elevation_text(&self, point: &GroundPoint) -> String {
+        let Some((id, data)) = self.best_heights(point.latitude, point.longitude) else {
+            return "Elevação: carregando".to_owned();
+        };
+        let Some(source_level) = data.source_level else {
+            return "Elevação: sem dados neste ponto".to_owned();
+        };
+        let elevation = super::sample(id, &data.heights, point.latitude, point.longitude);
+        let text = format::elevation(elevation);
+        if source_level < self.finest_level(point.latitude, point.longitude) {
+            format!("{text} (aproximada)")
+        } else {
+            text
+        }
+    }
+
+    fn relief_status(&self) -> Line {
+        if self.catalog.layers.is_empty() {
+            let text = "Relevo ainda indisponível: exibindo elipsoide liso";
+            return (text.to_owned(), WARNING_COLOR);
+        }
+        let (latitude, longitude) = self.camera.focus();
+        let source = self
+            .drawn_tile_at(latitude, longitude)
+            .map(|(_, data)| data.source_level);
+        match source {
+            Some(Some(level)) => {
+                let spacing = LEVEL_ZERO_SPACING_M / f64::from(1_u32 << level);
+                let text = format!("Relevo: uma medida a cada {}", format::distance(spacing));
+                (text, MUTED_COLOR)
+            }
+            Some(None) => (
+                "Relevo: sem dados aqui, exibindo elipsoide liso".to_owned(),
+                WARNING_COLOR,
+            ),
+            None => ("Relevo: carregando".to_owned(), MUTED_COLOR),
+        }
+    }
+
+    fn target_labels(&self) -> Vec<Label> {
+        self.targets
+            .iter()
+            .filter_map(|target| {
+                let area = target.label?;
+                Some(Label {
+                    text: body_style::name(target.body).to_owned(),
+                    position: (area.left as f32, area.top as f32),
+                    size: (LABEL_SIZE * self.text_scale) as f32,
+                    color: TEXT_COLOR,
+                    anchor: Anchor::TopLeft,
+                })
+            })
+            .collect()
+    }
+
+    fn footer(&self, hud: &mut Hud, (width, height): (f64, f64)) {
+        let size = 13.0 * self.text_scale;
+        let margin = 14.0 * self.text_scale;
+        let row_height = size * 1.5;
+        let (latitude, longitude) = self.camera.focus();
+        let movement = match self.camera.mode() {
+            _ if self.camera.body() != Body::Earth => "Arrastar: girar   Roda: zoom",
+            CameraMode::Orbit => "Arrastar: girar   Botão direito: inclinar   Roda: zoom",
+            CameraMode::Free => {
+                "W A S D: voar   R e F: subir e descer   Shift: rápido   Arrastar: olhar"
+            }
+            CameraMode::Ground => "W A S D: andar   Shift: correr   Arrastar: olhar",
+        };
+        let mut credits = Vec::new();
+        for layer in self.catalog.layers_at(latitude, longitude) {
+            credits.extend(wrapped(&layer.attribution, CREDIT_COLUMNS));
+        }
+        let hints = [
+            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   Setas: hora e dia   N: agora",
+            movement,
+        ];
+        let mut place = |rows: Vec<String>, x: f64, anchor: Anchor| {
+            let count = rows.len();
+            for (row, text) in rows.into_iter().enumerate() {
+                hud.labels.push(Label {
+                    text,
+                    position: (
+                        x as f32,
+                        (height - margin - (count - 1 - row) as f64 * row_height) as f32,
+                    ),
+                    size: size as f32,
+                    color: MUTED_COLOR,
+                    anchor,
+                });
+            }
+        };
+        place(credits, margin, Anchor::BottomLeft);
+        place(
+            hints.map(str::to_owned).to_vec(),
+            width - margin,
+            Anchor::BottomRight,
+        );
+        if let Some(notice) = &self.notice {
+            hud.labels.push(Label {
+                text: notice.clone(),
+                position: ((width / 2.0) as f32, (height - margin * 6.0) as f32),
+                size: (18.0 * self.text_scale) as f32,
+                color: WARNING_COLOR,
+                anchor: Anchor::BottomCenter,
+            });
+        }
+    }
+
+    fn draw_menu(&mut self, hud: &mut Hud, (width, height): (f64, f64)) {
+        self.menu_areas.clear();
+        let Some(menu) = &self.menu else {
+            return;
+        };
+        let scale = self.text_scale;
+        let size = 18.0 * scale;
+        let row = size * 1.5;
+        let items = menu.items(&self.menu_state());
+        let lines = menu_lines(menu);
+        let rows = (items.len() + lines.len()) as f64;
+        let panel_width = MENU_WIDTH * scale;
+        let left = (width - panel_width) / 2.0;
+        let top = ((height - rows * row) / 2.0).max(0.0);
+        hud.panels.push(Panel {
+            area: [
+                left - size,
+                top - size,
+                left + panel_width,
+                top + rows * row + size,
+            ],
+            color: MENU_COLOR,
+        });
+        let mut text = |index: usize, text: String, color: [f32; 4]| {
+            hud.labels.push(Label {
+                text,
+                position: (left as f32, (top + index as f64 * row) as f32),
+                size: size as f32,
+                color,
+                anchor: Anchor::TopLeft,
+            });
+        };
+        let header = lines.len();
+        for (index, line) in lines.into_iter().enumerate() {
+            text(index, line, MUTED_COLOR);
+        }
+        for (index, item) in items.into_iter().enumerate() {
+            let (mark, color) = if index == menu.selected {
+                ("> ", SELECTED_COLOR)
+            } else {
+                ("   ", TEXT_COLOR)
+            };
+            text(header + index, format!("{mark}{}", item.label), color);
+            let line_top = top + (header + index) as f64 * row;
+            self.menu_areas.push(Rect {
+                left,
+                top: line_top,
+                right: left + panel_width,
+                bottom: line_top + row,
+            });
+        }
+    }
+}
+
+const CREDIT_COLUMNS: usize = 90;
+
+impl Hud {
+    fn block(&mut self, lines: Vec<Line>, (left, top): (f64, f64), size: f64, color: [f32; 4]) {
+        let row = size * LINE_HEIGHT;
+        let longest = lines.iter().map(|(text, _)| text.chars().count()).max();
+        let width = longest.unwrap_or(0) as f64 * size * CHARACTER_WIDTH;
+        let padding = size * 0.5;
+        self.panels.push(Panel {
+            area: [
+                left - padding,
+                top - padding,
+                left + width + padding,
+                top + lines.len() as f64 * row + padding,
+            ],
+            color,
+        });
+        for (index, (text, color)) in lines.into_iter().enumerate() {
+            self.labels.push(Label {
+                text,
+                position: (left as f32, (top + index as f64 * row) as f32),
+                size: size as f32,
+                color,
+                anchor: Anchor::TopLeft,
+            });
+        }
+    }
+}
+
+fn menu_lines(menu: &Menu) -> Vec<String> {
+    match menu.kind {
+        MenuKind::Main => vec![format!("{}  (setas, Enter, Esc)", menu.title())],
+        MenuKind::Places => vec![
+            format!("{}: {}_", menu.title(), menu.text),
+            "Digite um nome ou latitude e longitude".to_owned(),
+        ],
+    }
+}
+
+fn wrapped(text: &str, columns: usize) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in text.split_whitespace() {
+        let is_full = lines
+            .last()
+            .is_some_and(|line| line.chars().count() + word.chars().count() > columns);
+        if is_full {
+            lines.push(String::new());
+        }
+        if let Some(line) = lines.last_mut() {
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+    }
+    lines
+}
+
+fn phase_name(phase: MoonPhase) -> &'static str {
+    match phase {
+        MoonPhase::New => "nova",
+        MoonPhase::WaxingCrescent => "crescente",
+        MoonPhase::FirstQuarter => "quarto crescente",
+        MoonPhase::WaxingGibbous => "crescente gibosa",
+        MoonPhase::Full => "cheia",
+        MoonPhase::WaningGibbous => "minguante gibosa",
+        MoonPhase::LastQuarter => "quarto minguante",
+        MoonPhase::WaningCrescent => "minguante",
+    }
+}
+
+fn distant_body_lines(body: Body, system: &SolarSystem, pose: &Pose) -> Vec<Line> {
+    let radius = body.mean_radius_m();
+    let position = system.position(body);
+    let from_camera = position.distance(pose.eye) - radius;
+    let kilometres = format::number(radius / 1000.0, 0);
+    [
+        body_style::name(body).to_owned(),
+        format!("Raio: {kilometres} km"),
+        format!("Distância da câmera: {}", format::distance(from_camera)),
+        format!(
+            "Distância da Terra: {}",
+            format::distance(position.length())
+        ),
+    ]
+    .map(|line| (line, TEXT_COLOR))
+    .to_vec()
+}
