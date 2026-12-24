@@ -22,9 +22,11 @@ def read_copernicus(region: Region) -> tuple[np.ndarray, np.ndarray]:
         for column in range(region.cell_columns):
             name = f"Copernicus_DSM_COG_10_{region.cell(row, column)}"
             path = COPERNICUS / f"{name}_DEM.tif"
-            if not path.exists():
-                print(f"{name}: célula ausente, tratada como oceano", flush=True)
+            if region.cell(row, column) in region.ocean_cells:
+                print(f"{name}: célula só de oceano", flush=True)
                 continue
+            if not path.exists():
+                raise SystemExit(f"{name}: célula não baixada, rode download.py para a região")
             target = np.s_[
                 row * CELL_PIXELS : (row + 1) * CELL_PIXELS, column * CELL_PIXELS : (column + 1) * CELL_PIXELS
             ]
@@ -76,8 +78,10 @@ def sample(grid: np.ndarray, rows: np.ndarray, columns: np.ndarray) -> np.ndarra
     return vertical[:, left] * (1 - right) + vertical[:, left + 1] * right
 
 
-def sample_gebco(region: Region, latitudes: np.ndarray, longitudes: np.ndarray) -> np.ndarray:
-    grid, north, west = read_gebco(region)
+def sample_gebco(
+    gebco: tuple[np.ndarray, float, float], latitudes: np.ndarray, longitudes: np.ndarray
+) -> np.ndarray:
+    grid, north, west = gebco
     rows = (north - latitudes) * GEBCO_CELLS_PER_DEGREE - 0.5
     columns = (longitudes - west) * GEBCO_CELLS_PER_DEGREE - 0.5
     return sample(grid, rows, columns)

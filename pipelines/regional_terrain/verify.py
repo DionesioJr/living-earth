@@ -9,9 +9,10 @@ import numpy as np
 
 from build import MAX_LEVEL, MIN_LEVEL, TILE_CELLS, tile_range
 from regions import Region, selected_region
-from sources import CELL_PIXELS, read_copernicus, sample, sample_gebco
+from sources import CELL_PIXELS, read_copernicus, read_gebco, sample, sample_gebco
 
 SAMPLES = TILE_CELLS + 1
+SUMMIT_RADIUS = 0.003
 
 
 def read_tile(region: Region, level: int, x: int, y: int) -> np.ndarray:
@@ -61,12 +62,41 @@ def compare_places(region: Region, heights: np.ndarray, land: np.ndarray) -> Non
             value = float(sample(heights, np.array([row]), np.array([column]))[0, 0])
         else:
             source = "GEBCO"
-            value = cell = float(sample_gebco(region, np.array([latitude]), np.array([longitude]))[0, 0])
+            value = cell = float(sample_gebco(read_gebco(region), np.array([latitude]), np.array([longitude]))[0, 0])
         levels = ", ".join(
             f"nível {level} {tile_height(region, level, latitude, longitude):.1f}"
             for level in range(MIN_LEVEL, MAX_LEVEL + 1)
         )
         print(f"{name}: {source} pixel {cell:.2f} m, interpolado {value:.2f} m | {levels}")
+
+
+def highest_source(region: Region, heights: np.ndarray, latitude: float, longitude: float) -> float:
+    row, column = round((region.north - latitude) * CELL_PIXELS), round((longitude - region.west) * CELL_PIXELS)
+    radius = round(SUMMIT_RADIUS * CELL_PIXELS)
+    return float(heights[row - radius : row + radius + 1, column - radius : column + radius + 1].max())
+
+
+def highest_published(region: Region, level: int, latitude: float, longitude: float) -> int:
+    nodes = TILE_CELLS * 2**level / 180
+    row, column = round((90 - latitude) * nodes), round((longitude + 180) * nodes)
+    radius = round(SUMMIT_RADIUS * nodes)
+    highest = []
+    for y in range((row - radius) // TILE_CELLS, (row + radius) // TILE_CELLS + 1):
+        for x in range((column - radius) // TILE_CELLS, (column + radius) // TILE_CELLS + 1):
+            top, left = row - radius - y * TILE_CELLS, column - radius - x * TILE_CELLS
+            window = np.s_[max(top, 0) : top + 2 * radius + 1, max(left, 0) : left + 2 * radius + 1]
+            highest.append(int(read_tile(region, level, x, y)[window].max()))
+    return max(highest)
+
+
+def compare_summits(region: Region, heights: np.ndarray) -> None:
+    for summit in region.summits:
+        source = highest_source(region, heights, summit.latitude, summit.longitude)
+        obtained = highest_published(region, MAX_LEVEL, summit.latitude, summit.longitude)
+        print(
+            f"{summit.name}: publicado {summit.published_height} m, Copernicus {source:.1f} m, "
+            f"nível {MAX_LEVEL} {obtained} m, erro {obtained - summit.published_height:+.1f} m"
+        )
 
 
 def percentiles(values: np.ndarray) -> str:
@@ -81,7 +111,7 @@ def report_coast(region: Region, heights: np.ndarray, land: np.ndarray) -> None:
     ]
     latitudes = region.north - np.arange(heights.shape[0])[window[0]] / CELL_PIXELS
     longitudes = region.west + np.arange(heights.shape[1])[window[1]] / CELL_PIXELS
-    heights, land, gebco = heights[window], land[window], sample_gebco(region, latitudes, longitudes)
+    heights, land, gebco = heights[window], land[window], sample_gebco(read_gebco(region), latitudes, longitudes)
     steps, sea_side = [], []
     for first, second in ((np.s_[:, :-1], np.s_[:, 1:]), (np.s_[:-1], np.s_[1:])):
         for shore, water in ((first, second), (second, first)):
@@ -114,7 +144,9 @@ def main() -> None:
     results = [check_level(region, level) for level in range(MIN_LEVEL, MAX_LEVEL + 1)]
     heights, land = read_copernicus(region)
     compare_places(region, heights, land)
-    report_coast(region, heights, land)
+    compare_summits(region, heights)
+    if not region.inland:
+        report_coast(region, heights, land)
     if not all(results):
         raise SystemExit("Verificação com falhas.")
     print("Verificação concluída sem falhas.")

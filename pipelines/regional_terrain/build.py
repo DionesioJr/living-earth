@@ -11,21 +11,23 @@ from pathlib import Path
 import numpy as np
 
 from regions import Region, selected_region
-from sources import CELL_PIXELS, read_copernicus, sample, sample_gebco
+from sources import CELL_PIXELS, read_copernicus, read_gebco, sample, sample_gebco
 
 MIN_LEVEL, MAX_LEVEL = 8, 12
 TILE_CELLS = 256
 MAX_LEVEL_MARGIN = 30
+BAND_ROWS = 512
 WORKERS = 2
+LAND_SOURCE = "Copernicus DEM GLO-30 (land, surface model, EGM2008)"
+SEA_SOURCE = "GEBCO_2026 Grid (sea floor, mean sea level)"
+LAND_ATTRIBUTION = (
+    "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 "
+    "provided under COPERNICUS by the European Union and ESA; all rights reserved. "
+    "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability "
+    "for any use of the Copernicus WorldDEM-30."
+)
+SEA_ATTRIBUTION = "GEBCO Compilation Group (2026) GEBCO 2026 Grid (doi: 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa)"
 METADATA = {
-    "source": "Copernicus DEM GLO-30 (land, surface model, EGM2008) and GEBCO_2026 Grid (sea floor, mean sea level)",
-    "attribution": (
-        "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 "
-        "provided under COPERNICUS by the European Union and ESA; all rights reserved. "
-        "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability "
-        "for any use of the Copernicus WorldDEM-30. "
-        "GEBCO Compilation Group (2026) GEBCO 2026 Grid (doi: 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa)"
-    ),
     "min_level": MIN_LEVEL,
     "max_level": MAX_LEVEL,
     "tile_samples": TILE_CELLS + 1,
@@ -43,12 +45,23 @@ def tile_range(region: Region, level: int) -> tuple[range, range]:
 
 def compose_surface(region: Region) -> np.ndarray:
     heights, land = read_copernicus(region)
+    if region.inland:
+        rows, columns = source_nodes(region)
+        used = np.s_[math.floor(rows[0]) : math.ceil(rows[-1]) + 1, math.floor(columns[0]) : math.ceil(columns[-1]) + 1]
+        if not land[used].all():
+            raise SystemExit("Região sem mar tem oceano na máscara de água.")
+        return heights
     latitudes = region.north - np.arange(heights.shape[0]) / CELL_PIXELS
     longitudes = region.west + np.arange(heights.shape[1]) / CELL_PIXELS
-    return np.where(land, heights, np.minimum(sample_gebco(region, latitudes, longitudes), 0))
+    gebco = read_gebco(region)
+    for start in range(0, len(latitudes), BAND_ROWS):
+        band = np.s_[start : start + BAND_ROWS]
+        sea = np.minimum(sample_gebco(gebco, latitudes[band], longitudes), 0)
+        heights[band] = np.where(land[band], heights[band], sea)
+    return heights
 
 
-def build_finest(region: Region, surface: np.ndarray) -> np.ndarray:
+def source_nodes(region: Region) -> tuple[np.ndarray, np.ndarray]:
     columns, rows = tile_range(region, MIN_LEVEL)
     cells = TILE_CELLS * 2 ** (MAX_LEVEL - MIN_LEVEL)
     degrees = 180 / (TILE_CELLS * 2**MAX_LEVEL)
@@ -56,10 +69,28 @@ def build_finest(region: Region, surface: np.ndarray) -> np.ndarray:
     column_nodes = np.arange(columns.start * cells - MAX_LEVEL_MARGIN, columns.stop * cells + MAX_LEVEL_MARGIN + 1)
     source_rows = (region.north - (90 - row_nodes * degrees)) * CELL_PIXELS
     source_columns = (column_nodes * degrees - 180 - region.west) * CELL_PIXELS
-    return sample(surface, source_rows, source_columns)
+    return source_rows, source_columns
+
+
+def build_finest(region: Region, surface: np.ndarray) -> np.ndarray:
+    source_rows, source_columns = source_nodes(region)
+    finest = np.empty((source_rows.size, source_columns.size), np.float32)
+    for start in range(0, source_rows.size, BAND_ROWS):
+        band = np.s_[start : start + BAND_ROWS]
+        finest[band] = sample(surface, source_rows[band], source_columns)
+    return finest
 
 
 def coarsen(fine: np.ndarray) -> np.ndarray:
+    rows, columns = ((size - 3) // 2 for size in fine.shape)
+    coarse = np.empty((rows, columns), np.float32)
+    for start in range(0, rows, BAND_ROWS):
+        stop = min(start + BAND_ROWS, rows)
+        coarse[start:stop] = coarsen_band(fine[2 * start : 2 * stop + 3])
+    return coarse
+
+
+def coarsen_band(fine: np.ndarray) -> np.ndarray:
     vertical = (fine[1:-2:2] + 2 * fine[2:-1:2] + fine[3::2]) / 4
     return (vertical[:, 1:-2:2] + 2 * vertical[:, 2:-1:2] + vertical[:, 3::2]) / 4
 
@@ -91,7 +122,10 @@ def publish_level(region: Region, grid: np.ndarray, level: int, margin: int, poo
 
 
 def publish_metadata(region: Region) -> None:
-    metadata = METADATA | {"bounds": region.bounds}
+    sources = [LAND_SOURCE] if region.inland else [LAND_SOURCE, SEA_SOURCE]
+    attributions = [LAND_ATTRIBUTION] if region.inland else [LAND_ATTRIBUTION, SEA_ATTRIBUTION]
+    metadata = {"source": " and ".join(sources), "attribution": " ".join(attributions)}
+    metadata |= METADATA | {"bounds": region.bounds}
     if region.known_issues:
         metadata["known_issues"] = region.known_issues
     content = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
