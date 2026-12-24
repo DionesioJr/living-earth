@@ -1,0 +1,147 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+import argparse
+import json
+import math
+import zlib
+from collections import defaultdict
+from itertools import pairwise
+from pathlib import Path
+
+from openstreetmap import Point, read_features, read_timestamp
+from regions import REGIONS, output_path, source_path
+
+LEVEL = 14
+TILE_DEGREES = 180 / 2**LEVEL
+DECIMALS = 7
+
+Tile = tuple[int, int]
+Bounds = tuple[float, float, float, float]
+
+
+def tile_of(longitude: float, latitude: float) -> Tile:
+    return math.floor((longitude + 180) / TILE_DEGREES), math.floor((90 - latitude) / TILE_DEGREES)
+
+
+def is_inside(point: Point, bounds: Bounds) -> bool:
+    west, south, east, north = bounds
+    return west <= point[0] <= east and south <= point[1] <= north
+
+
+def border_fractions(start: float, end: float, limits: tuple[float, float]) -> list[float]:
+    low, high = min(start, end), max(start, end)
+    lines = [k * TILE_DEGREES for k in range(math.floor(low / TILE_DEGREES) + 1, math.ceil(high / TILE_DEGREES))]
+    lines += [limit for limit in limits if low < limit < high]
+    return [(line - start) / (end - start) for line in lines]
+
+
+def split_segment(start: Point, end: Point, bounds: Bounds) -> list[tuple[Point, Point, Tile | None]]:
+    tile = tile_of(*start)
+    if tile == tile_of(*end) and is_inside(start, bounds) and is_inside(end, bounds):
+        return [(start, end, tile)]
+    west, south, east, north = bounds
+    crossings = border_fractions(start[0], end[0], (west, east)) + border_fractions(start[1], end[1], (south, north))
+    fractions = [0.0, *sorted(crossings), 1.0]
+
+    def at(fraction: float) -> Point:
+        return start[0] + (end[0] - start[0]) * fraction, start[1] + (end[1] - start[1]) * fraction
+
+    def vertex(fraction: float) -> Point:
+        if fraction in (0.0, 1.0):
+            return end if fraction else start
+        longitude, latitude = at(fraction)
+        return round(longitude, DECIMALS), round(latitude, DECIMALS)
+
+    parts = []
+    for first, last in pairwise(fractions):
+        middle = at((first + last) / 2)
+        parts.append((vertex(first), vertex(last), tile_of(*middle) if is_inside(middle, bounds) else None))
+    return parts
+
+
+def clip(points: list[Point], bounds: Bounds) -> list[tuple[Tile, list[Point]]]:
+    pieces = []
+    current = None
+    for start, end in pairwise(points):
+        for first, last, tile in split_segment(start, end, bounds):
+            if first == last:
+                continue
+            if tile is not None and tile == current:
+                pieces[-1][1].append(last)
+            elif tile is not None:
+                pieces.append((tile, [first, last]))
+            current = tile
+    return pieces
+
+
+def write_atomically(path: Path, content: bytes) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_bytes(content)
+    temporary.replace(path)
+
+
+def encode(feature: dict) -> str:
+    return json.dumps(feature, ensure_ascii=False, separators=(",", ":"))
+
+
+def collect_tiles(source: Path, bounds: Bounds) -> tuple[dict[Tile, dict[str, list[str]]], set[str]]:
+    tiles = defaultdict(lambda: {"streets": [], "places": []})
+    classes = set()
+    for kind, feature in read_features(source):
+        if kind == "places":
+            if is_inside(feature["point"], bounds):
+                tiles[tile_of(*feature["point"])]["places"].append(encode(feature))
+            continue
+        for tile, points in clip(feature["points"], bounds):
+            tiles[tile]["streets"].append(encode(feature | {"points": points}))
+            classes.add(feature["class"])
+    return tiles, classes
+
+
+def publish_tiles(tiles: dict[Tile, dict[str, list[str]]], output: Path) -> int:
+    size = 0
+    for x in {x for x, _ in tiles}:
+        (output / str(x)).mkdir(exist_ok=True)
+    for (x, y), content in tiles.items():
+        text = f'{{"streets":[{",".join(content["streets"])}],"places":[{",".join(content["places"])}]}}'
+        compressed = zlib.compress(text.encode(), 9)
+        write_atomically(output / str(x) / f"{y}.bin", compressed)
+        size += len(compressed)
+    return size
+
+
+def remove_stale_tiles(tiles: dict[Tile, dict[str, list[str]]], output: Path) -> None:
+    for path in output.glob("*/*.bin"):
+        if (int(path.parent.name), int(path.stem)) not in tiles:
+            path.unlink()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Gera os blocos de ruas e lugares de uma região.")
+    parser.add_argument("--region", choices=REGIONS, required=True)
+    region = parser.parse_args().region
+    bounds, source, output = REGIONS[region], source_path(region), output_path(region)
+
+    tiles, classes = collect_tiles(source, bounds)
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "metadata.json").unlink(missing_ok=True)
+    size = publish_tiles(tiles, output)
+    remove_stale_tiles(tiles, output)
+    metadata = {
+        "source": "OpenStreetMap (Overpass API)",
+        "attribution": "© colaboradores do OpenStreetMap",
+        "license": "ODbL-1.0",
+        "data_timestamp": read_timestamp(source),
+        "level": LEVEL,
+        "encoding": "zlib-json",
+        "bounds": bounds,
+        "classes": sorted(classes),
+    }
+    write_atomically(output / "metadata.json", (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode())
+    print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, dados de {metadata['data_timestamp']}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

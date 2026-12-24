@@ -1,0 +1,186 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+import argparse
+import json
+import math
+import zlib
+from collections import Counter, defaultdict
+from itertools import pairwise
+from pathlib import Path
+
+from openstreetmap import Point, read_features
+from regions import REGIONS, output_path, source_path
+
+EARTH_RADIUS = 6_371_008.8
+TILE_DEGREES = 180 / 2**14
+ROUNDING_DEGREES = 1e-7
+LENGTH_TOLERANCE_METRES = 0.05
+NAMED_STREETS = {
+    "recife": ("Avenida Boa Viagem", "Avenida Conde da Boa Vista", "Avenida Governador Agamenon Magalhães"),
+    "fernando_de_noronha": ("BR-363", "Rodovia Miguel Arraes de Alencar"),
+}
+CROSSINGS = {
+    "recife": (
+        ("Avenida Conde da Boa Vista", "Rua da Aurora", (-34.8815, -8.0630)),
+        ("Avenida Conde da Boa Vista", "Rua do Hospício", (-34.8855, -8.0615)),
+        ("Avenida Boa Viagem", "Rua Bruno Veloso", (-34.8960, -8.1230)),
+    ),
+    "fernando_de_noronha": (),
+}
+AIRPORTS = {
+    "recife": ("Guararapes", (-34.9236, -8.1264)),
+    "fernando_de_noronha": ("Noronha", (-32.4233, -3.8549)),
+}
+
+
+def distance(start: Point, end: Point) -> float:
+    west, south, east, north = map(math.radians, (*start, *end))
+    chord = (
+        math.sin((north - south) / 2) ** 2 + math.cos(south) * math.cos(north) * math.sin((east - west) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS * math.asin(math.sqrt(chord))
+
+
+def length_inside(start: Point, end: Point, bounds: tuple[float, float, float, float]) -> float:
+    west, south, east, north = bounds
+    if all(west <= x <= east and south <= y <= north for x, y in (start, end)):
+        return distance(start, end)
+    enter, leave = 0.0, 1.0
+    for origin, target, low, high in ((start[0], end[0], west, east), (start[1], end[1], south, north)):
+        if origin == target:
+            if not low <= origin <= high:
+                return 0.0
+            continue
+        near, far = sorted(((low - origin) / (target - origin), (high - origin) / (target - origin)))
+        enter, leave = max(enter, near), min(leave, far)
+    if enter >= leave:
+        return 0.0
+    clipped = [
+        (start[0] + (end[0] - start[0]) * fraction, start[1] + (end[1] - start[1]) * fraction)
+        for fraction in (enter, leave)
+    ]
+    return distance(*clipped)
+
+
+def is_on_bounds(point: Point, bounds: tuple[float, float, float, float]) -> bool:
+    west, south, east, north = bounds
+    return min(abs(point[0] - west), abs(point[0] - east), abs(point[1] - south), abs(point[1] - north)) < 2e-7
+
+
+def is_in_tile(point: Point, x: int, y: int) -> bool:
+    column, row = (point[0] + 180) / TILE_DEGREES - x, (90 - point[1]) / TILE_DEGREES - y
+    margin = ROUNDING_DEGREES / TILE_DEGREES
+    return -margin <= column <= 1 + margin and -margin <= row <= 1 + margin
+
+
+class Published:
+    def __init__(self, output: Path, tracked_names: set[str]):
+        self.lengths = defaultdict(float)
+        self.class_lengths = Counter()
+        self.piece_ends = defaultdict(Counter)
+        self.named_points = defaultdict(set)
+        self.name_lengths = Counter()
+        self.places = {}
+        self.tiles = self.pieces = self.outside = self.empty = 0
+        for path in output.glob("*/*.bin"):
+            x, y = int(path.parent.name), int(path.stem)
+            tile = json.loads(zlib.decompress(path.read_bytes()))
+            self.tiles += 1
+            self.empty += not (tile["streets"] or tile["places"])
+            for street in tile["streets"]:
+                self.add_street(street, x, y, tracked_names)
+            for place in tile["places"]:
+                self.outside += not is_in_tile(place["point"], x, y)
+                self.places[place["kind"], place["id"]] = place
+
+    def add_street(self, street: dict, x: int, y: int, tracked_names: set[str]) -> None:
+        points = [tuple(point) for point in street["points"]]
+        length = sum(distance(*segment) for segment in pairwise(points))
+        self.pieces += 1
+        self.outside += sum(not is_in_tile(point, x, y) for point in points)
+        self.lengths[street["id"]] += length
+        self.class_lengths[street["class"]] += length
+        self.piece_ends[street["id"]].update((points[0], points[-1]))
+        if street["name"] in tracked_names:
+            self.named_points[street["name"]].update(points)
+            self.name_lengths[street["name"]] += length
+
+
+def verify(region: str) -> bool:
+    bounds, output = REGIONS[region], output_path(region)
+    metadata = json.loads((output / "metadata.json").read_text())
+    tracked = {*NAMED_STREETS[region], *(name for first, second, _ in CROSSINGS[region] for name in (first, second))}
+    published = Published(output, tracked)
+    print(f"{region}: {published.tiles} blocos, {published.pieces} trechos, dados de {metadata['data_timestamp']}")
+
+    source_lengths, source_counts, whole = Counter(), Counter(), 0.0
+    named = lost = loose = source_places = 0
+    worst = 0.0
+    for kind, feature in read_features(source_path(region)):
+        if kind == "places":
+            west, south, east, north = bounds
+            source_places += west <= feature["point"][0] <= east and south <= feature["point"][1] <= north
+            continue
+        points = feature["points"]
+        length = sum(length_inside(*segment, bounds) for segment in pairwise(points))
+        whole += sum(distance(*segment) for segment in pairwise(points))
+        source_lengths[feature["class"]] += length
+        source_counts[feature["class"]] += 1
+        named += feature["name"] is not None
+        difference = abs(length - published.lengths.get(feature["id"], 0.0))
+        worst = max(worst, difference)
+        lost += difference > LENGTH_TOLERANCE_METRES
+        ends = {points[0], points[-1]}
+        loose += sum(
+            count == 1 and end not in ends and not is_on_bounds(end, bounds)
+            for end, count in published.piece_ends[feature["id"]].items()
+        )
+
+    print(f"{'classe':<16}{'vias':>8}{'antes (km)':>13}{'depois (km)':>13}")
+    for name, length in source_lengths.most_common():
+        print(f"{name:<16}{source_counts[name]:>8}{length / 1e3:>13.3f}{published.class_lengths[name] / 1e3:>13.3f}")
+    before, after = source_lengths.total(), published.class_lengths.total()
+    print(f"{'total':<16}{source_counts.total():>8}{before / 1e3:>13.3f}{after / 1e3:>13.3f}")
+    print(f"Diferença total {after - before:+.3f} m, maior diferença por via {worst * 1e3:.2f} mm")
+    print(f"Comprimento das vias inteiras, com o que sai da região: {whole / 1e3:.3f} km")
+    print(f"Vias com nome: {named} de {source_counts.total()}")
+    print(f"Lugares: {len(published.places)} de {source_places}, {dict(Counter(kind for kind, _ in published.places))}")
+
+    checks = {
+        "vias com comprimento perdido": lost,
+        "pontas soltas no recorte": loose,
+        "pontos fora do bloco": published.outside,
+        "blocos vazios": published.empty,
+        "lugares perdidos": source_places - len(published.places),
+        "classes divergentes": len(set(metadata["classes"]) ^ set(published.class_lengths)),
+    }
+    for name in NAMED_STREETS[region]:
+        print(f"{name}: {published.name_lengths[name] / 1e3:.2f} km")
+        checks[f"{name} ausente"] = int(not published.name_lengths[name])
+    for first, second, expected in CROSSINGS[region]:
+        shared = published.named_points[first] & published.named_points[second]
+        checks[f"{first} x {second} ausente"] = int(not shared)
+        if shared:
+            nearest = min(shared, key=lambda point: distance(point, expected))
+            print(f"{first} x {second}: {nearest}, a {distance(nearest, expected):.0f} m do esperado")
+    airport, expected = AIRPORTS[region]
+    found = [place for (kind, _), place in published.places.items() if kind == "aerodrome" and airport in place["name"]]
+    checks["aeroporto ausente"] = int(not found)
+    for place in found:
+        print(f"{place['name']}: {place['point']}, a {distance(place['point'], expected):.0f} m do esperado")
+    failures = {name: count for name, count in checks.items() if count}
+    print(f"Falhas: {failures or 'nenhuma'}", flush=True)
+    return not failures
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Verifica os blocos de ruas publicados.")
+    parser.add_argument("--region", choices=REGIONS, required=True)
+    if not verify(parser.parse_args().region):
+        raise SystemExit("Verificação com falhas.")
+
+
+if __name__ == "__main__":
+    main()
