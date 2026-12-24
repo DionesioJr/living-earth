@@ -1,0 +1,41 @@
+@group(1) @binding(0) var surface_texture: texture_2d<f32>;
+@group(1) @binding(1) var surface_sampler: sampler;
+
+struct VertexInput {
+    @builtin(vertex_index) index: u32,
+    @location(0) packed: vec4<f32>,
+    @location(3) tile_offset: vec3<f32>,
+    @location(4) skirt: f32,
+    @location(5) tile_center: vec3<f32>,
+    @location(6) has_relief: f32,
+    @location(7) tile_east: vec3<f32>,
+    @location(8) tile_north: vec3<f32>,
+    @location(9) tile_up: vec3<f32>,
+}
+
+const SAMPLES: u32 = 257u;
+const SURFACE_VERTICES: u32 = SAMPLES * SAMPLES;
+
+fn grid_node(index: u32) -> vec2<u32> {
+    if index < SURFACE_VERTICES {
+        return vec2<u32>(index % SAMPLES, index / SAMPLES);
+    }
+    let skirt = index - SURFACE_VERTICES;
+    let along = skirt % SAMPLES;
+    switch skirt / SAMPLES {
+        case 0u: { return vec2<u32>(along, 0u); }
+        case 1u: { return vec2<u32>(along, SAMPLES - 1u); }
+        case 2u: { return vec2<u32>(0u, along); }
+        default: { return vec2<u32>(SAMPLES - 1u, along); }
+    }
+}
+
+fn local_position(input: VertexInput) -> vec3<f32> {
+    return input.tile_east * input.packed.x
+        + input.tile_north * input.packed.y
+        + input.tile_up * input.packed.z;
+}
+
+fn texel_of(index: u32) -> vec2<f32> {
+    return (vec2<f32>(grid_node(index)) + 0.5) / f32(SAMPLES);
+}

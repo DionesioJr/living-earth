@@ -1,8 +1,11 @@
 use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
-use earth_core::mesh::{GridStride, SurfaceTexel, TerrainMesh, TerrainVertex, VERTEX_COUNT};
-use earth_core::tile::TILE_SAMPLES;
+use earth_core::lod::DrawTile;
+use earth_core::mesh::{
+    GridStride, GroundGrid, GroundVertex, SurfaceTexel, TerrainMesh, VERTEX_COUNT,
+};
+use earth_core::tile::{TILE_SAMPLES, TileId};
 use glam::{DVec3, Mat4, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 use wgpu_text::glyph_brush::ab_glyph::FontArc;
@@ -46,6 +49,9 @@ struct TileInstance {
     skirt: f32,
     center: Vec3,
     has_relief: f32,
+    east: Vec3,
+    north: Vec3,
+    up: Vec3,
 }
 
 pub const KIND_LIT: u32 = 0;
@@ -103,10 +109,17 @@ pub struct Label {
     pub anchor: Anchor,
 }
 
+#[derive(Clone)]
+pub struct GroundBuffer {
+    vertices: wgpu::Buffer,
+    reach: DVec3,
+}
+
 pub struct TileMesh {
     surface: wgpu::BindGroup,
-    vertices: wgpu::Buffer,
+    ground: GroundBuffer,
     center: DVec3,
+    axes: [Vec3; 3],
     skirt_m: f64,
     has_relief: bool,
     has_ocean: bool,
@@ -129,7 +142,7 @@ pub struct Frame<'a> {
     pub near: f64,
     pub environment: Environment,
     pub exaggeration: f64,
-    pub tiles: Vec<(&'a TileMesh, GridStride)>,
+    pub tiles: Vec<(&'a TileMesh, DrawTile)>,
     pub bodies: Vec<BodyInstance>,
     pub overlays: Vec<BodyInstance>,
     pub lines: Vec<LineVertex>,
@@ -137,6 +150,7 @@ pub struct Frame<'a> {
     pub panels: Vec<Panel>,
 }
 
+#[derive(Clone)]
 pub struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
@@ -164,6 +178,11 @@ pub struct Renderer {
     height: u32,
 }
 
+impl TileMesh {
+    pub const BYTES: usize =
+        TILE_SAMPLES * TILE_SAMPLES * (size_of::<SurfaceTexel>() + size_of::<i16>());
+}
+
 impl Gpu {
     pub async fn request(
         instance: &wgpu::Instance,
@@ -178,7 +197,10 @@ impl Gpu {
             .await
             .map_err(|error| format!("Nenhuma placa de vídeo compatível encontrada: {error}"))?;
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
+            .request_device(&wgpu::DeviceDescriptor {
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                ..Default::default()
+            })
             .await
             .map_err(|error| format!("Não foi possível iniciar a placa de vídeo: {error}"))?;
         let tile_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -186,7 +208,7 @@ impl Gpu {
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Float { filterable: true },
                         view_dimension: wgpu::TextureViewDimension::D2,
@@ -218,14 +240,24 @@ impl Gpu {
         Ok((gpu, adapter))
     }
 
-    pub fn upload(&self, mesh: &TerrainMesh, has_relief: bool) -> TileMesh {
+    pub fn upload_ground(&self, grid: &GroundGrid) -> GroundBuffer {
+        GroundBuffer {
+            vertices: self.vertex_buffer(&grid.vertices),
+            reach: grid.reach,
+        }
+    }
+
+    pub fn upload(&self, mesh: &TerrainMesh, ground: GroundBuffer, has_relief: bool) -> TileMesh {
+        let [east, north, up] = mesh.axes;
+        let reach = ground.reach;
         TileMesh {
             surface: self.surface_texture(&mesh.surface),
-            vertices: self.vertex_buffer(&mesh.vertices),
             center: mesh.center,
+            axes: [east * reach.x, north * reach.y, up * reach.z].map(|axis| axis.as_vec3()),
+            ground,
             skirt_m: mesh.skirt_m,
             has_relief,
-            has_ocean: mesh.has_ocean,
+            has_ocean: mesh.detail.elevations.lowest_m < 0.0,
         }
     }
 
@@ -326,10 +358,11 @@ impl Renderer {
         });
 
         let terrain_attributes = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32
+            0 => Snorm16x4
         ];
         let tile_attributes = wgpu::vertex_attr_array![
-            3 => Float32x3, 4 => Float32, 5 => Float32x3, 6 => Float32
+            3 => Float32x3, 4 => Float32, 5 => Float32x3, 6 => Float32,
+            7 => Float32x3, 8 => Float32x3, 9 => Float32x3
         ];
         let body_attributes = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Float32, 2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Uint32,
@@ -391,7 +424,7 @@ impl Renderer {
         };
         let terrain_buffers = [
             Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<TerrainVertex>() as u64,
+                array_stride: size_of::<GroundVertex>() as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &terrain_attributes,
             }),
@@ -403,7 +436,10 @@ impl Renderer {
         ];
         let terrain_pipeline = pipeline(
             &terrain_layout,
-            include_str!("shaders/terrain.wgsl"),
+            concat!(
+                include_str!("shaders/tile.wgsl"),
+                include_str!("shaders/terrain.wgsl")
+            ),
             &terrain_buffers,
             wgpu::PrimitiveTopology::TriangleList,
             Some(wgpu::Face::Back),
@@ -411,10 +447,13 @@ impl Renderer {
         );
         let sea_pipeline = pipeline(
             &terrain_layout,
-            include_str!("shaders/sea.wgsl"),
+            concat!(
+                include_str!("shaders/tile.wgsl"),
+                include_str!("shaders/sea.wgsl")
+            ),
             &terrain_buffers,
             wgpu::PrimitiveTopology::TriangleList,
-            None,
+            Some(wgpu::Face::Back),
             SurfaceKind::Overlay,
         );
         let sky_pipeline = pipeline(
@@ -463,7 +502,10 @@ impl Renderer {
             overlay_pipeline,
             line_pipeline,
             panel_pipeline: panel_pipeline(device, format),
-            grids: HashMap::new(),
+            grids: GridStride::choices(TileId::containing(0, 0.0, 0.0))
+                .into_iter()
+                .map(|stride| (stride, grid(device, stride)))
+                .collect(),
             text: BrushBuilder::using_font(load_font()?).build(device, width, height, format),
             format,
             color,
@@ -527,11 +569,14 @@ impl Renderer {
         let instances: Vec<TileInstance> = frame
             .tiles
             .iter()
-            .map(|(tile, _)| TileInstance {
+            .map(|(tile, drawn)| TileInstance {
                 offset: (tile.center - pose.eye).as_vec3(),
-                skirt: tile.skirt_m as f32,
+                skirt: tile.skirt_m.max(2.0 * drawn.tolerance_m) as f32,
                 center: tile.center.as_vec3(),
                 has_relief: f32::from(u8::from(tile.has_relief)),
+                east: tile.axes[0],
+                north: tile.axes[1],
+                up: tile.axes[2],
             })
             .collect();
         let instances = (!instances.is_empty()).then(|| gpu.vertex_buffer(&instances));
@@ -560,19 +605,14 @@ impl Renderer {
             .collect();
         let panels = (!panels.is_empty()).then(|| gpu.vertex_buffer(&panels));
         let lines = (!frame.lines.is_empty()).then(|| gpu.vertex_buffer(&frame.lines));
-        for (_, stride) in &frame.tiles {
-            self.grids.entry(*stride).or_insert_with(|| {
-                let indices = TerrainMesh::indices(*stride);
-                debug_assert!(indices.iter().all(|index| (*index as usize) < VERTEX_COUNT));
-                let buffer = gpu
-                    .device
-                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("grid"),
-                        contents: bytemuck::cast_slice(&indices),
-                        usage: wgpu::BufferUsages::INDEX,
-                    });
-                (buffer, indices.len() as u32)
-            });
+        let strides = frame
+            .tiles
+            .iter()
+            .flat_map(|(_, drawn)| [drawn.stride, drawn.sea_stride]);
+        for stride in strides {
+            self.grids
+                .entry(stride)
+                .or_insert_with(|| grid(&gpu.device, stride));
         }
         let sections: Vec<Section> = frame.labels.iter().flat_map(sections).collect();
         self.text
@@ -615,11 +655,11 @@ impl Renderer {
             if let Some(instances) = &instances {
                 pass.set_pipeline(&self.terrain_pipeline);
                 pass.set_vertex_buffer(1, instances.slice(..));
-                for (index, (tile, stride)) in (0_u32..).zip(&frame.tiles) {
-                    let (grid, count) = &self.grids[stride];
+                for (index, (tile, drawn)) in (0_u32..).zip(&frame.tiles) {
+                    let (grid, count) = &self.grids[&drawn.stride];
                     pass.set_index_buffer(grid.slice(..), wgpu::IndexFormat::Uint32);
                     pass.set_bind_group(1, &tile.surface, &[]);
-                    pass.set_vertex_buffer(0, tile.vertices.slice(..));
+                    pass.set_vertex_buffer(0, tile.ground.vertices.slice(..));
                     pass.draw_indexed(0..*count, 0, index..index + 1);
                 }
             }
@@ -638,13 +678,13 @@ impl Renderer {
             {
                 pass.set_pipeline(&self.sea_pipeline);
                 pass.set_vertex_buffer(1, instances.slice(..));
-                for (index, (tile, stride)) in (0_u32..).zip(&frame.tiles) {
+                for (index, (tile, drawn)) in (0_u32..).zip(&frame.tiles) {
                     if tile.has_ocean {
-                        let count = TerrainMesh::surface_index_count(*stride) as u32;
-                        let (grid, _) = &self.grids[stride];
+                        let count = TerrainMesh::surface_index_count(drawn.sea_stride) as u32;
+                        let (grid, _) = &self.grids[&drawn.sea_stride];
                         pass.set_index_buffer(grid.slice(..), wgpu::IndexFormat::Uint32);
                         pass.set_bind_group(1, &tile.surface, &[]);
-                        pass.set_vertex_buffer(0, tile.vertices.slice(..));
+                        pass.set_vertex_buffer(0, tile.ground.vertices.slice(..));
                         pass.draw_indexed(0..count, 0, index..index + 1);
                     }
                 }
@@ -737,6 +777,17 @@ fn panel_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::R
         multiview_mask: None,
         cache: None,
     })
+}
+
+fn grid(device: &wgpu::Device, stride: GridStride) -> (wgpu::Buffer, u32) {
+    let indices = TerrainMesh::indices(stride);
+    debug_assert!(indices.iter().all(|index| (*index as usize) < VERTEX_COUNT));
+    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("grid"),
+        contents: bytemuck::cast_slice(&indices),
+        usage: wgpu::BufferUsages::INDEX,
+    });
+    (buffer, indices.len() as u32)
 }
 
 fn attachments(

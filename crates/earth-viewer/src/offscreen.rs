@@ -4,6 +4,9 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use earth_core::geodesy::Geodetic;
+
+use crate::camera::CameraMode;
 use crate::format::number;
 use crate::renderer::{Gpu, Renderer};
 use crate::viewer::Viewer;
@@ -12,6 +15,10 @@ const SCREENSHOT_WIDTH: u32 = 1600;
 const SCREENSHOT_HEIGHT: u32 = 1000;
 const BENCHMARK_SIZES: [(u32, u32); 2] = [(1920, 1030), (960, 515)];
 const BENCHMARK_FRAMES: usize = 120;
+const REFRESH_INTERVAL: Duration = Duration::from_micros(16_667);
+const TURN_SECONDS: f64 = 4.0;
+const FLIGHT_SECONDS: f64 = 15.0;
+const FLIGHT_SPEED_M_S: f64 = 250.0 / 3.6;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const SETTLED_FRAMES: u32 = 5;
@@ -24,9 +31,7 @@ struct Offscreen {
 }
 
 impl Offscreen {
-    fn open(width: u32, height: u32) -> Result<Self, String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let (gpu, _) = pollster::block_on(Gpu::request(&instance, None))?;
+    fn open(gpu: Gpu, width: u32, height: u32) -> Result<Self, String> {
         let renderer = Renderer::new(&gpu, FORMAT, width, height)?;
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("offscreen"),
@@ -57,6 +62,36 @@ impl Offscreen {
         wait(&self.gpu)
     }
 
+    fn measure(
+        &mut self,
+        viewer: &mut Viewer,
+        name: &str,
+        seconds: f64,
+        animate: impl Fn(&mut Viewer, f64),
+    ) -> Result<(), String> {
+        let mut processor = Vec::new();
+        let mut total = Vec::new();
+        let beginning = Instant::now();
+        while beginning.elapsed().as_secs_f64() < seconds {
+            let started = Instant::now();
+            animate(viewer, beginning.elapsed().as_secs_f64());
+            viewer.frame(
+                &self.gpu,
+                &mut self.renderer,
+                &self.view,
+                REFRESH_INTERVAL.as_secs_f64(),
+            )?;
+            processor.push(started.elapsed().as_secs_f64() * 1000.0);
+            wait(&self.gpu)?;
+            total.push(started.elapsed().as_secs_f64() * 1000.0);
+            thread::sleep(REFRESH_INTERVAL.saturating_sub(started.elapsed()));
+        }
+        println!("  {name}: {}", percentiles(total));
+        println!("    Processador: {}", percentiles(processor));
+        println!("    {}", viewer.load_summary());
+        Ok(())
+    }
+
     fn settle(&mut self, viewer: &mut Viewer) -> Result<(), String> {
         let (width, height) = self.renderer.size();
         viewer.cursor = (width / 2.0, height / 2.0);
@@ -74,8 +109,13 @@ impl Offscreen {
     }
 }
 
+fn request_gpu() -> Result<Gpu, String> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    Ok(pollster::block_on(Gpu::request(&instance, None))?.0)
+}
+
 pub fn capture(mut viewer: Viewer, path: &Path) -> Result<(), String> {
-    let mut offscreen = Offscreen::open(SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)?;
+    let mut offscreen = Offscreen::open(request_gpu()?, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)?;
     offscreen.settle(&mut viewer)?;
     let pixels = read_pixels(&offscreen.gpu, &offscreen.texture)?;
     save(path, &pixels).map_err(|e| format!("Não foi possível salvar {}: {e}", path.display()))?;
@@ -87,28 +127,44 @@ pub fn capture(mut viewer: Viewer, path: &Path) -> Result<(), String> {
 }
 
 pub fn benchmark(mut viewer: Viewer) -> Result<(), String> {
+    let gpu = request_gpu()?;
     for (width, height) in BENCHMARK_SIZES {
-        let mut offscreen = Offscreen::open(width, height)?;
-        viewer.forget_uploads();
+        let mut offscreen = Offscreen::open(gpu.clone(), width, height)?;
         offscreen.settle(&mut viewer)?;
-        let mut processor = Vec::new();
-        let mut total = Vec::new();
-        for _ in 0..BENCHMARK_FRAMES {
-            let started = Instant::now();
-            viewer.frame(
-                &offscreen.gpu,
-                &mut offscreen.renderer,
-                &offscreen.view,
-                1.0 / 60.0,
-            )?;
-            processor.push(started.elapsed().as_secs_f64() * 1000.0);
-            wait(&offscreen.gpu)?;
-            total.push(started.elapsed().as_secs_f64() * 1000.0);
-        }
         println!("Quadros de {width}x{height}");
-        println!("  Processador: {}", percentiles(processor));
-        println!("  Total com a placa de vídeo: {}", percentiles(total));
-        println!("  {}", viewer.load_summary());
+        let still = BENCHMARK_FRAMES as f64 * REFRESH_INTERVAL.as_secs_f64();
+        offscreen.measure(&mut viewer, "Parado", still, |_, _| {})?;
+        if (width, height) == BENCHMARK_SIZES[0] && viewer.camera.mode() != CameraMode::Orbit {
+            let start = viewer.camera.walker_view();
+            offscreen.measure(
+                &mut viewer,
+                "Giro de 360 graus",
+                TURN_SECONDS,
+                |viewer, t| {
+                    if let Some((eye, heading, pitch)) = start {
+                        let heading = heading + 360.0 * t / TURN_SECONDS;
+                        viewer.camera.place_walker(eye, heading, pitch);
+                    }
+                },
+            )?;
+            offscreen.measure(
+                &mut viewer,
+                "Voo a 250 km/h",
+                FLIGHT_SECONDS,
+                |viewer, t| {
+                    if let Some((eye, heading, pitch)) = start {
+                        let (sin, cos) = heading.to_radians().sin_cos();
+                        let ahead = eye.enu_frame();
+                        let moved = ahead.origin
+                            + (ahead.north * cos + ahead.east * sin) * FLIGHT_SPEED_M_S * t;
+                        let ground = Geodetic::from_ecef(moved);
+                        let eye =
+                            Geodetic::new(ground.latitude_deg, ground.longitude_deg, eye.height_m);
+                        viewer.camera.place_walker(eye, heading, pitch);
+                    }
+                },
+            )?;
+        }
     }
     Ok(())
 }
@@ -117,10 +173,11 @@ fn percentiles(mut times: Vec<f64>) -> String {
     times.sort_by(f64::total_cmp);
     let at = |percent: usize| number(times[(times.len() - 1) * percent / 100], 2);
     format!(
-        "mediana {} ms, p95 {} ms, p99 {} ms",
+        "mediana {} ms, p95 {} ms, p99 {} ms, máximo {} ms",
         at(50),
         at(95),
-        at(99)
+        at(99),
+        at(100)
     )
 }
 

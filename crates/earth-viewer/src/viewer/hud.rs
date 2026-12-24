@@ -17,10 +17,11 @@ const MENU_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.82];
 const LEVEL_ZERO_SPACING_M: f64 = 78_271.5;
 const DARK_DEPTH_M: f64 = -200.0;
 const MENU_WIDTH: f64 = 420.0;
+const STATUS_INTERVAL_SECONDS: f64 = 0.1;
 const LINE_HEIGHT: f64 = 1.35;
 const CHARACTER_WIDTH: f64 = 0.41;
 
-type Line = (String, [f32; 4]);
+pub(super) type Line = (String, [f32; 4]);
 
 pub struct Hud {
     pub labels: Vec<Label>,
@@ -39,9 +40,27 @@ impl Viewer {
             labels: self.target_labels(),
             panels: Vec::new(),
         };
+        if self.status_age >= STATUS_INTERVAL_SECONDS {
+            self.status = self.status_lines(cursor.as_ref(), pose, system);
+            self.status_age = 0.0;
+        }
+        let scale = self.text_scale;
+        let margin = 14.0 * scale;
+        hud.block(&self.status, (margin, margin), 16.0 * scale, PANEL_COLOR);
+        self.footer(&mut hud, (width, height));
+        self.draw_menu(&mut hud, (width, height));
+        hud
+    }
+
+    fn status_lines(
+        &self,
+        cursor: Option<&GroundPoint>,
+        pose: &Pose,
+        system: &SolarSystem,
+    ) -> Vec<Line> {
         let focused = self.camera.body();
         let mut lines = if focused == Body::Earth {
-            self.earth_lines(cursor.as_ref(), pose, system)
+            self.earth_lines(cursor, pose, system)
         } else {
             distant_body_lines(focused, system, pose)
         };
@@ -64,12 +83,7 @@ impl Viewer {
         if let Some(problem) = &self.problem {
             lines.push((problem.clone(), WARNING_COLOR));
         }
-        let scale = self.text_scale;
-        let margin = 14.0 * scale;
-        hud.block(lines, (margin, margin), 16.0 * scale, PANEL_COLOR);
-        self.footer(&mut hud, (width, height));
-        self.draw_menu(&mut hud, (width, height));
-        hud
+        lines
     }
 
     fn date_line(&self) -> Line {
@@ -118,6 +132,18 @@ impl Viewer {
             let speed = format::number(speed * 3.6, 0);
             lines.push((
                 format!("Velocidade: {speed} km/h (roda ajusta)"),
+                TEXT_COLOR,
+            ));
+        }
+        if let Some(helicopter) = self.camera.helicopter() {
+            let height = format::number(eye.height_m - surface, 0);
+            let state = match (helicopter.is_moving, helicopter.is_touring()) {
+                (false, _) => "parado, Espaço segue",
+                (true, true) => "passeio automático",
+                (true, false) => "voando, Espaço para",
+            };
+            lines.push((
+                format!("Altura sobre o chão: {height} m ({state})"),
                 TEXT_COLOR,
             ));
         }
@@ -233,6 +259,9 @@ impl Viewer {
                 "W A S D: voar   R e F: subir e descer   Shift: rápido   Arrastar: olhar"
             }
             CameraMode::Ground => "W A S D: andar   Shift: correr   Arrastar: olhar",
+            CameraMode::Helicopter => {
+                "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Arrastar: olhar"
+            }
         };
         let mut credits = Vec::new();
         for layer in self.catalog.layers_at(latitude, longitude) {
@@ -331,7 +360,7 @@ impl Viewer {
 const CREDIT_COLUMNS: usize = 90;
 
 impl Hud {
-    fn block(&mut self, lines: Vec<Line>, (left, top): (f64, f64), size: f64, color: [f32; 4]) {
+    fn block(&mut self, lines: &[Line], (left, top): (f64, f64), size: f64, color: [f32; 4]) {
         let row = size * LINE_HEIGHT;
         let longest = lines.iter().map(|(text, _)| text.chars().count()).max();
         let width = longest.unwrap_or(0) as f64 * size * CHARACTER_WIDTH;
@@ -345,12 +374,12 @@ impl Hud {
             ],
             color,
         });
-        for (index, (text, color)) in lines.into_iter().enumerate() {
+        for (index, (text, color)) in lines.iter().enumerate() {
             self.labels.push(Label {
-                text,
+                text: text.clone(),
                 position: (left as f32, (top + index as f64 * row) as f32),
                 size: size as f32,
-                color,
+                color: *color,
                 anchor: Anchor::TopLeft,
             });
         }

@@ -125,11 +125,14 @@ impl Place {
 }
 
 pub fn search(text: &str) -> Vec<&'static Place> {
-    let wanted = simplify(text);
     PLACES
         .iter()
-        .filter(|place| simplify(place.name).contains(&wanted))
+        .filter(|place| matches(place.name, text))
         .collect()
+}
+
+pub fn matches(name: &str, text: &str) -> bool {
+    simplify(name).contains(&simplify(text))
 }
 
 fn simplify(text: &str) -> String {

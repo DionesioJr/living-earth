@@ -4,6 +4,7 @@ use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::solar::{ASTRONOMICAL_UNIT_M, Body, SolarSystem};
 use glam::DVec3;
 
+use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, Helicopter, STARTING_PITCH_DEG};
 use crate::places::{EyeHeight, Place};
 use crate::walker::{Motion, Walker};
 use crate::zoom_path::ZoomPath;
@@ -45,6 +46,7 @@ pub enum CameraMode {
     Orbit,
     Free,
     Ground,
+    Helicopter,
 }
 
 pub struct Camera {
@@ -113,6 +115,7 @@ impl Camera {
     pub fn mode(&self) -> CameraMode {
         match self.walker {
             None => CameraMode::Orbit,
+            Some(walker) if walker.helicopter.is_some() => CameraMode::Helicopter,
             Some(walker) if walker.is_grounded => CameraMode::Ground,
             Some(_) => CameraMode::Free,
         }
@@ -130,6 +133,11 @@ impl Camera {
                 self.enter_free(pose);
                 self.land();
             }
+            CameraMode::Helicopter => {
+                self.enter_free(pose);
+                self.take_off(Helicopter::new(DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H));
+                self.look_ahead();
+            }
         }
     }
 
@@ -137,10 +145,52 @@ impl Camera {
         self.walker = Some(Walker::new(eye, heading, pitch));
     }
 
+    pub fn walker_view(&self) -> Option<(Geodetic, f64, f64)> {
+        self.walker.map(|walker| {
+            let eye = Geodetic::new(walker.latitude, walker.longitude, walker.height);
+            (eye, walker.heading, walker.pitch)
+        })
+    }
+
     pub fn land(&mut self) {
         if let Some(walker) = &mut self.walker {
             walker.land();
         }
+    }
+
+    pub fn take_off(&mut self, helicopter: Helicopter) {
+        if let Some(walker) = &mut self.walker {
+            walker.helicopter = Some(helicopter);
+        }
+    }
+
+    pub fn look_ahead(&mut self) {
+        if let Some(walker) = &mut self.walker {
+            walker.target_pitch = Some(STARTING_PITCH_DEG);
+        }
+    }
+
+    pub fn helicopter(&self) -> Option<Helicopter> {
+        self.walker?.helicopter
+    }
+
+    pub fn toggle_helicopter_motion(&mut self) {
+        if let Some(helicopter) = self
+            .walker
+            .as_mut()
+            .and_then(|walker| walker.helicopter.as_mut())
+        {
+            helicopter.is_moving = !helicopter.is_moving;
+        }
+    }
+
+    pub fn flying_walker(&self) -> Option<Walker> {
+        self.walker.filter(|walker| walker.helicopter.is_some())
+    }
+
+    pub fn follow(&mut self, walker: Walker) {
+        self.earth_focus = (walker.latitude, walker.longitude);
+        self.walker = Some(walker);
     }
 
     fn enter_free(&mut self, pose: &Pose) {
@@ -307,19 +357,32 @@ impl Camera {
             EyeHeight::AboveSurface(offset) => (offset, offset, Some(offset)),
             EyeHeight::AboveSeaLevel(height) => (MIN_EARTH_RANGE_M, height, None),
         };
-        let to = View {
-            body: Body::Earth,
-            latitude: place.latitude,
-            longitude: place.longitude,
-            heading: place.heading(),
-            tilt: 0.0,
-            range,
-        };
-        self.fly(to, None, system);
         let eye = Geodetic::new(place.latitude, place.longitude, height);
         let mut landing = Walker::new(eye, place.heading(), NADIR_PITCH_DEG);
         landing.height_above_surface = offset;
         landing.target_pitch = Some(place.pitch);
+        self.fly_and_land(landing, range, system);
+    }
+
+    pub fn fly_to_tour(&mut self, system: &SolarSystem) {
+        let (latitude, longitude, heading) = Helicopter::tour_start();
+        let eye = Geodetic::new(latitude, longitude, DEFAULT_HEIGHT_M);
+        let mut landing = Walker::new(eye, heading, NADIR_PITCH_DEG);
+        landing.target_pitch = Some(STARTING_PITCH_DEG);
+        landing.helicopter = Some(Helicopter::touring());
+        self.fly_and_land(landing, DEFAULT_HEIGHT_M, system);
+    }
+
+    fn fly_and_land(&mut self, landing: Walker, range: f64, system: &SolarSystem) {
+        let to = View {
+            body: Body::Earth,
+            latitude: landing.latitude,
+            longitude: landing.longitude,
+            heading: landing.heading,
+            tilt: 0.0,
+            range,
+        };
+        self.fly(to, None, system);
         if let Some(flight) = &mut self.flight {
             flight.landing = Some(landing);
         }

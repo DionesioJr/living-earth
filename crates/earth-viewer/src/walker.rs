@@ -2,6 +2,7 @@ use earth_core::geodesy::{Geodetic, SEMI_MAJOR_AXIS_M, wrap_longitude};
 use glam::DVec3;
 
 use crate::camera::Pose;
+use crate::helicopter::{GroundAhead, Helicopter};
 
 pub const EYE_HEIGHT_M: f64 = 1.8;
 const MAX_PITCH_DEG: f64 = 89.0;
@@ -32,6 +33,7 @@ pub struct Walker {
     pub height_above_surface: Option<f64>,
     pub is_grounded: bool,
     pub target_pitch: Option<f64>,
+    pub helicopter: Option<Helicopter>,
     speed_factor: f64,
 }
 
@@ -52,6 +54,7 @@ impl Walker {
             height_above_surface: None,
             is_grounded: false,
             target_pitch: None,
+            helicopter: None,
             speed_factor: 1.0,
         }
     }
@@ -78,6 +81,9 @@ impl Walker {
     }
 
     pub fn speed(&self, surface: f64) -> f64 {
+        if let Some(helicopter) = self.helicopter {
+            return helicopter.speed_m_s;
+        }
         let base = if self.is_grounded {
             WALKING_SPEED
         } else {
@@ -87,12 +93,19 @@ impl Walker {
     }
 
     pub fn adjust_speed(&mut self, notches: f64) {
+        if let Some(helicopter) = &mut self.helicopter {
+            helicopter.adjust_speed(SPEED_PER_NOTCH.powf(notches));
+            return;
+        }
         self.speed_factor =
             (self.speed_factor * SPEED_PER_NOTCH.powf(notches)).clamp(0.02, 2_000.0);
     }
 
     pub fn look(&mut self, right_pixels: f64, down_pixels: f64) {
         self.target_pitch = None;
+        if let Some(helicopter) = &mut self.helicopter {
+            helicopter.leave_tour();
+        }
         self.heading = (self.heading + right_pixels * DEGREES_PER_PIXEL).rem_euclid(360.0);
         self.pitch =
             (self.pitch - down_pixels * DEGREES_PER_PIXEL).clamp(-MAX_PITCH_DEG, MAX_PITCH_DEG);
@@ -113,6 +126,25 @@ impl Walker {
             self.height += (surface + offset - self.height) * settling;
         }
         self.height = self.height.min(MAX_HEIGHT_M);
+    }
+
+    pub fn fly_helicopter(
+        &mut self,
+        seconds: f64,
+        motion: Motion,
+        surface: impl Fn(f64, f64) -> f64,
+    ) {
+        let Some(helicopter) = &mut self.helicopter else {
+            return;
+        };
+        if let Some(target) = self.target_pitch {
+            self.pitch += (target - self.pitch) * (1.0 - (-SETTLE_RESPONSE * seconds).exp());
+        }
+        let position = (self.latitude, self.longitude);
+        self.heading = helicopter.steer(seconds, motion, position, self.heading);
+        (self.latitude, self.longitude) = helicopter.advance(seconds, position, self.heading);
+        let ahead = GroundAhead::measure(self.latitude, self.longitude, self.heading, surface);
+        self.height = helicopter.next_height(seconds, self.height, &ahead);
     }
 
     pub fn pose(&self, floor: f64) -> Pose {

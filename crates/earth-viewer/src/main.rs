@@ -2,12 +2,14 @@ mod body_style;
 mod camera;
 mod clock;
 mod format;
+mod helicopter;
 mod loader;
 mod menu;
 mod offscreen;
 mod options;
 mod places;
 mod renderer;
+mod uploader;
 mod viewer;
 mod walker;
 mod window;
@@ -19,6 +21,7 @@ use std::process::ExitCode;
 use camera::{Camera, CameraMode};
 use clock::Clock;
 use earth_core::geodesy::Geodetic;
+use helicopter::Helicopter;
 use loader::TerrainFolders;
 use options::{Focus, Options, USAGE};
 use viewer::Viewer;
@@ -50,6 +53,14 @@ fn start() -> Result<(), String> {
     if options.mode != CameraMode::Orbit {
         let eye = Geodetic::new(options.latitude, options.longitude, options.altitude);
         camera.place_walker(eye, options.heading, options.tilt - 90.0);
+    }
+    if options.mode == CameraMode::Helicopter {
+        let mut helicopter = Helicopter::new(options.height_above_ground, options.speed);
+        helicopter.is_moving = options.screenshot.is_none();
+        camera.take_off(helicopter);
+        if options.tilt == 0.0 {
+            camera.look_ahead();
+        }
     }
     if options.mode == CameraMode::Ground {
         camera.land();

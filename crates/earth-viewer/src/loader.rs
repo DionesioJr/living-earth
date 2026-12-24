@@ -28,7 +28,7 @@ pub enum LoaderEvent {
     Loaded {
         job: Job,
         tile: LoadedTile,
-        mesh: Option<TerrainMesh>,
+        mesh: Option<Box<TerrainMesh>>,
     },
     SourceChanged {
         generation: u64,
@@ -142,7 +142,7 @@ fn work(shared: &Shared, sender: &Sender<LoaderEvent>) {
         }
         let mesh = matches!(job, Job::Mesh(_)).then(|| {
             let around = Surroundings::from_store(&store, id);
-            TerrainMesh::build(id, &loaded.heightfield, &around)
+            Box::new(TerrainMesh::build(id, &loaded.heightfield, &around))
         });
         let event = LoaderEvent::Loaded {
             job,

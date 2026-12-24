@@ -2,7 +2,8 @@ use earth_core::solar::Body;
 
 use crate::body_style;
 use crate::camera::CameraMode;
-use crate::places::{Place, search};
+use crate::helicopter::TOUR_NAME;
+use crate::places::{Place, matches, search};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MenuKind {
@@ -22,6 +23,7 @@ pub enum Action {
     ShowSystem,
     TravelTo(Body),
     Visit(&'static Place),
+    StartTour,
 }
 
 pub struct Menu {
@@ -66,6 +68,7 @@ impl Menu {
             MenuKind::Places => search(&self.text)
                 .into_iter()
                 .map(|place| item(place.name, Action::Visit(place)))
+                .chain(matches(TOUR_NAME, &self.text).then(|| item(TOUR_NAME, Action::StartTour)))
                 .collect(),
         }
     }
@@ -94,12 +97,18 @@ pub fn mode_name(mode: CameraMode) -> &'static str {
         CameraMode::Orbit => "órbita",
         CameraMode::Free => "voo livre",
         CameraMode::Ground => "no chão",
+        CameraMode::Helicopter => "helicóptero",
     }
 }
 
 fn main_items(state: &MenuState) -> Vec<MenuItem> {
     let mut items = vec![item("Ir para um lugar (G)", Action::OpenPlaces)];
-    for mode in [CameraMode::Orbit, CameraMode::Free, CameraMode::Ground] {
+    for mode in [
+        CameraMode::Orbit,
+        CameraMode::Free,
+        CameraMode::Ground,
+        CameraMode::Helicopter,
+    ] {
         let mark = if mode == state.mode { " (atual)" } else { "" };
         let label = format!("Câmera: {}{mark}", mode_name(mode));
         items.push(item(&label, Action::EnterMode(mode)));

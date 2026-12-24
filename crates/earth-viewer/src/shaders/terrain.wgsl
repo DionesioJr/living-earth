@@ -1,16 +1,3 @@
-@group(1) @binding(0) var surface_texture: texture_2d<f32>;
-@group(1) @binding(1) var surface_sampler: sampler;
-
-struct VertexInput {
-    @builtin(vertex_index) index: u32,
-    @location(0) position: vec3<f32>,
-    @location(1) height: f32,
-    @location(3) tile_offset: vec3<f32>,
-    @location(4) skirt: f32,
-    @location(5) tile_center: vec3<f32>,
-    @location(6) has_relief: f32,
-}
-
 struct VertexOutput {
     @builtin(position) clip: vec4<f32>,
     @location(0) texel: vec2<f32>,
@@ -20,36 +7,22 @@ struct VertexOutput {
 }
 
 const MAX_SKIRT_M: f32 = 500000.0;
-const SAMPLES: u32 = 257u;
-const SURFACE_VERTICES: u32 = SAMPLES * SAMPLES;
-
-fn grid_node(index: u32) -> vec2<u32> {
-    if index < SURFACE_VERTICES {
-        return vec2<u32>(index % SAMPLES, index / SAMPLES);
-    }
-    let skirt = index - SURFACE_VERTICES;
-    let along = skirt % SAMPLES;
-    switch skirt / SAMPLES {
-        case 0u: { return vec2<u32>(along, 0u); }
-        case 1u: { return vec2<u32>(along, SAMPLES - 1u); }
-        case 2u: { return vec2<u32>(0u, along); }
-        default: { return vec2<u32>(SAMPLES - 1u, along); }
-    }
-}
-
 @vertex
 fn vertex_main(input: VertexInput) -> VertexOutput {
-    let up = surface_up(input.tile_center, input.position);
+    let local = local_position(input);
+    let up = surface_up(input.tile_center, local);
     let skirt = select(
         0.0,
         min(input.skirt * globals.exaggeration, MAX_SKIRT_M),
         input.index >= SURFACE_VERTICES,
     );
-    let lift = input.height * globals.exaggeration - skirt;
-    let position = input.tile_offset + (input.position + up * lift);
+    let texel = textureLoad(surface_texture, grid_node(input.index), 0);
+    let height = texel.z + texel.w;
+    let lift = height * globals.exaggeration - skirt;
+    let position = input.tile_offset + (local + up * lift);
     var output: VertexOutput;
     output.clip = globals.view_projection * vec4<f32>(position, 1.0);
-    output.texel = (vec2<f32>(grid_node(input.index)) + 0.5) / f32(SAMPLES);
+    output.texel = texel_of(input.index);
     output.up = up;
     output.view_position = position;
     output.has_relief = input.has_relief;

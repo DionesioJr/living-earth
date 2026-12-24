@@ -1,181 +1,399 @@
+use std::borrow::Borrow;
+use std::collections::HashSet;
+
 use glam::DVec3;
 
 use crate::geodesy::{Geodetic, SEMI_MAJOR_AXIS_M, SEMI_MINOR_AXIS_M, wrap_longitude};
 use crate::mesh::GridStride;
-use crate::terrain::{HIGHEST_ELEVATION_M, LOWEST_ELEVATION_M};
+use crate::terrain::{HIGHEST_ELEVATION_M, Heightfield};
 use crate::tile::{TILE_CELLS, TileId};
 
 const MAX_CELL_PIXELS: f64 = 1.5;
+const MAX_TYPICAL_ERROR_PIXELS: f64 = 0.35;
+const MAX_PEAK_ERROR_PIXELS: f64 = 2.0;
+const MAX_SEA_ERROR_PIXELS: f64 = 0.1;
 const NARROWEST_PARALLEL: f64 = 0.1;
 const BOUND_STEPS: usize = 4;
+const BOUND_POINTS: usize = (BOUND_STEPS + 1) * (BOUND_STEPS + 1);
+const UNKNOWN_RELIEF_M: f64 = 500.0;
+const FLATTENING_UNDONE: DVec3 = DVec3::new(1.0, 1.0, SEMI_MAJOR_AXIS_M / SEMI_MINOR_AXIS_M);
+const HIGHEST_TIDE_M: f64 = 2.0;
 
 pub struct LodView {
     pub eye: DVec3,
+    pub ahead: DVec3,
     pub frustum_normals: [DVec3; 5],
     pub pixels_per_radian: f64,
     pub exaggeration: f64,
     pub ground_height_m: f64,
+    pub occluder_height_m: f64,
+    pub capacity: usize,
 }
 
 #[derive(Debug, Default)]
 pub struct Selection {
     pub draw: Vec<DrawTile>,
     pub missing: Vec<TileId>,
-    pub visited: Vec<TileId>,
+    pub kept: Vec<TileId>,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct DrawTile {
     pub id: TileId,
     pub stride: GridStride,
+    pub sea_stride: GridStride,
+    pub tolerance_m: f64,
 }
 
-struct TileQueries<L, R> {
-    is_loaded: L,
-    can_refine: R,
+#[derive(Clone, Copy, Debug)]
+pub struct Elevations {
+    pub lowest_m: f64,
+    pub highest_m: f64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct DetailStep {
+    pub stride: GridStride,
+    pub typical_error_m: f64,
+    pub peak_error_m: f64,
+    pub curve_error_m: f64,
+}
+
+pub struct TileDetail {
+    pub elevations: Elevations,
+    pub steps: Vec<DetailStep>,
+    shape: TileShape,
+    children: [TileShape; 4],
 }
 
 struct TileShape {
     center: DVec3,
-    points: [DVec3; (BOUND_STEPS + 1) * (BOUND_STEPS + 1)],
+    up: DVec3,
+    radius: f64,
+    angular_radius: f64,
+    points: [DVec3; BOUND_POINTS],
 }
 
-pub fn select(
+struct Observer {
+    position: DVec3,
+    geodetic: Geodetic,
+}
+
+struct Tiles<L, R> {
+    detail: L,
+    can_refine: R,
+}
+
+pub fn select<D: Borrow<TileDetail>>(
     view: &LodView,
-    is_loaded: impl Fn(TileId) -> bool,
+    detail: impl Fn(TileId) -> Option<D>,
     can_refine: impl Fn(TileId) -> bool,
 ) -> Selection {
-    let tiles = TileQueries {
-        is_loaded,
-        can_refine,
-    };
+    let tiles = Tiles { detail, can_refine };
     let mut selection = Selection::default();
     let mut missing = Vec::new();
+    let mut surroundings = Vec::new();
+    let eye = Observer::new(view.eye);
+    let path = if view.ahead.distance(view.eye) > 1.0 {
+        vec![
+            Observer::new(view.eye.lerp(view.ahead, 0.5)),
+            Observer::new(view.ahead),
+        ]
+    } else {
+        Vec::new()
+    };
     for root in TileId::ROOTS {
-        if (tiles.is_loaded)(root) {
-            visit(view, &tiles, root, &mut selection, &mut missing);
-        } else {
-            missing.push((f64::INFINITY, root));
+        match (tiles.detail)(root) {
+            Some(detail) => {
+                let detail = detail.borrow();
+                visit(
+                    view,
+                    &eye,
+                    &tiles,
+                    root,
+                    detail,
+                    &mut selection,
+                    &mut missing,
+                );
+                surround(view, &eye, &path, &tiles, root, detail, &mut surroundings);
+            }
+            None => missing.push((f64::INFINITY, root)),
         }
     }
-    missing.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let by_importance = |a: &(f64, TileId), b: &(f64, TileId)| b.0.total_cmp(&a.0);
+    missing.sort_by(by_importance);
+    surroundings.sort_by(by_importance);
     selection.missing = missing.into_iter().map(|(_, tile)| tile).collect();
+
+    let mut chosen: HashSet<TileId> = selection
+        .kept
+        .iter()
+        .chain(&selection.missing)
+        .copied()
+        .collect();
+    for (_, tile) in surroundings {
+        if chosen.len() >= view.capacity {
+            break;
+        }
+        if chosen.insert(tile) {
+            if (tiles.detail)(tile).is_some() {
+                selection.kept.push(tile);
+            } else {
+                selection.missing.push(tile);
+            }
+        }
+    }
     selection
 }
 
-fn visit(
+fn visit<D: Borrow<TileDetail>>(
     view: &LodView,
-    tiles: &TileQueries<impl Fn(TileId) -> bool, impl Fn(TileId) -> bool>,
+    eye: &Observer,
+    tiles: &Tiles<impl Fn(TileId) -> Option<D>, impl Fn(TileId) -> bool>,
     tile: TileId,
+    detail: &TileDetail,
     selection: &mut Selection,
     missing: &mut Vec<(f64, TileId)>,
 ) {
-    selection.visited.push(tile);
-    let shape = TileShape::new(tile);
-    if !is_visible(view, &shape) {
-        return;
-    }
-    let is_loaded = &tiles.is_loaded;
-    let pixels = cell_pixels(view, tile, &shape);
+    selection.kept.push(tile);
+    let distance = eye.distance(view, tile, &detail.shape);
+    let pixel_m = distance / view.pixels_per_radian;
     let drawn = DrawTile {
         id: tile,
-        stride: GridStride::for_cell(tile, pixels),
+        stride: detail.coarsest(|step| {
+            let typical_m = step.typical_error_m * view.exaggeration + step.curve_error_m;
+            let peak_m = step.peak_error_m * view.exaggeration + step.curve_error_m;
+            typical_m <= MAX_TYPICAL_ERROR_PIXELS * pixel_m
+                && peak_m <= MAX_PEAK_ERROR_PIXELS * pixel_m
+        }),
+        sea_stride: detail.coarsest(|step| step.curve_error_m <= MAX_SEA_ERROR_PIXELS * pixel_m),
+        tolerance_m: MAX_PEAK_ERROR_PIXELS * pixel_m,
     };
+    let pixels = cell_pixels(view, tile, distance);
     if !(tiles.can_refine)(tile) || pixels * polar_compensation(tile) <= MAX_CELL_PIXELS {
-        selection.draw.push(drawn);
+        if detail.shape.is_in_sight(view, detail.elevations) {
+            selection.draw.push(drawn);
+        }
         return;
     }
-    let children: Vec<TileId> = tile
+    let children: Vec<(TileId, Option<D>)> = tile
         .children()
         .into_iter()
-        .filter(|child| is_visible(view, &TileShape::new(*child)))
+        .zip(&detail.children)
+        .filter_map(|(child, shape)| {
+            let loaded = (tiles.detail)(child);
+            let elevations = loaded.as_ref().map_or_else(
+                || detail.elevations.widened(),
+                |loaded| loaded.borrow().elevations,
+            );
+            shape
+                .is_in_sight(view, elevations)
+                .then_some((child, loaded))
+        })
         .collect();
     let before = missing.len();
     missing.extend(
         children
             .iter()
-            .filter(|child| !is_loaded(**child))
-            .map(|child| (pixels, *child)),
+            .filter(|(_, loaded)| loaded.is_none())
+            .map(|(child, _)| (pixels, *child)),
     );
     if missing.len() > before {
         selection.draw.push(drawn);
-        selection
-            .visited
-            .extend(children.into_iter().filter(|child| is_loaded(*child)));
+        selection.kept.extend(
+            children
+                .into_iter()
+                .filter_map(|(child, loaded)| loaded.map(|_| child)),
+        );
         return;
     }
-    for child in children {
-        visit(view, tiles, child, selection, missing);
+    for (child, loaded) in children {
+        if let Some(loaded) = loaded {
+            visit(view, eye, tiles, child, loaded.borrow(), selection, missing);
+        }
+    }
+}
+
+fn surround<D: Borrow<TileDetail>>(
+    view: &LodView,
+    eye: &Observer,
+    path: &[Observer],
+    tiles: &Tiles<impl Fn(TileId) -> Option<D>, impl Fn(TileId) -> bool>,
+    tile: TileId,
+    detail: &TileDetail,
+    found: &mut Vec<(f64, TileId)>,
+) {
+    let distance = path
+        .iter()
+        .map(|observer| observer.distance(view, tile, &detail.shape))
+        .fold(eye.distance(view, tile, &detail.shape), f64::min);
+    let pixels = cell_pixels(view, tile, distance) * polar_compensation(tile);
+    found.push((pixels, tile));
+    if !(tiles.can_refine)(tile) || pixels <= MAX_CELL_PIXELS {
+        return;
+    }
+    for (child, shape) in tile.children().into_iter().zip(&detail.children) {
+        if !shape.is_above_horizon(view, detail.elevations.widened()) {
+            continue;
+        }
+        match (tiles.detail)(child) {
+            Some(loaded) => surround(view, eye, path, tiles, child, loaded.borrow(), found),
+            None => {
+                let distance = path
+                    .iter()
+                    .map(|observer| observer.distance(view, child, shape))
+                    .fold(eye.distance(view, child, shape), f64::min);
+                let pixels = cell_pixels(view, child, distance) * polar_compensation(child);
+                found.push((pixels, child));
+            }
+        }
+    }
+}
+
+impl TileDetail {
+    pub fn new(tile: TileId, field: &Heightfield) -> Self {
+        let (lowest, highest) = field.range();
+        let highest = if lowest < 0.0 {
+            f64::from(highest).max(HIGHEST_TIDE_M)
+        } else {
+            f64::from(highest)
+        };
+        let cell = (tile.bounds().size / TILE_CELLS as f64).to_radians();
+        let sagitta = |cells: usize, shrink: f64| {
+            (cell * cells as f64 * shrink).powi(2) * SEMI_MAJOR_AXIS_M / 8.0
+        };
+        let (mut typical_error_m, mut peak_error_m) = (0.0_f64, 0.0_f64);
+        let steps = GridStride::choices(tile)
+            .into_iter()
+            .map(|stride| {
+                let (typical, peak) = field.simplification_error(stride.columns, stride.rows);
+                typical_error_m = typical_error_m.max(typical);
+                peak_error_m = peak_error_m.max(peak);
+                DetailStep {
+                    stride,
+                    typical_error_m,
+                    peak_error_m,
+                    curve_error_m: sagitta(stride.rows, 1.0)
+                        + sagitta(stride.columns, tile.bounds().widest_parallel()),
+                }
+            })
+            .collect();
+        Self {
+            elevations: Elevations {
+                lowest_m: f64::from(lowest),
+                highest_m: highest,
+            },
+            steps,
+            shape: TileShape::new(tile),
+            children: tile.children().map(TileShape::new),
+        }
+    }
+
+    fn coarsest(&self, is_accurate: impl Fn(&DetailStep) -> bool) -> GridStride {
+        self.steps
+            .iter()
+            .rev()
+            .find(|step| is_accurate(step))
+            .map_or(GridStride::FULL, |step| step.stride)
+    }
+}
+
+impl Elevations {
+    fn widened(self) -> Self {
+        Self {
+            lowest_m: self.lowest_m - UNKNOWN_RELIEF_M,
+            highest_m: self.highest_m + UNKNOWN_RELIEF_M,
+        }
+    }
+}
+
+impl Observer {
+    fn new(position: DVec3) -> Self {
+        Self {
+            position,
+            geodetic: Geodetic::from_ecef(position),
+        }
+    }
+
+    fn distance(&self, view: &LodView, tile: TileId, shape: &TileShape) -> f64 {
+        let bounds = tile.bounds();
+        let half = bounds.size / 2.0;
+        let center_longitude = bounds.longitude(0.5);
+        let from_center = wrap_longitude(self.geodetic.longitude_deg - center_longitude);
+        let nearest = Geodetic::new(
+            self.geodetic
+                .latitude_deg
+                .clamp(bounds.south(), bounds.north),
+            center_longitude + from_center.clamp(-half, half),
+            view.ground_height_m * view.exaggeration,
+        )
+        .to_ecef();
+        shape
+            .points
+            .iter()
+            .map(|point| point.distance_squared(self.position))
+            .fold(nearest.distance_squared(self.position), f64::min)
+            .sqrt()
+            .max(1.0)
     }
 }
 
 impl TileShape {
     fn new(tile: TileId) -> Self {
         let bounds = tile.bounds();
-        let point = |column: f64, row: f64| {
-            Geodetic::new(bounds.latitude(row), bounds.longitude(column), 0.0).to_ecef()
+        let geodetic = |column: f64, row: f64| {
+            Geodetic::new(bounds.latitude(row), bounds.longitude(column), 0.0)
         };
+        let center = geodetic(0.5, 0.5);
+        let up = center.up();
+        let center = center.to_ecef();
         let steps = BOUND_STEPS + 1;
+        let points: [DVec3; BOUND_POINTS] = std::array::from_fn(|index| {
+            geodetic(
+                (index % steps) as f64 / BOUND_STEPS as f64,
+                (index / steps) as f64 / BOUND_STEPS as f64,
+            )
+            .to_ecef()
+        });
+        let widest = |measure: &dyn Fn(DVec3) -> f64| {
+            points
+                .iter()
+                .map(|point| measure(*point))
+                .fold(0.0, f64::max)
+                * 1.05
+        };
         Self {
-            center: point(0.5, 0.5),
-            points: std::array::from_fn(|index| {
-                point(
-                    (index % steps) as f64 / BOUND_STEPS as f64,
-                    (index / steps) as f64 / BOUND_STEPS as f64,
-                )
-            }),
+            center,
+            up,
+            radius: widest(&|point| point.distance(center)),
+            angular_radius: widest(&|point| point.angle_between(center)),
+            points,
         }
     }
-}
 
-fn is_visible(view: &LodView, shape: &TileShape) -> bool {
-    let relief = view.exaggeration * HIGHEST_ELEVATION_M.max(-LOWEST_ELEVATION_M);
-    let radius = shape
-        .points
-        .iter()
-        .map(|point| point.distance(shape.center))
-        .fold(0.0, f64::max)
-        * 1.05
-        + relief;
-    let offset = shape.center - view.eye;
-    if view
-        .frustum_normals
-        .iter()
-        .any(|normal| normal.dot(offset) < -radius)
-    {
-        return false;
+    fn is_in_sight(&self, view: &LodView, elevations: Elevations) -> bool {
+        let middle = (elevations.highest_m + elevations.lowest_m) / 2.0 * view.exaggeration;
+        let relief = (elevations.highest_m - elevations.lowest_m) / 2.0 * view.exaggeration;
+        let radius = self.radius * (1.0 + middle.abs() / SEMI_MINOR_AXIS_M) + relief;
+        let offset = self.center + self.up * middle - view.eye;
+        view.frustum_normals
+            .iter()
+            .all(|normal| normal.dot(offset) >= -radius)
+            && self.is_above_horizon(view, elevations)
     }
 
-    let occluder = SEMI_MINOR_AXIS_M + LOWEST_ELEVATION_M * view.exaggeration;
-    let highest = SEMI_MAJOR_AXIS_M + HIGHEST_ELEVATION_M * view.exaggeration;
-    let angular_radius = shape
-        .points
-        .iter()
-        .map(|point| point.angle_between(shape.center))
-        .fold(0.0, f64::max)
-        * 1.05;
-    let horizon = (occluder / view.eye.length().max(occluder)).acos() + (occluder / highest).acos();
-    view.eye.angle_between(shape.center) <= angular_radius + horizon
+    fn is_above_horizon(&self, view: &LodView, elevations: Elevations) -> bool {
+        let eye = view.eye * FLATTENING_UNDONE;
+        let occluder = SEMI_MAJOR_AXIS_M + view.occluder_height_m * view.exaggeration;
+        let highest = elevations.highest_m.clamp(0.0, HIGHEST_ELEVATION_M);
+        let highest = SEMI_MAJOR_AXIS_M + highest * view.exaggeration * FLATTENING_UNDONE.z;
+        let horizon = (occluder / eye.length().max(occluder)).acos() + (occluder / highest).acos();
+        eye.angle_between(self.center * FLATTENING_UNDONE) <= self.angular_radius + horizon
+    }
 }
 
-fn cell_pixels(view: &LodView, tile: TileId, shape: &TileShape) -> f64 {
-    let bounds = tile.bounds();
-    let eye = Geodetic::from_ecef(view.eye);
-    let half = bounds.size / 2.0;
-    let center_longitude = bounds.longitude(0.5);
-    let nearest = Geodetic::new(
-        eye.latitude_deg.clamp(bounds.south(), bounds.north),
-        center_longitude + wrap_longitude(eye.longitude_deg - center_longitude).clamp(-half, half),
-        view.ground_height_m * view.exaggeration,
-    )
-    .to_ecef();
-    let distance = shape
-        .points
-        .iter()
-        .map(|point| point.distance(view.eye))
-        .fold(nearest.distance(view.eye), f64::min)
-        .max(1.0);
-    let cell_m = (bounds.size / TILE_CELLS as f64).to_radians() * SEMI_MAJOR_AXIS_M;
+fn cell_pixels(view: &LodView, tile: TileId, distance: f64) -> f64 {
+    let cell_m = (tile.bounds().size / TILE_CELLS as f64).to_radians() * SEMI_MAJOR_AXIS_M;
     cell_m / distance * view.pixels_per_radian
 }
 
@@ -189,26 +407,49 @@ fn polar_compensation(tile: TileId) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::terrain::LOWEST_ELEVATION_M;
 
-    fn looking_down(latitude: f64, longitude: f64, height: f64) -> LodView {
-        let position = Geodetic::new(latitude, longitude, height);
-        let frame = position.enu_frame();
-        let down = -frame.up;
-        let half_angle = 25.0_f64.to_radians();
-        let side = |axis: DVec3| down * half_angle.sin() + axis * half_angle.cos();
+    const HALF_ANGLE_DEG: f64 = 25.0;
+
+    fn looking(latitude: f64, longitude: f64, height: f64, tilt_deg: f64) -> LodView {
+        let frame = Geodetic::new(latitude, longitude, height).enu_frame();
+        let (sin_tilt, cos_tilt) = tilt_deg.to_radians().sin_cos();
+        let forward = -frame.up * cos_tilt + frame.north * sin_tilt;
+        let up = frame.up * sin_tilt + frame.north * cos_tilt;
+        let half_angle = HALF_ANGLE_DEG.to_radians();
+        let side = |axis: DVec3| forward * half_angle.sin() + axis * half_angle.cos();
         LodView {
             eye: frame.origin,
+            ahead: frame.origin,
             frustum_normals: [
                 side(frame.east),
                 side(-frame.east),
-                side(frame.north),
-                side(-frame.north),
-                down,
+                side(up),
+                side(-up),
+                forward,
             ],
             pixels_per_radian: 1000.0,
             exaggeration: 1.0,
             ground_height_m: 0.0,
+            occluder_height_m: LOWEST_ELEVATION_M,
+            capacity: 0,
         }
+    }
+
+    fn looking_down(latitude: f64, longitude: f64, height: f64) -> LodView {
+        looking(latitude, longitude, height, 0.0)
+    }
+
+    fn flat(tile: TileId) -> Option<TileDetail> {
+        Some(TileDetail {
+            elevations: Elevations {
+                lowest_m: 0.0,
+                highest_m: 0.0,
+            },
+            steps: Vec::new(),
+            shape: TileShape::new(tile),
+            children: tile.children().map(TileShape::new),
+        })
     }
 
     fn contains(tile: &TileId, latitude: f64, longitude: f64) -> bool {
@@ -217,7 +458,8 @@ mod tests {
 
     #[test]
     fn requests_roots_before_anything_else() {
-        let selection = select(&looking_down(0.0, 0.0, 1.0e6), |_| false, |_| true);
+        let nothing = |_| None::<TileDetail>;
+        let selection = select(&looking_down(0.0, 0.0, 1.0e6), nothing, |_| true);
         assert!(selection.draw.is_empty());
         assert_eq!(selection.missing.len(), 2);
     }
@@ -227,7 +469,7 @@ mod tests {
         let mut previous = 0;
         for height in [5.0e8, 2.0e7, 3.0e6, 5.0e5, 2.0e4] {
             for (lat, lon) in [(-8.05, -34.9), (89.9, 10.0), (0.0, 179.99)] {
-                let selection = select(&looking_down(lat, lon, height), |_| true, |t| t.level < 7);
+                let selection = select(&looking_down(lat, lon, height), flat, |t| t.level < 7);
                 assert!(selection.missing.is_empty());
                 assert_eq!(
                     selection
@@ -244,11 +486,7 @@ mod tests {
                     selection.draw.len()
                 );
             }
-            let selection = select(
-                &looking_down(-8.05, -34.9, height),
-                |_| true,
-                |t| t.level < 7,
-            );
+            let selection = select(&looking_down(-8.05, -34.9, height), flat, |t| t.level < 7);
             let level = selection.draw.iter().map(|t| t.id.level).max().unwrap();
             assert!(level >= previous);
             previous = level;
@@ -260,7 +498,7 @@ mod tests {
     fn keeps_parent_until_children_arrive() {
         let selection = select(
             &looking_down(10.0, 20.0, 1.0e5),
-            |tile| tile.level == 0,
+            |tile| flat(tile).filter(|_| tile.level == 0),
             |_| true,
         );
         assert!(selection.draw.iter().all(|tile| tile.id.level == 0));
@@ -270,12 +508,156 @@ mod tests {
 
     #[test]
     fn far_side_of_the_planet_is_culled() {
-        let selection = select(&looking_down(0.0, 0.0, 1.0e7), |_| true, |t| t.level < 7);
+        let selection = select(&looking_down(0.0, 0.0, 1.0e7), flat, |t| t.level < 7);
         assert!(
             !selection
                 .draw
                 .iter()
                 .any(|t| t.id.level > 0 && contains(&t.id, 0.0, 179.0))
         );
+    }
+
+    #[test]
+    fn low_flights_ignore_the_terrain_far_beyond_the_horizon() {
+        for latitude in [0.0, -45.0, 88.0] {
+            let view = LodView {
+                occluder_height_m: -450.0,
+                ..looking(latitude, -34.9, 160.0, 88.0)
+            };
+            let distance = |tile: &DrawTile| {
+                Observer::new(view.eye).distance(&view, tile.id, &TileShape::new(tile.id))
+            };
+            let selection = select(&view, flat, |t| t.level < 7);
+            assert!(!selection.draw.is_empty());
+            assert!(selection.draw.iter().all(|tile| distance(tile) < 250_000.0));
+        }
+    }
+
+    #[test]
+    fn surroundings_cover_the_tiles_behind_the_camera() {
+        let view = LodView {
+            capacity: 400,
+            ..looking(-8.05, -34.9, 200.0, 85.0)
+        };
+        let selection = select(&view, flat, |t| t.level < 12);
+        let behind = Geodetic::new(-8.10, -34.9, 0.0);
+        let is_behind = |tile: &TileId| contains(tile, behind.latitude_deg, behind.longitude_deg);
+        assert!(!selection.draw.iter().any(|tile| is_behind(&tile.id)));
+        for level in 0..=12 {
+            assert!(
+                selection
+                    .kept
+                    .iter()
+                    .any(|tile| tile.level == level && is_behind(tile)),
+                "{level}"
+            );
+        }
+    }
+
+    #[test]
+    fn visible_tiles_are_requested_before_the_surroundings() {
+        let view = LodView {
+            capacity: 400,
+            ..looking(-8.05, -34.9, 200.0, 85.0)
+        };
+        let loaded = |tile: TileId| flat(tile).filter(|_| tile.level < 11);
+        let alone = select(
+            &LodView {
+                capacity: 0,
+                ..view
+            },
+            loaded,
+            |t| t.level < 12,
+        );
+        let view = LodView {
+            capacity: 400,
+            ..looking(-8.05, -34.9, 200.0, 85.0)
+        };
+        let selection = select(&view, loaded, |t| t.level < 12);
+        assert!(!alone.missing.is_empty());
+        assert!(selection.missing.len() > alone.missing.len());
+        assert_eq!(selection.missing[..alone.missing.len()], alone.missing);
+    }
+
+    #[test]
+    fn surroundings_respect_the_capacity_and_keep_every_parent() {
+        let view = LodView {
+            capacity: 90,
+            ..looking(-8.05, -34.9, 200.0, 85.0)
+        };
+        let alone = select(
+            &LodView {
+                capacity: 0,
+                ..view
+            },
+            flat,
+            |t| t.level < 12,
+        );
+        let view = LodView {
+            capacity: 90,
+            ..looking(-8.05, -34.9, 200.0, 85.0)
+        };
+        let selection = select(&view, flat, |t| t.level < 12);
+        assert!(selection.kept.len() <= alone.kept.len().max(90));
+        for tile in &selection.kept {
+            assert!(tile.parent().is_none_or(|p| selection.kept.contains(&p)));
+        }
+    }
+
+    #[test]
+    fn a_moving_camera_prepares_the_terrain_ahead() {
+        let still = LodView {
+            capacity: 4000,
+            ..looking(-8.05, -34.9, 200.0, 85.0)
+        };
+        let ahead = Geodetic::new(-7.5, -34.9, 200.0).to_ecef();
+        let finest = |ahead: DVec3| {
+            let view = LodView {
+                ahead,
+                capacity: 4000,
+                ..looking(-8.05, -34.9, 200.0, 85.0)
+            };
+            select(&view, flat, |t| t.level < 12)
+                .kept
+                .iter()
+                .filter(|tile| contains(tile, -7.5, -34.9))
+                .map(|tile| tile.level)
+                .max()
+        };
+        assert!(finest(ahead) > finest(still.eye));
+    }
+
+    #[test]
+    fn simplified_meshes_stay_within_a_pixel_of_the_measured_relief() {
+        let tile = TileId::containing(12, -8.05, -34.9);
+        let field = Heightfield::from_fn(|column, row| {
+            (column as f32 * 0.13).sin() * 40.0 + (row as f32 * 0.09).cos() * 30.0
+        });
+        let detail = TileDetail::new(tile, &field);
+        let view = looking(-8.3, -34.9, 300.0, 88.0);
+        let selection = select(
+            &view,
+            |id| {
+                if id == tile {
+                    Some(TileDetail::new(tile, &field))
+                } else {
+                    flat(id)
+                }
+            },
+            |t| t.level < 12 && contains(&tile, -8.05, -34.9),
+        );
+        for drawn in selection.draw.iter().filter(|drawn| drawn.id == tile) {
+            let step = detail
+                .steps
+                .iter()
+                .find(|step| step.stride == drawn.stride)
+                .unwrap();
+            assert!(step.peak_error_m <= drawn.tolerance_m);
+        }
+        assert!(detail.steps.windows(2).all(|pair| {
+            pair[0].typical_error_m <= pair[1].typical_error_m
+                && pair[0].peak_error_m <= pair[1].peak_error_m
+                && pair[0].curve_error_m <= pair[1].curve_error_m
+        }));
     }
 }

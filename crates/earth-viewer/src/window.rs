@@ -5,13 +5,18 @@ use std::time::{Duration, Instant};
 use earth_core::solar::Body;
 use wgpu::CurrentSurfaceTexture;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{
     ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowId};
+#[cfg(windows)]
+use winit::{
+    platform::windows::{IconExtWindows, WindowAttributesExtWindows},
+    window::{Icon, WindowAttributes},
+};
 
 use crate::body_style;
 use crate::menu::{Action, Menu, MenuKind};
@@ -69,6 +74,8 @@ impl Display {
         let attributes = Window::default_attributes()
             .with_title("Terra")
             .with_inner_size(LogicalSize::new(1280.0, 800.0));
+        #[cfg(windows)]
+        let attributes = with_embedded_icon(attributes);
         let window = event_loop
             .create_window(attributes)
             .map(Arc::new)
@@ -207,6 +214,7 @@ impl App {
         let viewer = &mut self.viewer;
         match event.logical_key.as_ref() {
             Key::Named(NamedKey::Tab) => viewer.menu = Some(Menu::open(MenuKind::Main)),
+            Key::Named(NamedKey::Space) => viewer.camera.toggle_helicopter_motion(),
             Key::Named(NamedKey::ArrowRight) => viewer.clock.step(HOUR_SECONDS),
             Key::Named(NamedKey::ArrowLeft) => viewer.clock.step(-HOUR_SECONDS),
             Key::Named(NamedKey::ArrowUp) => viewer.clock.step(24.0 * HOUR_SECONDS),
@@ -353,4 +361,11 @@ impl ApplicationHandler for App {
             _ => {}
         }
     }
+}
+#[cfg(windows)]
+fn with_embedded_icon(attributes: WindowAttributes) -> WindowAttributes {
+    let icon = |pixels| Icon::from_resource(1, Some(PhysicalSize::new(pixels, pixels))).ok();
+    attributes
+        .with_window_icon(icon(32))
+        .with_taskbar_icon(icon(256))
 }

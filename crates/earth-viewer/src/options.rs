@@ -6,6 +6,7 @@ use earth_core::time::{CivilTime, Instant};
 use crate::body_style;
 use crate::camera::CameraMode;
 use crate::format::check_destination;
+use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, HEIGHTS_M, SPEEDS_KM_H};
 use crate::places::{Place, search};
 
 pub const USAGE: &str = "Uso: earth-viewer [opções]
@@ -16,7 +17,10 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --heading <graus>      rumo da câmera, 0 é o norte
   --exaggeration <fator> exagero vertical do relevo, de 1 a 50
   --time <AAAA-MM-DDTHH:MM> data e hora UTC fixas
-  --mode <modo>          orbit (órbita), free (voo livre) ou ground (no chão)
+  --mode <modo>          orbit (órbita), free (voo livre), ground (no chão)
+                         ou helicopter (helicóptero)
+  --agl <metros>         altura do helicóptero acima do chão, de 5 a 5000
+  --speed <km/h>         velocidade do helicóptero, de 10 a 1000
   --place <nome>         lugar da lista, por exemplo noronha
   --focus <astro>        sun, mercury, venus, earth, moon, mars, jupiter, saturn,
                          uranus, neptune ou system (sistema inteiro)
@@ -42,6 +46,8 @@ pub struct Options {
     pub focus: Option<Focus>,
     pub screenshot: Option<PathBuf>,
     pub mode: CameraMode,
+    pub height_above_ground: f64,
+    pub speed: f64,
     pub place: Option<&'static Place>,
     pub benchmark: bool,
     pub help: bool,
@@ -60,6 +66,8 @@ impl Options {
             focus: None,
             screenshot: None,
             mode: CameraMode::Orbit,
+            height_above_ground: DEFAULT_HEIGHT_M,
+            speed: DEFAULT_SPEED_KM_H,
             place: None,
             benchmark: false,
             help: false,
@@ -88,6 +96,8 @@ impl Options {
                 "--exaggeration" => options.exaggeration = number(&name, &value()?)?,
                 "--time" => options.time = Some(parse_time(&value()?)?),
                 "--mode" => options.mode = parse_mode(&value()?)?,
+                "--agl" => options.height_above_ground = number(&name, &value()?)?,
+                "--speed" => options.speed = number(&name, &value()?)?,
                 "--place" => options.place = Some(parse_place(&value()?)?),
                 "--focus" => options.focus = Some(parse_focus(&value()?)?),
                 "--screenshot" => options.screenshot = Some(value()?.into()),
@@ -100,6 +110,12 @@ impl Options {
         }
         if !(1.0..=50.0).contains(&options.exaggeration) {
             return Err("O exagero vertical deve ficar entre 1 e 50".to_owned());
+        }
+        if !HEIGHTS_M.contains(&options.height_above_ground) {
+            return Err("A altura do helicóptero deve ficar entre 5 e 5000 metros".to_owned());
+        }
+        if !SPEEDS_KM_H.contains(&options.speed) {
+            return Err("A velocidade do helicóptero deve ficar entre 10 e 1000 km/h".to_owned());
         }
         Ok(options)
     }
@@ -118,6 +134,7 @@ fn parse_mode(text: &str) -> Result<CameraMode, String> {
         "orbit" => Ok(CameraMode::Orbit),
         "free" => Ok(CameraMode::Free),
         "ground" => Ok(CameraMode::Ground),
+        "helicopter" => Ok(CameraMode::Helicopter),
         _ => Err(format!("Modo de câmera desconhecido: {text}")),
     }
 }
@@ -187,6 +204,15 @@ mod tests {
     }
 
     #[test]
+    fn helicopter_has_default_height_and_speed() {
+        let options = parse("--mode helicopter").unwrap();
+        assert_eq!(options.mode, CameraMode::Helicopter);
+        assert_eq!((options.height_above_ground, options.speed), (50.0, 150.0));
+        let options = parse("--mode helicopter --agl 80 --speed 200").unwrap();
+        assert_eq!((options.height_above_ground, options.speed), (80.0, 200.0));
+    }
+
+    #[test]
     fn rejects_invalid_options() {
         for text in [
             "--lat",
@@ -200,6 +226,8 @@ mod tests {
             "--focus pluto",
             "--mode sideways",
             "--place atlantis",
+            "--agl 1",
+            "--speed 5000",
         ] {
             assert!(parse(text).is_err(), "{text}");
         }

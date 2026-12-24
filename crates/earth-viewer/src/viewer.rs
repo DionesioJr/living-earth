@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid};
-use earth_core::lod::{self, DrawTile, LodView};
+use earth_core::lod::{self, DrawTile, LodView, TileDetail};
 use earth_core::mesh::TerrainMesh;
 use earth_core::solar::{Body, SolarSystem};
 use earth_core::terrain::{
@@ -25,12 +25,14 @@ use crate::renderer::{
     BodyInstance, Environment, Frame, Gpu, KIND_EMISSIVE, KIND_GLOW, KIND_LIT, KIND_MARKER,
     KIND_RING, LineVertex, Renderer, TileMesh,
 };
+use crate::uploader::Uploader;
 use crate::walker::Motion;
 
 pub const EXAGGERATIONS: [f64; 6] = [1.0, 2.0, 5.0, 10.0, 25.0, 50.0];
 const SKY_SCALE_HEIGHT_M: f64 = 25_000.0;
 const SEA_VISIBLE_BELOW_M: f64 = 15_000.0;
 const SEA_HIDDEN_ABOVE_M: f64 = 120_000.0;
+const DARK_WATER_HEIGHT_M: f64 = -450.0;
 const AIR_HAZE_PER_M: f64 = 4.0e-6;
 const DEEP_WATER_HAZE_PER_M: f64 = 9.0e-6;
 const SPACE_COLOR: Vec3 = Vec3::new(0.0015, 0.002, 0.004);
@@ -40,8 +42,15 @@ const NIGHT_HORIZON_COLOR: Vec3 = Vec3::new(0.006, 0.009, 0.020);
 const BODIES_DRIFT_ABOVE_M: f64 = 1.0e8;
 const EARTH_ROTATION_PER_FRAME: f64 = 3.0e-5;
 const DEFAULT_MAX_LEVEL: u8 = 7;
-const UPLOADS_PER_FRAME: usize = 4;
-const CACHED_TILES: usize = 160;
+const UPLOAD_BYTES_PER_FRAME: usize = 4 * 1024 * 1024;
+const UPLOADS_PER_FRAME: usize = UPLOAD_BYTES_PER_FRAME / TileMesh::BYTES;
+const ORBITS_HIDDEN_WITHIN_M: f64 = 3.9e7;
+const TILE_CACHE_BYTES: usize = 320 * 1024 * 1024;
+const CACHED_TILES: usize = TILE_CACHE_BYTES / TileMesh::BYTES;
+const RING_TILES: usize = CACHED_TILES * 19 / 20;
+const SECONDS_AHEAD: f64 = 8.0;
+const FARTHEST_AHEAD_M: f64 = 40_000.0;
+const VELOCITY_RESPONSE: f64 = 3.0;
 const CACHED_HEIGHTS: usize = 24;
 const ORBIT_SEGMENTS: usize = 256;
 const MARKER_BELOW_PIXELS: f64 = 3.0;
@@ -61,6 +70,7 @@ const PICK_STEPS: usize = 192;
 
 struct TileEntry {
     mesh: TileMesh,
+    detail: TileDetail,
     data: LoadedTile,
     last_used: u64,
 }
@@ -89,9 +99,11 @@ pub struct Viewer {
     shows_sea: bool,
     menu_areas: Vec<Rect>,
     last_pose: Option<Pose>,
+    velocity: DVec3,
     drawn: Vec<DrawTile>,
     exaggeration: f64,
     loader: Loader,
+    uploader: Uploader,
     catalog: TerrainCatalog,
     generation: u64,
     problem: Option<String>,
@@ -102,6 +114,8 @@ pub struct Viewer {
     is_moving: bool,
     shows_orbits: bool,
     targets: Vec<Target>,
+    status: Vec<hud::Line>,
+    status_age: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -180,10 +194,12 @@ impl Viewer {
             shows_sea: true,
             menu_areas: Vec::new(),
             last_pose: None,
+            velocity: DVec3::ZERO,
             drawn: Vec::new(),
             exaggeration,
             catalog: store.catalog().clone(),
             loader: Loader::start(folders, store),
+            uploader: Uploader::start(),
             generation: 0,
             problem: None,
             tiles: HashMap::new(),
@@ -193,6 +209,8 @@ impl Viewer {
             is_moving: true,
             shows_orbits: true,
             targets: Vec::new(),
+            status: Vec::new(),
+            status_age: f64::INFINITY,
         })
     }
 
@@ -217,6 +235,12 @@ impl Viewer {
         let system = self.current_system();
         self.enter_orbit_for_travel();
         self.camera.fly_to_place(place, &system);
+    }
+
+    fn start_tour(&mut self) {
+        let system = self.current_system();
+        self.enter_orbit_for_travel();
+        self.camera.fly_to_tour(&system);
     }
 
     pub fn enter_mode(&mut self, mode: CameraMode) {
@@ -245,7 +269,8 @@ impl Viewer {
         self.enter_mode(match self.camera.mode() {
             CameraMode::Orbit => CameraMode::Free,
             CameraMode::Free => CameraMode::Ground,
-            CameraMode::Ground => CameraMode::Orbit,
+            CameraMode::Ground => CameraMode::Helicopter,
+            CameraMode::Helicopter => CameraMode::Orbit,
         });
     }
 
@@ -263,6 +288,7 @@ impl Viewer {
             Action::ShowSystem => self.show_system(),
             Action::TravelTo(body) => self.travel_to(body),
             Action::Visit(place) => self.visit(place),
+            Action::StartTour => self.start_tour(),
         }
     }
 
@@ -334,11 +360,6 @@ impl Viewer {
             .map(|target| target.body)
     }
 
-    pub fn forget_uploads(&mut self) {
-        self.tiles.clear();
-        self.drawn.clear();
-    }
-
     pub fn load_summary(&self) -> String {
         let triangles: usize = self
             .drawn
@@ -388,10 +409,18 @@ impl Viewer {
     ) -> Result<(), String> {
         self.frame_number += 1;
         self.receive(gpu);
+        self.status_age += seconds;
 
         self.clock.advance(seconds);
         let instant = self.clock.now();
-        let segments = if self.shows_orbits { ORBIT_SEGMENTS } else { 0 };
+        let is_far_from_earth = self
+            .last_pose
+            .is_none_or(|last| last.eye.length() > ORBITS_HIDDEN_WITHIN_M);
+        let segments = if self.shows_orbits && is_far_from_earth {
+            ORBIT_SEGMENTS
+        } else {
+            0
+        };
         let system = SolarSystem::at(instant, segments);
         let on_earth = self.camera.body() == Body::Earth;
         let focus = on_earth.then(|| self.camera.focus());
@@ -402,8 +431,15 @@ impl Viewer {
                 self.surface_below(latitude, longitude),
             )
         });
-        self.camera
-            .update(seconds, ground, surface, self.keys.motion());
+        if let Some(mut walker) = self.camera.flying_walker() {
+            walker.fly_helicopter(seconds, self.keys.motion(), |latitude, longitude| {
+                self.surface_below(latitude, longitude)
+            });
+            self.camera.follow(walker);
+        } else {
+            self.camera
+                .update(seconds, ground, surface, self.keys.motion());
+        }
         let pose = self.camera.pose(&system, |latitude, longitude| {
             self.floor_below(latitude, longitude)
         });
@@ -412,11 +448,19 @@ impl Viewer {
                 last.eye.distance(pose.eye) > clock_drift_tolerance(&pose)
                     || last.forward.distance(pose.forward) > 1.0e-7
             });
+        if let Some(last) = self.last_pose
+            && seconds > 0.0
+        {
+            let blend = 1.0 - (-VELOCITY_RESPONSE * seconds).exp();
+            let velocity = (pose.eye - last.eye) / seconds;
+            self.velocity += (velocity - self.velocity) * blend;
+        }
         self.last_pose = Some(pose);
         let eye = pose.geodetic;
         let floor = self.floor_below(eye.latitude_deg, eye.longitude_deg);
         let clearance = (eye.height_m - floor).max(MIN_CLEARANCE_M);
 
+        let environment = self.environment(&system, &pose);
         let (width, height) = renderer.size();
         let pixels_per_radian = renderer.pixels_per_radian();
         let earth_radius_pixels =
@@ -424,20 +468,28 @@ impl Viewer {
         let selection = if earth_radius_pixels >= MARKER_BELOW_PIXELS {
             let view = LodView {
                 eye: pose.eye,
+                ahead: pose.eye
+                    + (self.velocity * SECONDS_AHEAD).clamp_length_max(FARTHEST_AHEAD_M),
                 frustum_normals: frustum_normals(&pose, width / height),
                 pixels_per_radian,
                 exaggeration: self.exaggeration,
                 ground_height_m: floor / self.exaggeration,
+                occluder_height_m: if environment.sea >= 1.0 {
+                    DARK_WATER_HEIGHT_M
+                } else {
+                    LOWEST_ELEVATION_M
+                },
+                capacity: RING_TILES,
             };
             lod::select(
                 &view,
-                |tile| self.tiles.contains_key(&tile),
+                |tile| self.tiles.get(&tile).map(|entry| &entry.detail),
                 |tile| self.can_refine(tile),
             )
         } else {
             lod::Selection::default()
         };
-        for tile in &selection.visited {
+        for tile in &selection.kept {
             if let Some(entry) = self.tiles.get_mut(tile) {
                 entry.last_used = self.frame_number;
             }
@@ -458,18 +510,26 @@ impl Viewer {
                 _ => jobs.push(Job::Heights(tile)),
             }
         }
-        let stale = selection.visited.iter().filter(|tile| {
+        let stale = selection.kept.iter().filter(|tile| {
             self.tiles
                 .get(tile)
                 .is_some_and(|entry| entry.data.generation != self.generation)
         });
-        jobs.extend(selection.missing.iter().chain(stale).map(|t| Job::Mesh(*t)));
+        let wanted = selection.missing.iter().chain(stale);
+        let uploading = wanted
+            .clone()
+            .filter(|tile| self.uploader.is_uploading(**tile))
+            .count();
+        jobs.extend(
+            wanted
+                .filter(|tile| !self.uploader.is_uploading(**tile))
+                .map(|tile| Job::Mesh(*tile)),
+        );
         self.drawn = selection.draw;
-        self.pending = jobs.len();
+        self.pending = jobs.len() + uploading;
         self.loader.request(jobs);
         self.evict();
 
-        let environment = self.environment(&system, &pose);
         let above_sea = if environment.sea > 0.0 {
             (eye.height_m - environment.sea_level).max(MIN_CLEARANCE_M)
         } else {
@@ -498,7 +558,7 @@ impl Viewer {
             tiles: self
                 .drawn
                 .iter()
-                .map(|tile| (&self.tiles[&tile.id].mesh, tile.stride))
+                .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
             bodies,
             overlays,
@@ -595,6 +655,15 @@ impl Viewer {
     }
 
     fn receive(&mut self, gpu: &Gpu) {
+        while let Some(uploaded) = self.uploader.next_finished() {
+            let entry = TileEntry {
+                mesh: uploaded.mesh,
+                detail: uploaded.detail,
+                data: uploaded.tile,
+                last_used: self.frame_number,
+            };
+            self.tiles.insert(uploaded.id, entry);
+        }
         let mut uploads = 0;
         while uploads < UPLOADS_PER_FRAME {
             match self.loader.next_event() {
@@ -604,12 +673,7 @@ impl Viewer {
                     mesh: Some(mesh),
                 }) => {
                     uploads += 1;
-                    let entry = TileEntry {
-                        mesh: gpu.upload(&mesh, tile.source_level.is_some()),
-                        data: tile,
-                        last_used: self.frame_number,
-                    };
-                    self.tiles.insert(id, entry);
+                    self.uploader.upload(gpu, id, tile, mesh);
                 }
                 Some(LoaderEvent::Loaded {
                     job: Job::Heights(id) | Job::Mesh(id),

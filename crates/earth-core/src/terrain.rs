@@ -109,21 +109,36 @@ impl std::error::Error for TerrainError {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Heightfield {
-    heights: Vec<f32>,
+    samples: Vec<i16>,
+    step_m: f32,
 }
 
 impl Heightfield {
     pub fn flat() -> Self {
         Self {
-            heights: vec![0.0; SAMPLE_COUNT],
+            samples: vec![0; SAMPLE_COUNT],
+            step_m: 1.0,
         }
     }
 
     pub fn from_fn(height: impl Fn(usize, usize) -> f32) -> Self {
+        let heights: Vec<f32> = (0..SAMPLE_COUNT)
+            .map(|index| height(index % TILE_SAMPLES, index / TILE_SAMPLES))
+            .collect();
+        let step_m = if heights.iter().all(|height| height.fract() == 0.0) {
+            1.0
+        } else {
+            let largest = heights
+                .iter()
+                .fold(0.0_f32, |a, height| a.max(height.abs()));
+            largest / f32::from(i16::MAX)
+        };
         Self {
-            heights: (0..SAMPLE_COUNT)
-                .map(|index| height(index % TILE_SAMPLES, index / TILE_SAMPLES))
+            samples: heights
+                .iter()
+                .map(|height| (height / step_m).round() as i16)
                 .collect(),
+            step_m,
         }
     }
 
@@ -137,21 +152,22 @@ impl Heightfield {
             return Err(format!("esperados {DECODED_BYTES} bytes de amostras"));
         }
         let samples = raw
-            .chunks_exact(2)
-            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]));
-        if let Some(height) = samples
-            .clone()
-            .find(|h| !PLAUSIBLE_ELEVATIONS_M.contains(h))
-        {
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| i16::from_le_bytes(*pair))
+            .collect::<Vec<_>>();
+        if let Some(height) = samples.iter().find(|h| !PLAUSIBLE_ELEVATIONS_M.contains(h)) {
             return Err(format!("altitude impossível de {height} m"));
         }
         Ok(Self {
-            heights: samples.map(f32::from).collect(),
+            samples,
+            step_m: 1.0,
         })
     }
 
     pub fn at(&self, column: usize, row: usize) -> f32 {
-        self.heights[row * TILE_SAMPLES + column]
+        f32::from(self.samples[row * TILE_SAMPLES + column]) * self.step_m
     }
 
     pub fn sample(&self, column_fraction: f64, row_fraction: f64) -> f64 {
@@ -171,8 +187,51 @@ impl Heightfield {
         }
     }
 
-    pub fn has_ocean(&self) -> bool {
-        self.heights.iter().any(|height| *height < 0.0)
+    pub fn range(&self) -> (f32, f32) {
+        let (lowest, highest) = self
+            .samples
+            .iter()
+            .fold((i16::MAX, i16::MIN), |(lowest, highest), sample| {
+                (lowest.min(*sample), highest.max(*sample))
+            });
+        (
+            f32::from(lowest) * self.step_m,
+            f32::from(highest) * self.step_m,
+        )
+    }
+
+    pub fn simplification_error(&self, columns: usize, rows: usize) -> (f64, f64) {
+        let mut largest = 0.0_f32;
+        let mut squares = 0.0_f64;
+        for top in (0..TILE_CELLS).step_by(rows) {
+            for left in (0..TILE_CELLS).step_by(columns) {
+                let corner = |right: usize, down: usize| self.at(left + right, top + down);
+                let north_west = corner(0, 0);
+                let north_east = corner(columns, 0);
+                let south_west = corner(0, rows);
+                let south_east = corner(columns, rows);
+                for down in 0..rows {
+                    let v = down as f32 / rows as f32;
+                    for right in 0..columns {
+                        let u = right as f32 / columns as f32;
+                        let simplified = if u + v <= 1.0 {
+                            north_west
+                                + u * (north_east - north_west)
+                                + v * (south_west - north_west)
+                        } else {
+                            south_east
+                                + (1.0 - u) * (south_west - south_east)
+                                + (1.0 - v) * (north_east - south_east)
+                        };
+                        let error = (simplified - corner(right, down)).abs();
+                        largest = largest.max(error);
+                        squares += f64::from(error * error);
+                    }
+                }
+            }
+        }
+        let typical = (squares / (TILE_CELLS * TILE_CELLS) as f64).sqrt();
+        (typical, f64::from(largest))
     }
 
     fn resampled(&self, own: TileId, target: TileId) -> Self {
