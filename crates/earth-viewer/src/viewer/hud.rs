@@ -131,6 +131,10 @@ impl Viewer {
             lines.push((format!("FPS: {}", format::number(rate, 0)), MUTED_COLOR));
             lines.push((self.quality_text(), MUTED_COLOR));
         }
+        if self.airports.drawn().next().is_some() {
+            let text = "Aeroporto: pintura e largura do táxi no padrão da aviação, não medidas";
+            lines.push((text.to_owned(), MUTED_COLOR));
+        }
         if self.vegetation.drawn().next().is_some() {
             let (latitude, longitude) = self.camera.focus();
             for metadata in self.vegetation.source().metadata() {
@@ -212,6 +216,7 @@ impl Viewer {
         self.problem
             .as_ref()
             .or(self.buildings.problem())
+            .or(self.airports.problem())
             .or(self.streets.problem())
             .or(self.vegetation.problem())
             .or(self.world_names.problem.as_ref())
@@ -524,6 +529,13 @@ impl Viewer {
         }
         if self.vegetation.drawn().next().is_some() {
             for metadata in self.vegetation.source().metadata() {
+                if metadata.contains(latitude, longitude) {
+                    credits.push(metadata.attribution.to_string());
+                }
+            }
+        }
+        if self.airports.drawn().next().is_some() {
+            for metadata in self.airports.source().metadata() {
                 if metadata.contains(latitude, longitude) {
                     credits.push(metadata.attribution.to_string());
                 }

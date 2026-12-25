@@ -5,6 +5,7 @@ mod navigation;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use earth_core::airports::AirportStore;
 use earth_core::buildings::BuildingStore;
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::lod::{self, DrawTile, LodView, TileDetail};
@@ -145,6 +146,7 @@ pub struct Viewer {
     loader: Loader,
     uploader: Uploader,
     buildings: TileStream<BuildingStore>,
+    airports: TileStream<AirportStore>,
     streets: TileStream<StreetStore>,
     vegetation: TileStream<VegetationStore>,
     world_names: WorldNames,
@@ -233,6 +235,7 @@ impl Viewer {
     ) -> Result<Self, String> {
         let store = folders.open().map_err(|error| error.to_string())?;
         let buildings = BuildingStore::open(&folders.regions).map_err(|error| error.to_string())?;
+        let airports = AirportStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let streets = StreetStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let vegetation =
             VegetationStore::open(&folders.regions).map_err(|error| error.to_string())?;
@@ -281,6 +284,7 @@ impl Viewer {
             loader: Loader::start(folders, store, water.atlas.clone()),
             uploader: Uploader::start(),
             buildings: TileStream::start(buildings, ground.clone()),
+            airports: TileStream::start(airports, ground.clone()),
             streets: TileStream::start(streets, ground.clone()),
             vegetation: TileStream::start(vegetation, ground),
             world_names,
@@ -678,6 +682,14 @@ impl Viewer {
             reductions,
             self.shows_buildings && on_earth,
         );
+        self.airports.update(
+            gpu,
+            pose.eye,
+            &normals,
+            reach,
+            reductions,
+            self.shows_streets && on_earth,
+        );
         let needs_streets = self.shows_streets || self.shows_names;
         self.streets.update(
             gpu,
@@ -701,6 +713,7 @@ impl Viewer {
         self.pending = jobs.len()
             + uploading
             + self.buildings.pending()
+            + self.airports.pending()
             + self.streets.pending()
             + self.vegetation.pending()
             + usize::from(self.world_names.is_loading())
@@ -771,6 +784,7 @@ impl Viewer {
                 .iter()
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
+            airports: self.airports.drawn().collect(),
             streets: self
                 .streets
                 .drawn()

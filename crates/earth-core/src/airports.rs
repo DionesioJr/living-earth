@@ -140,9 +140,9 @@ impl AirportMesh {
                 (place.extend(ground_m(latitude, longitude)), kind)
             })
             .collect();
-        let reach = corners.iter().fold(DVec3::ONE, |reach, (position, _)| {
-            reach.max(position.abs())
-        });
+        let reach = corners
+            .iter()
+            .fold(DVec3::ONE, |reach, (position, _)| reach.max(position.abs()));
         let quantize = |value: f64| (value.clamp(-1.0, 1.0) * f64::from(i16::MAX)).round() as i16;
         Self {
             center: frame.origin,

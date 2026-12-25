@@ -1,3 +1,4 @@
+pub mod airports;
 pub mod bodies;
 pub mod buildings;
 pub mod clouds;

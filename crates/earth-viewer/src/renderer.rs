@@ -8,6 +8,7 @@ use wgpu_text::glyph_brush::{HorizontalAlign, Layout, Section, Text, VerticalAli
 use wgpu_text::{BrushBuilder, TextBrush};
 
 use crate::camera::{Pose, VERTICAL_FOV};
+use crate::layers::airports::{AirportLayer, AirportPavement};
 use crate::layers::bodies::{BodyInstance, BodyLayer};
 use crate::layers::buildings::{BuildingBlock, BuildingLayer};
 use crate::layers::clouds::{CloudFrame, CloudLayer};
@@ -97,6 +98,7 @@ pub struct Frame<'a> {
     pub snow: Option<SnowFrame<'a>>,
     pub exaggeration: f64,
     pub tiles: Vec<(&'a TileMesh, DrawTile)>,
+    pub airports: Vec<&'a AirportPavement>,
     pub streets: Vec<&'a StreetRibbons>,
     pub buildings: Vec<&'a BuildingBlock>,
     pub vegetation: Vec<&'a TreeCluster>,
@@ -126,6 +128,7 @@ pub struct Renderer {
     clouds: CloudLayer,
     terrain: TerrainLayer,
     water: WaterLayer,
+    airports: AirportLayer,
     streets: StreetLayer,
     buildings: BuildingLayer,
     vegetation: VegetationLayer,
@@ -286,6 +289,7 @@ impl Renderer {
             clouds: CloudLayer::new(&factory),
             terrain: TerrainLayer::new(&factory),
             water: WaterLayer::new(&factory),
+            airports: AirportLayer::new(&factory),
             streets: StreetLayer::new(&factory),
             buildings: BuildingLayer::new(&factory),
             vegetation: VegetationLayer::new(&factory),
@@ -424,6 +428,8 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
             self.terrain.draw(&mut pass, &tiles);
+            self.airports
+                .draw(gpu, &mut pass, pose.eye, &frame.airports);
             self.streets.draw(gpu, &mut pass, pose.eye, &frame.streets);
             self.buildings
                 .draw(gpu, &mut pass, pose.eye, &frame.buildings);
