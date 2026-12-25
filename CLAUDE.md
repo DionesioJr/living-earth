@@ -38,9 +38,9 @@ Cada assunto tem um nome só, igual em todo lugar: `terrain`, `water`, `rivers`,
 
 Vale só para a sessão do Windows, que coordena. Quem recebe uma tarefa executa por conta própria, sem delegar.
 
-- A sessão do Windows coordena, confere, faz os commits e abre as janelas para o usuário. A execução vai para as contas do WSL, Ubuntu e Debian.
-- Tarefa nova vai para a conta com menor uso na sessão de 5 horas. Quando os usos se igualam, dividir entre as duas.
+- A sessão do Windows coordena, confere, faz os commits e abre as janelas para o usuário. A execução usa as três contas: Windows, Ubuntu e Debian.
+- Antes de cada tarefa nova, medir o uso das três contas na sessão de 5 horas e entregar à de menor uso. Quando os usos se igualam, dividir entre elas. Tarefas que não mexem nos mesmos arquivos podem andar em paralelo.
 - Tarefa delegada usa por padrão o modelo Sonnet 5.6 com esforço médio, salvo pedido diferente do usuário.
-- A conta do Windows também pode executar, com subagente, quando o usuário pedir ou quando as outras estiverem perto do limite.
+- Na conta do Windows, a tarefa roda em um processo separado (`claude -p`), sem ocupar a sessão que coordena.
 - Tarefa iniciada termina na conta em que começou.
 - Duas tarefas nunca editam os mesmos arquivos ao mesmo tempo.

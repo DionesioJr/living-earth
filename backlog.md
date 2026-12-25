@@ -6,7 +6,7 @@
 - A ordem da tabela é a ordem de execução. Pedido novo entra no mesmo dia, mesmo sem data para começar.
 - Item em andamento aparece também em "Em andamento agora", com a conta e a sessão que o executam.
 
-Última atualização: 25/12/2026, 11h30.
+Última atualização: 25/12/2026, 12h.
 
 ## Em andamento agora
 
@@ -14,7 +14,8 @@
 |---|---|---|---|---|
 | Areia da praia com a cor real (item 27) | Ubuntu | `Earth sand`, Sonnet médio | Iniciado | Escolher a fonte, gerar, desenhar e conferir |
 | Sentido das avenidas e faixas (item 22) | Ubuntu | `Earth lanes`, Sonnet médio | Iniciado | Baixar os dados de faixas, desenhar e conferir |
-| Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Iniciado | Piloto no Rio de Janeiro, estimativa e as próximas, conforme o disco |
+| Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Rio de Janeiro: ruas, rios e prédios gerados | Terminar o Rio, estimar as outras e seguir uma por vez |
+| Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Iniciado | Proporção, formas, distância, luz e palmeiras registradas |
 
 ## Na tela
 
@@ -25,10 +26,14 @@
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
 | 27 | Areia da praia com a cor real, no lugar do verde. Pedido em 25/12/2026 | **Em andamento** |
 | 22 | Sentido das avenidas, faixas pintadas, número de faixas e calçadas. Sem informação na fonte, fica sem desenho ou marcado como estimativa. Pedido em 25/12/2026 | **Em andamento** |
-| 28 | Outras capitais do Brasil. Pedido em 25/12/2026 | **Em andamento**. Todas dependem de liberar disco |
-| 21 | Pista de pouso, pistas de táxi e pátio dos aeroportos do Recife e de Noronha. Pedido em 25/12/2026 | **Pronto para começar** |
+| 30 | Árvores realistas, com volume, folhas, tronco e luz, tendo GTA 6 como referência visual. Pedido em 25/12/2026 | **Em andamento** |
+| 28 | Outras capitais do Brasil. Pedido em 25/12/2026 | **Em andamento**. Uma por vez, conforme o disco |
+| 21 | Pista de pouso, pistas de táxi e pátio dos aeroportos do Recife e de Noronha. Pedido em 25/12/2026 | **Aguardando** o item 22, que mexe nos mesmos arquivos |
+| 31 | Fotos reais do Recife como referência: comparar os mesmos lugares com o mapa e listar as diferenças. Foto só entra como textura se a licença permitir. Pedido em 25/12/2026 | **Pronto para começar**, depois do item 30 |
+| 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 | **Aguardando** o item 31 |
+| 33 | Texturas do asfalto, das calçadas e do chão, com a cor real no lugar do verde liso entre prédios e no aeroporto. Pedido em 25/12/2026 | **Aguardando** os itens 22, 27 e 31 |
+| 34 | Sombras dos prédios e das árvores, e luz mais realista | **Aguardando** os itens 30 e 32 |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
-| 29 | Chão da cidade com a cor real, no lugar do verde liso entre prédios e no aeroporto | **Aguardando** o item 27, que cria a base |
 
 ## Dados
 

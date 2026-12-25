@@ -10,7 +10,21 @@
 - O que ainda não tem commit fica só na seção "Sem commit, com status", no topo, e desce para a data quando o commit for feito. A lista completa do que falta fica em [`backlog.md`](./backlog.md).
 
 ## Sem commit, com status
-Atualizado em 25/12/2026, 8h45. Nada pendente: tudo o que está pronto tem commit.
+Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
+
+**Em andamento**
+- Areia da praia com a cor real. Noronha pronta, falta o Recife.
+- Sentido das avenidas e faixas pintadas.
+- Capitais do Brasil, começando pelo Rio de Janeiro.
+- Árvores realistas.
+
+**Próximos, nesta ordem**
+1. Pista de pouso, pistas de táxi e pátio dos aeroportos.
+2. Comparação do mapa com fotos reais do Recife.
+3. Fachadas realistas dos prédios.
+4. Texturas do asfalto, das calçadas e do chão, com a cor real.
+5. Sombras e luz mais realistas.
+6. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
 - Mouse e teclado como no Google Maps, na órbita e no voo livre: arrastar move o mapa preso ao ponteiro, com inércia; a roda e o duplo clique aproximam no ponteiro; Ctrl ou botão direito giram e inclinam; setas deslocam, com Shift giram; + e - aproximam no centro. No chão e no helicóptero nada mudou (`camera/map.rs`, `viewer/navigation.rs`).
