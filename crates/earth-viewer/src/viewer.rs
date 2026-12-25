@@ -1,6 +1,7 @@
 mod hud;
 mod labels;
 mod navigation;
+mod search;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -43,6 +44,7 @@ use crate::names::WorldNames;
 use crate::places::Place;
 use crate::quality::{Quality, QualityMode};
 use crate::renderer::{Environment, Frame, Gpu, Renderer};
+use crate::search::PlaceSearch;
 use crate::tile_stream::TileStream;
 use crate::uploader::Uploader;
 use crate::walker::Motion;
@@ -150,6 +152,7 @@ pub struct Viewer {
     streets: TileStream<StreetStore>,
     vegetation: TileStream<VegetationStore>,
     world_names: WorldNames,
+    search: PlaceSearch,
     water: WaterData,
     tide_atlas: Option<TideAtlas>,
     catalog: TerrainCatalog,
@@ -239,6 +242,7 @@ impl Viewer {
         let streets = StreetStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let vegetation =
             VegetationStore::open(&folders.regions).map_err(|error| error.to_string())?;
+        let folders_places = folders.global.with_file_name("places").join("search");
         let world_names = WorldNames::start(&folders.global.with_file_name("places"))
             .map_err(|error| error.to_string())?;
         let data = folders.global.parent().unwrap_or(&folders.global);
@@ -288,6 +292,7 @@ impl Viewer {
             streets: TileStream::start(streets, ground.clone()),
             vegetation: TileStream::start(vegetation, ground),
             world_names,
+            search: PlaceSearch::start(folders_places),
             water,
             tide_atlas,
             generation: 0,
@@ -368,7 +373,7 @@ impl Viewer {
         self.menu = None;
         self.notice = None;
         match action {
-            Action::OpenPlaces => self.menu = Some(Menu::open(MenuKind::Places)),
+            Action::OpenPlaces => self.open_search(""),
             Action::EnterMode(mode) => self.enter_mode(mode),
             Action::ToggleRealSun => self.uses_real_sun = !self.uses_real_sun,
             Action::ToggleSea => self.shows_sea = !self.shows_sea,
@@ -390,6 +395,7 @@ impl Viewer {
             Action::TravelTo(body) => self.travel_to(body),
             Action::Visit(place) => self.visit(place),
             Action::StartTour => self.start_tour(),
+            Action::Arrive(sight) => self.arrive(sight),
         }
     }
 
@@ -423,9 +429,8 @@ impl Viewer {
             .items(&self.menu_state())
             .get(menu.selected)
             .map(|item| item.action);
-        match action {
-            Some(action) => self.perform(action),
-            None => self.notice = Some("Nenhum lugar com esse nome".to_owned()),
+        if let Some(action) = action {
+            self.perform(action);
         }
     }
 
@@ -708,6 +713,7 @@ impl Viewer {
             self.shows_vegetation && on_earth,
         );
         self.world_names.receive();
+        self.receive_search();
         self.clouds.receive();
         self.snow.receive();
         self.pending = jobs.len()
@@ -717,6 +723,7 @@ impl Viewer {
             + self.streets.pending()
             + self.vegetation.pending()
             + usize::from(self.world_names.is_loading())
+            + usize::from(self.search.is_loading())
             + usize::from(self.clouds.is_loading())
             + usize::from(self.snow.is_loading());
         self.loader.request(jobs);

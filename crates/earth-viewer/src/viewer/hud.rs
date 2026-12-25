@@ -8,7 +8,7 @@ use crate::body_style;
 use crate::camera::{CameraMode, Pose, stillness_among_stars};
 use crate::format;
 use crate::layers::water::SeaState;
-use crate::menu::{Menu, MenuKind, mode_name};
+use crate::menu::{MenuKind, mode_name};
 use crate::quality::{LOWEST_RATE, QualityMode};
 use crate::renderer::{Anchor, Label, Panel};
 use earth_core::geodesy::Geodetic;
@@ -22,6 +22,7 @@ const MENU_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.82];
 const LEVEL_ZERO_SPACING_M: f64 = 78_271.5;
 const DARK_DEPTH_M: f64 = -200.0;
 const MENU_WIDTH: f64 = 420.0;
+const SEARCH_WIDTH: f64 = 640.0;
 const STATUS_INTERVAL_SECONDS: f64 = 0.1;
 const LINE_HEIGHT: f64 = 1.35;
 const STATUS_TEXT_SIZE: f64 = 16.0;
@@ -457,7 +458,7 @@ impl Viewer {
             ],
         };
         let hints = std::iter::once(
-            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Backspace: reiniciar",
+            "Tab: menu   G: buscar lugar   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Backspace: reiniciar",
         )
         .chain(movement.iter().copied())
         .map(str::to_owned)
@@ -497,6 +498,7 @@ impl Viewer {
 
     fn credits(&self, latitude: f64, longitude: f64) -> String {
         let mut credits: Vec<String> = Vec::new();
+        credits.extend(self.search.attribution().map(str::to_owned));
         for layer in self.catalog.layers_at(latitude, longitude) {
             credits.push(layer.attribution.to_string());
         }
@@ -589,20 +591,28 @@ impl Viewer {
         };
         let scale = self.text_scale;
         let items = menu.items(&self.menu_state());
-        let lines = menu_lines(menu);
+        let lines = menu.header();
         let rows = (items.len() + lines.len()) as f64;
         let size = (18.0 * scale).min(height / (rows * 1.5 + 2.0));
         let row = size * 1.5;
-        let panel_width = MENU_WIDTH * scale;
+        let panel_width = match menu.kind {
+            MenuKind::Main => MENU_WIDTH,
+            MenuKind::Places => SEARCH_WIDTH,
+        } * scale;
         let left = (width - panel_width) / 2.0;
         let top = ((height - rows * row) / 2.0).max(0.0);
+        let covered = Rect {
+            left: left - size,
+            top: top - size,
+            right: left + panel_width,
+            bottom: top + rows * row + size,
+        };
+        hud.labels.retain(|label| {
+            let (x, y) = label.position;
+            !covered.contains(f64::from(x), f64::from(y))
+        });
         hud.panels.push(Panel {
-            area: [
-                left - size,
-                top - size,
-                left + panel_width,
-                top + rows * row + size,
-            ],
+            area: [covered.left, covered.top, covered.right, covered.bottom],
             color: MENU_COLOR,
         });
         let mut text = |index: usize, text: String, color: [f32; 4]| {
@@ -681,16 +691,6 @@ fn merged_credits(credits: &[String]) -> String {
         }
     }
     kept.join("; ")
-}
-
-fn menu_lines(menu: &Menu) -> Vec<String> {
-    match menu.kind {
-        MenuKind::Main => vec![format!("{}  (setas, Enter, Esc)", menu.title())],
-        MenuKind::Places => vec![
-            format!("{}: {}_", menu.title(), menu.text),
-            "Digite um nome ou latitude e longitude".to_owned(),
-        ],
-    }
 }
 
 fn wrapped(text: &str, columns: usize) -> Vec<String> {

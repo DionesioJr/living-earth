@@ -1,4 +1,5 @@
 use earth_core::geodesy::Geodetic;
+use earth_core::search::normalize;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EyeHeight {
@@ -132,23 +133,7 @@ pub fn search(text: &str) -> Vec<&'static Place> {
 }
 
 pub fn matches(name: &str, text: &str) -> bool {
-    simplify(name).contains(&simplify(text))
-}
-
-fn simplify(text: &str) -> String {
-    text.trim()
-        .to_lowercase()
-        .chars()
-        .map(|letter| match letter {
-            'á' | 'à' | 'â' | 'ã' => 'a',
-            'é' | 'ê' => 'e',
-            'í' => 'i',
-            'ó' | 'ô' | 'õ' => 'o',
-            'ú' | 'ü' => 'u',
-            'ç' => 'c',
-            other => other,
-        })
-        .collect()
+    normalize(name).contains(&normalize(text))
 }
 
 #[cfg(test)]

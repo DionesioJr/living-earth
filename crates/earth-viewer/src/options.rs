@@ -27,6 +27,7 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
                          uranus, neptune ou system (sistema inteiro)
   --quality <nível>      auto (automática, padrão), low (baixa), medium (média),
                          high (alta) ou max (máxima)
+  --search <texto>       abre a busca de lugares com o texto
   --screenshot <arquivo.png> salva uma imagem e encerra
   --benchmark            mede o tempo de quadro sem abrir janela e encerra
   --help                 mostra esta ajuda";
@@ -55,6 +56,7 @@ pub struct Options {
     pub benchmark: bool,
     pub quality: QualityMode,
     pub help: bool,
+    pub search: Option<String>,
 }
 
 impl Options {
@@ -76,6 +78,7 @@ impl Options {
             benchmark: false,
             quality: QualityMode::Automatic,
             help: false,
+            search: None,
         };
         let mut arguments = arguments;
         while let Some(name) = arguments.next() {
@@ -106,6 +109,7 @@ impl Options {
                 "--place" => options.place = Some(parse_place(&value()?)?),
                 "--quality" => options.quality = parse_quality(&value()?)?,
                 "--focus" => options.focus = Some(parse_focus(&value()?)?),
+                "--search" => options.search = Some(value()?),
                 "--screenshot" => options.screenshot = Some(value()?.into()),
                 _ => return Err(format!("Opção desconhecida: {name}")),
             }

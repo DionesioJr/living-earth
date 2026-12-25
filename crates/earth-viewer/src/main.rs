@@ -14,6 +14,7 @@ mod options;
 mod places;
 mod quality;
 mod renderer;
+mod search;
 mod streets;
 mod tile_stream;
 mod uploader;
@@ -87,6 +88,9 @@ fn start() -> Result<(), String> {
         viewer.visit(place);
     }
     viewer.quality.change_mode(options.quality);
+    if let Some(text) = &options.search {
+        viewer.open_search(text);
+    }
     viewer.camera.finish_flight();
     match &options.screenshot {
         _ if options.benchmark => offscreen::benchmark(viewer),

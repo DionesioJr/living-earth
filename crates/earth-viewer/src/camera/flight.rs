@@ -79,7 +79,7 @@ impl Camera {
         self.fly_and_land(landing, DEFAULT_HEIGHT_M, system);
     }
 
-    fn fly_and_land(&mut self, landing: Walker, range: f64, system: &SolarSystem) {
+    pub(super) fn fly_and_land(&mut self, landing: Walker, range: f64, system: &SolarSystem) {
         let to = View {
             body: Body::Earth,
             latitude: landing.latitude,
@@ -141,7 +141,7 @@ impl Camera {
         self.flight.as_ref().is_some_and(Flight::is_between_bodies)
     }
 
-    fn fly(&mut self, to: View, altitude: Option<f64>, system: &SolarSystem) {
+    pub(super) fn fly(&mut self, to: View, altitude: Option<f64>, system: &SolarSystem) {
         let from = self.view;
         let from_origin = self.origin(system);
         let to_origin = self.surface(to, system);

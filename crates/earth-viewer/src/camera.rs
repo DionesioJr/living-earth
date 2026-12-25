@@ -1,3 +1,4 @@
+mod arrival;
 mod controls;
 mod flight;
 mod map;
@@ -11,6 +12,7 @@ use earth_core::solar::{Body, SolarSystem};
 use glam::DVec3;
 
 use crate::walker::{Motion, Walker};
+pub use arrival::Sight;
 use flight::Flight;
 pub use map::{Scene, Viewport};
 use pose::westward_turn;

@@ -58,6 +58,7 @@ struct App {
     last_frame: Instant,
     rate_started: Instant,
     rate_frames: u32,
+    scrolled: f64,
     failure: Option<String>,
 }
 
@@ -75,6 +76,7 @@ pub fn run(viewer: Viewer) -> Result<(), String> {
         last_frame: Instant::now(),
         rate_started: Instant::now(),
         rate_frames: 0,
+        scrolled: 0.0,
         failure: None,
     };
     event_loop
@@ -216,6 +218,17 @@ impl App {
         }
     }
 
+    fn turn_wheel(&mut self, notches: f64) {
+        if self.viewer.menu.is_none() {
+            self.viewer.wheel(notches);
+            return;
+        }
+        self.scrolled += notches;
+        let steps = self.scrolled.trunc();
+        self.scrolled -= steps;
+        self.viewer.move_menu_selection(-steps as isize);
+    }
+
     fn click(&mut self) {
         if let Some(body) = self.viewer.body_under_cursor()
             && body != self.viewer.camera.body()
@@ -240,14 +253,17 @@ impl App {
                 if menu.kind != MenuKind::Places {
                     return;
                 }
+                let previous = menu.text.clone();
                 if event.logical_key == Key::Named(NamedKey::Backspace) {
                     menu.text.pop();
                 } else {
                     let typed = event.text.as_deref().unwrap_or_default();
                     menu.text.extend(typed.chars().filter(|c| !c.is_control()));
                 }
-                menu.selected = 0;
-                self.viewer.notice = None;
+                if menu.text != previous {
+                    self.viewer.refresh_search();
+                    self.viewer.notice = None;
+                }
             }
         }
     }
@@ -278,7 +294,8 @@ impl App {
                 "b" => viewer.perform(Action::ToggleBuildings),
                 "c" => viewer.cycle_mode(),
                 "e" => viewer.perform(Action::CycleExaggeration),
-                "g" => viewer.perform(Action::OpenPlaces),
+                "g" | "/" => viewer.perform(Action::OpenPlaces),
+                "f" if viewer.keys.control => viewer.perform(Action::OpenPlaces),
                 "j" => viewer.clock.step(-time_step(viewer.keys.fast)),
                 "k" => viewer.clock.step(time_step(viewer.keys.fast)),
                 "i" => viewer.perform(Action::ToggleNames),
@@ -317,7 +334,9 @@ impl App {
             PhysicalKey::Code(KeyCode::KeyA) => keys.left = is_down,
             PhysicalKey::Code(KeyCode::KeyD) => keys.right = is_down,
             PhysicalKey::Code(KeyCode::KeyR | KeyCode::PageUp) => keys.up = is_down,
-            PhysicalKey::Code(KeyCode::KeyF | KeyCode::PageDown) => keys.down = is_down,
+            PhysicalKey::Code(KeyCode::KeyF | KeyCode::PageDown) => {
+                keys.down = is_down && !keys.control
+            }
             PhysicalKey::Code(KeyCode::ArrowLeft) => keys.turn_left = is_down,
             PhysicalKey::Code(KeyCode::ArrowRight) => keys.turn_right = is_down,
             PhysicalKey::Code(KeyCode::ArrowUp) => keys.turn_up = is_down,
@@ -394,12 +413,10 @@ impl ApplicationHandler for App {
                 }
                 _ => {}
             },
-            WindowEvent::MouseWheel { delta, .. } => {
-                self.viewer.wheel(match delta {
-                    MouseScrollDelta::LineDelta(_, lines) => f64::from(lines),
-                    MouseScrollDelta::PixelDelta(position) => position.y / PIXELS_PER_NOTCH,
-                });
-            }
+            WindowEvent::MouseWheel { delta, .. } => self.turn_wheel(match delta {
+                MouseScrollDelta::LineDelta(_, lines) => f64::from(lines),
+                MouseScrollDelta::PixelDelta(position) => position.y / PIXELS_PER_NOTCH,
+            }),
             WindowEvent::Focused(false) => {
                 self.viewer.keys = Keys::default();
                 self.viewer.end_drag(false);

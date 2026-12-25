@@ -1,10 +1,12 @@
+use earth_core::search::{Found, normalize};
 use earth_core::solar::Body;
 
 use crate::body_style;
-use crate::camera::CameraMode;
+use crate::camera::{CameraMode, Sight};
 use crate::helicopter::TOUR_NAME;
 use crate::places::{Place, matches, search};
 use crate::quality::QualityMode;
+use crate::search::RESULT_LIMIT;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MenuKind {
@@ -36,12 +38,15 @@ pub enum Action {
     TravelTo(Body),
     Visit(&'static Place),
     StartTour,
+    Arrive(Sight),
 }
 
 pub struct Menu {
     pub kind: MenuKind,
     pub text: String,
     pub selected: usize,
+    pub hits: Vec<Found>,
+    pub note: Option<&'static str>,
 }
 
 pub struct MenuState {
@@ -74,25 +79,62 @@ impl Menu {
             kind,
             text: String::new(),
             selected: 0,
+            hits: Vec::new(),
+            note: None,
         }
     }
 
     pub fn title(&self) -> &'static str {
         match self.kind {
             MenuKind::Main => "Menu",
-            MenuKind::Places => "Ir para um lugar",
+            MenuKind::Places => "Buscar lugar",
         }
     }
 
     pub fn items(&self, state: &MenuState) -> Vec<MenuItem> {
         match self.kind {
             MenuKind::Main => main_items(state),
-            MenuKind::Places => search(&self.text)
-                .into_iter()
-                .map(|place| item(place.name, Action::Visit(place)))
-                .chain(matches(TOUR_NAME, &self.text).then(|| item(TOUR_NAME, Action::StartTour)))
-                .collect(),
+            MenuKind::Places => self.place_items(),
         }
+    }
+
+    pub fn header(&self) -> Vec<String> {
+        match self.kind {
+            MenuKind::Main => vec![format!("{}  (setas, Enter, Esc)", self.title())],
+            MenuKind::Places => {
+                let is_empty = !self.text.trim().is_empty() && self.place_items().is_empty();
+                let note = self
+                    .note
+                    .or(is_empty.then_some("Nenhum lugar encontrado"))
+                    .unwrap_or("Digite um nome ou latitude e longitude");
+                vec![format!("{}: {}_", self.title(), self.text), note.to_owned()]
+            }
+        }
+    }
+
+    fn place_items(&self) -> Vec<MenuItem> {
+        let is_suggesting = self.text.trim().is_empty();
+        let repeats_a_hit = |place: &Place| {
+            self.hits
+                .iter()
+                .any(|hit| normalize(&hit.name) == normalize(place.name))
+        };
+        let suggestions: Vec<MenuItem> = search(&self.text)
+            .into_iter()
+            .filter(|place| !repeats_a_hit(place))
+            .map(|place| item(place.name, Action::Visit(place)))
+            .chain(matches(TOUR_NAME, &self.text).then(|| item(TOUR_NAME, Action::StartTour)))
+            .collect();
+        if is_suggesting {
+            return suggestions;
+        }
+        let room = RESULT_LIMIT.saturating_sub(suggestions.len());
+        self.hits
+            .iter()
+            .take(room)
+            .map(|hit| item(&hit_label(hit), Action::Arrive(Sight::of(hit))))
+            .chain(suggestions)
+            .collect()
     }
 
     pub fn move_selection(&mut self, step: isize, count: usize) {
@@ -106,6 +148,15 @@ fn item(label: &str, action: Action) -> MenuItem {
     MenuItem {
         label: label.to_owned(),
         action,
+    }
+}
+
+fn hit_label(found: &Found) -> String {
+    let word = found.kind.word();
+    if found.region.is_empty() {
+        format!("{} ({word})", found.name)
+    } else {
+        format!("{}, {} ({word})", found.name, found.region)
     }
 }
 
@@ -124,7 +175,7 @@ pub fn mode_name(mode: CameraMode) -> &'static str {
 }
 
 fn main_items(state: &MenuState) -> Vec<MenuItem> {
-    let mut items = vec![item("Ir para um lugar (G)", Action::OpenPlaces)];
+    let mut items = vec![item("Buscar lugar (G)", Action::OpenPlaces)];
     for mode in [
         CameraMode::Orbit,
         CameraMode::Free,
