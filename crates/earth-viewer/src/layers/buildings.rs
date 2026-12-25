@@ -2,6 +2,7 @@ use bytemuck::{Pod, Zeroable};
 use earth_core::buildings::{BuildingMesh, BuildingVertex};
 use glam::{DVec3, Vec3};
 
+use super::facades::{FacadeView, Facades};
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
 
@@ -26,6 +27,7 @@ pub struct BuildingBlock {
 
 pub struct BuildingLayer {
     pipeline: wgpu::RenderPipeline,
+    facades: Facades,
 }
 
 impl BuildingBlock {
@@ -51,24 +53,33 @@ impl BuildingBlock {
 }
 
 impl BuildingLayer {
-    pub fn new(factory: &PipelineFactory) -> Self {
-        let vertex_attributes =
-            wgpu::vertex_attr_array![0 => Snorm16x4, 1 => Snorm8x4, 7 => Unorm8x4];
+    pub fn new(factory: &PipelineFactory, gpu: &Gpu) -> Self {
+        let facades = Facades::new(gpu);
+        let vertex_attributes = wgpu::vertex_attr_array![
+            0 => Snorm16x4, 1 => Snorm8x4, 7 => Unorm8x4, 8 => Uint16x4
+        ];
         let block_attributes = wgpu::vertex_attr_array![
             2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3
         ];
         Self {
-            pipeline: factory.build(PipelineSpec {
-                source: include_str!("../shaders/buildings.wgsl"),
-                uses_tiles: false,
-                buffers: &[
-                    Some(vertex_layout::<BuildingVertex>(&vertex_attributes)),
-                    Some(instance_layout::<BlockInstance>(&block_attributes)),
-                ],
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                cull_mode: Some(wgpu::Face::Back),
-                surface: SurfaceKind::Opaque,
-            }),
+            pipeline: factory.build_with(
+                PipelineSpec {
+                    source: concat!(
+                        include_str!("../shaders/facades.wgsl"),
+                        include_str!("../shaders/buildings.wgsl")
+                    ),
+                    uses_tiles: false,
+                    buffers: &[
+                        Some(vertex_layout::<BuildingVertex>(&vertex_attributes)),
+                        Some(instance_layout::<BlockInstance>(&block_attributes)),
+                    ],
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: Some(wgpu::Face::Back),
+                    surface: SurfaceKind::Opaque,
+                },
+                &facades.layout,
+            ),
+            facades,
         }
     }
 
@@ -78,6 +89,7 @@ impl BuildingLayer {
         pass: &mut wgpu::RenderPass,
         eye: DVec3,
         blocks: &[&BuildingBlock],
+        view: FacadeView,
     ) {
         if blocks.is_empty() {
             return;
@@ -92,7 +104,9 @@ impl BuildingLayer {
                 up: block.axes[2],
             })
             .collect();
+        self.facades.prepare(gpu, view);
         pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(1, &self.facades.group, &[]);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&instances).slice(..));
         for (index, block) in (0_u32..).zip(blocks) {
             pass.set_vertex_buffer(0, block.vertices.slice(..));

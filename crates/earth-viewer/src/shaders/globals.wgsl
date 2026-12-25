@@ -23,6 +23,15 @@ struct Globals {
     waves: array<vec4<f32>, 8>,
     snow_amount: f32,
     sea_ice_amount: f32,
+    air_extinction: vec3<f32>,
+    physical_sky: f32,
+    planet_eye: vec3<f32>,
+    view_radius: f32,
+    sky_sun: vec3<f32>,
+    moon_strength: f32,
+    space_weight: f32,
+    sky_exposure: f32,
+    sky_steps: f32,
 }
 
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -34,6 +43,6 @@ fn surface_up(tile_center: vec3<f32>, position: vec3<f32>) -> vec3<f32> {
 }
 
 fn with_haze(color: vec3<f32>, distance: f32) -> vec3<f32> {
-    let amount = 1.0 - exp(-distance * globals.haze_density);
-    return mix(color, globals.haze_color, amount);
+    let through = exp(-distance * globals.air_extinction);
+    return mix(globals.haze_color, color, through);
 }

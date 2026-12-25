@@ -9,16 +9,22 @@ use crate::tile_stream::TileSource;
 const REACHES_M: [f64; 3] = [1_200.0, 3_500.0, 9_000.0];
 const DETAILS: [VegetationDetail; 3] = [
     VegetationDetail {
-        spacing_cells: 2.0,
-        smallest_crown_m: 0.0,
+        block_cells: 1,
+        widening: 1.0,
+        narrowest_crown_m: 4.0,
+        widest_crown_m: 16.0,
     },
     VegetationDetail {
-        spacing_cells: 3.2,
-        smallest_crown_m: 0.0,
+        block_cells: 3,
+        widening: 1.8,
+        narrowest_crown_m: 13.0,
+        widest_crown_m: 18.0,
     },
     VegetationDetail {
-        spacing_cells: 6.5,
-        smallest_crown_m: 5.0,
+        block_cells: 5,
+        widening: 2.4,
+        narrowest_crown_m: 20.0,
+        widest_crown_m: 24.0,
     },
 ];
 
@@ -49,6 +55,6 @@ impl TileSource for VegetationStore {
         };
         let trees = grid.plant(tile, DETAILS[detail]);
         let block = TreeBlock::build(tile, &trees, ground_m);
-        Ok(TreeCluster::upload(gpu, &block, detail))
+        Ok(TreeCluster::upload(gpu, block, detail))
     }
 }

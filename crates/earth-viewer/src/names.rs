@@ -4,6 +4,7 @@ use std::thread;
 
 use earth_core::data_file::DataError;
 use earth_core::geodesy::Geodetic;
+use earth_core::landmarks::LandmarkKind;
 use earth_core::places::{PlaceStore, WorldPlace, WorldPlaceKind};
 use earth_core::vector_tiles::LongitudeLatitude;
 use glam::DVec3;
@@ -18,6 +19,7 @@ pub enum NameStyle {
     City,
     Local,
     Street,
+    Landmark(LandmarkKind),
 }
 
 #[derive(Clone, Debug)]

@@ -65,6 +65,12 @@ name = "Pistas, pistas de táxi e pátios dos aeroportos"
 applies_to = "every city"
 steps = ["airports/download.py", "airports/build.py", "airports/verify.py"]
 
+[[subject]]
+folder = "landmarks"
+name = "Nomes de lugares e comércios conhecidos"
+applies_to = "every city"
+steps = ["landmarks/download.py", "landmarks/build.py", "landmarks/verify.py"]
+
 [delivery]
 rules = [
     "Todas as etapas de todos os assuntos passam na própria verificação, sem falhas.",

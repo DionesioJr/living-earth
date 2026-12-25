@@ -19,7 +19,9 @@ fn sample() -> SearchIndex {
         br#"{"attribution":"a","encoding":"zlib-tsv"}"#,
     );
     folder.write("places.bin", &deflate(LINES.as_bytes()));
-    SearchIndex::open(&folder.0).unwrap().unwrap()
+    SearchIndex::open(&folder.0, &Default::default())
+        .unwrap()
+        .unwrap()
 }
 
 fn shown(index: &SearchIndex, query: &str) -> Vec<String> {
@@ -71,14 +73,18 @@ fn reads_every_field() {
 
 #[test]
 fn a_folder_without_index_is_not_an_error() {
-    assert!(SearchIndex::open(&Folder::new().0).unwrap().is_none());
+    assert!(
+        SearchIndex::open(&Folder::new().0, &Default::default())
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
 #[ignore = "precisa da pasta data, indicada em EARTH_DATA"]
 fn real_index_finds_places_fast() {
     let started = Instant::now();
-    let index = SearchIndex::open(&real_data().join("places/search"))
+    let index = SearchIndex::open(&real_data().join("places/search"), &Default::default())
         .unwrap()
         .unwrap();
     println!("carga: {:?}", started.elapsed());

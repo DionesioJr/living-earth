@@ -194,5 +194,6 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
         light = mix(vec3<f32>(0.065, 0.085, 0.16), level * warmth, day);
     }
+    light *= cast_shadow(input.view_position, input.up);
     return vec4<f32>(with_haze(tint * light, distance), 1.0);
 }

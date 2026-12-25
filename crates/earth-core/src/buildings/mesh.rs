@@ -3,12 +3,13 @@ use earcut::Earcut;
 use glam::{DVec2, DVec3};
 
 use super::outline::{enclosing_rectangle, simplified};
-use super::{Building, FOUNDATION_M, SurfaceColor, UNKNOWN_HEIGHT_M};
+use super::{Building, FOUNDATION_M, Facade, SurfaceColor, UNKNOWN_HEIGHT_M};
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::LongitudeLatitude;
 
 const SHORTEST_WALL_M: f64 = 0.01;
+const OVERLAP_STEP_M: f64 = 0.012;
 
 #[derive(Clone, Copy, Debug)]
 pub struct BuildingDetail {
@@ -24,6 +25,7 @@ pub struct BuildingVertex {
     pub normal: [i8; 3],
     pub has_known_height: i8,
     pub color: [u8; 4],
+    pub facade: [u16; 4],
 }
 
 pub struct BuildingMesh {
@@ -40,6 +42,7 @@ struct Corner {
     normal: DVec3,
     has_known_height: bool,
     color: Option<SurfaceColor>,
+    facade: [u16; 4],
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +50,7 @@ struct Look {
     ground: f64,
     has_known_height: bool,
     color: Option<SurfaceColor>,
+    facade: Facade,
 }
 
 struct MeshBuilder {
@@ -102,6 +106,7 @@ impl BuildingMesh {
                     .map_or([0; 4], |SurfaceColor([red, green, blue])| {
                         [red, green, blue, u8::MAX]
                     }),
+                facade: corner.facade,
             })
             .collect();
         Self {
@@ -154,11 +159,14 @@ impl MeshBuilder {
             None => lowest_ground - FOUNDATION_M,
         };
         let top = ground + height;
+        let facade = Facade::of(building, area(outline));
         let look = |color| Look {
+            facade,
             ground,
             has_known_height: building.source_height_m.is_some(),
             color,
         };
+        let shape = spread(shape, f64::from(facade.seed % 8) * OVERLAP_STEP_M);
         for ring in &shape {
             self.add_walls(ring, [bottom, top], look(building.facade));
         }
@@ -188,8 +196,15 @@ impl MeshBuilder {
             }
             let normal = DVec2::new(along.y, -along.x).normalize().extend(0.0);
             let first = self.corners.len() as u32;
-            for (point, height) in [(*start, bottom), (end, bottom), (end, top), (*start, top)] {
+            let length = decimetres(along.length());
+            for (point, along_m, height) in [
+                (*start, 0, bottom),
+                (end, length, bottom),
+                (end, length, top),
+                (*start, 0, top),
+            ] {
                 self.corners.push(Corner {
+                    facade: [along_m, length, look.facade.height_dm, look.facade.packed()],
                     position: point.extend(height),
                     above_ground: height - look.ground,
                     normal,
@@ -228,10 +243,37 @@ impl MeshBuilder {
         }
         self.corners.extend(points.iter().map(|point| Corner {
             position: DVec2::from_array(*point).extend(top),
+            facade: [0; 4],
             above_ground: top - look.ground,
             normal: DVec3::Z,
             has_known_height: look.has_known_height,
             color: look.color,
         }));
     }
+}
+
+fn spread(rings: Vec<Vec<DVec2>>, distance_m: f64) -> Vec<Vec<DVec2>> {
+    let outline = &rings[0];
+    let centre = outline.iter().sum::<DVec2>() / outline.len() as f64;
+    rings
+        .iter()
+        .map(|ring| {
+            ring.iter()
+                .map(|point| *point + (*point - centre).normalize_or_zero() * distance_m)
+                .collect()
+        })
+        .collect()
+}
+
+fn decimetres(metres: f64) -> u16 {
+    (metres * 10.0).round().clamp(0.0, f64::from(u16::MAX)) as u16
+}
+
+fn area(ring: &[DVec2]) -> f64 {
+    let twice: f64 = ring
+        .iter()
+        .zip(ring.iter().cycle().skip(1))
+        .map(|(a, b)| a.perp_dot(*b))
+        .sum();
+    twice.abs() / 2.0
 }

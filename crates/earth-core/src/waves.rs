@@ -1,12 +1,16 @@
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 pub const WAVE_COUNT: usize = 8;
+pub const OCEAN_SIZE: usize = 128;
+pub const CASCADE_LENGTHS_M: [f64; 3] = [409.0, 97.0, 21.0];
 
 const GRAVITY_M_S2: f64 = 9.806_65;
 const PHILLIPS_ALPHA: f64 = 8.1e-3;
 const PIERSON_MOSKOWITZ_BETA: f64 = 0.74;
 const WIND_RATIO_19_5_M_TO_10_M: f64 = 1.026;
 const BEAUFORT_CALM_BELOW_M_S: f64 = 0.3;
+const SWELL: f64 = 0.2;
+const BAND_EDGE_WAVES: f64 = 6.0;
 const DIRECTION_BY_FREQUENCY: [usize; WAVE_COUNT] = [2, 4, 3, 5, 1, 6, 0, 7];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,6 +19,11 @@ pub struct Wave {
     pub length_m: f64,
     pub height_m: f64,
     pub speed_m_s: f64,
+}
+
+pub struct OceanSpectrum {
+    pub cells: Vec<[f32; 4]>,
+    pub crest_compression: f64,
 }
 
 pub fn deep_water_wavelength_m(angular_frequency: f64) -> f64 {
@@ -75,6 +84,93 @@ pub fn pierson_moskowitz_waves(
             speed_m_s: deep_water_phase_speed_m_s(frequency),
         }
     }))
+}
+
+pub fn whitecap_fraction(wind_speed_10m_m_s: f64) -> f64 {
+    (3.84e-6 * wind_speed_10m_m_s.powf(3.41)).min(0.1)
+}
+
+pub fn ocean_spectrum(wind_speed_10m_m_s: f64, wind_from_deg: f64) -> OceanSpectrum {
+    let size = OCEAN_SIZE;
+    let toward = (wind_from_deg + 180.0).to_radians();
+    let mut cells = Vec::with_capacity(CASCADE_LENGTHS_M.len() * size * size);
+    let mut compression = 0.0;
+    for (cascade, length) in CASCADE_LENGTHS_M.iter().enumerate() {
+        let step = TAU / length;
+        let edge = |index: usize| {
+            CASCADE_LENGTHS_M
+                .get(index)
+                .map_or(f64::INFINITY, |next| TAU * BAND_EDGE_WAVES / next)
+        };
+        let low = if cascade == 0 { 0.0 } else { edge(cascade) };
+        let high = edge(cascade + 1);
+        let amplitudes: Vec<[f64; 2]> = (0..size * size)
+            .map(|index| {
+                let (column, row) = (index % size, index / size);
+                let east = (column as f64 - (size / 2) as f64) * step;
+                let north = (row as f64 - (size / 2) as f64) * step;
+                let number = east.hypot(north);
+                let is_outside = column == 0 || row == 0 || number <= low || number > high;
+                if is_outside || wind_speed_10m_m_s < BEAUFORT_CALM_BELOW_M_S {
+                    return [0.0; 2];
+                }
+                let frequency = (GRAVITY_M_S2 * number).sqrt();
+                let theta = (east.atan2(north) - toward + PI).rem_euclid(TAU) - PI;
+                let variance = frequency_spectrum(wind_speed_10m_m_s, frequency)
+                    * spreading(wind_speed_10m_m_s, frequency, theta)
+                    * GRAVITY_M_S2
+                    / (2.0 * frequency * number)
+                    * step.powi(2);
+                compression += variance * number.powi(2);
+                let scale = (variance / 2.0).sqrt();
+                random_phase((cascade * size * size + index) as u64).map(|value| value * scale)
+            })
+            .collect();
+        cells.extend((0..size * size).map(|index| {
+            let mirrored = (size - index / size) % size * size + (size - index % size) % size;
+            let [real, imaginary] = amplitudes[index];
+            let [other_real, other_imaginary] = amplitudes[mirrored];
+            [real, imaginary, other_real, -other_imaginary].map(|value| value as f32)
+        }));
+    }
+    OceanSpectrum {
+        cells,
+        crest_compression: compression.sqrt(),
+    }
+}
+
+fn frequency_spectrum(wind_speed_10m_m_s: f64, frequency: f64) -> f64 {
+    let reference = reference_angular_frequency(wind_speed_10m_m_s);
+    PHILLIPS_ALPHA * GRAVITY_M_S2.powi(2) / frequency.powi(5)
+        * (-PIERSON_MOSKOWITZ_BETA * (reference / frequency).powi(4)).exp()
+}
+
+fn spreading(wind_speed_10m_m_s: f64, frequency: f64, theta: f64) -> f64 {
+    let ratio = frequency / pierson_moskowitz_peak_angular_frequency(wind_speed_10m_m_s);
+    let power = if ratio > 1.0 {
+        9.77 * ratio.powf(-2.5)
+    } else {
+        6.97 * ratio.powi(5)
+    } + 16.0 * ratio.min(20.0).tanh() * SWELL * SWELL;
+    let normalisation = if power < 5.0 {
+        -0.000564 * power.powi(4) + 0.00776 * power.powi(3) - 0.044 * power.powi(2)
+            + 0.192 * power
+            + 0.163
+    } else {
+        -4.8e-8 * power.powi(4) + 1.07e-5 * power.powi(3) - 9.53e-4 * power.powi(2)
+            + 5.9e-2 * power
+            + 3.93e-1
+    };
+    normalisation * (theta / 2.0).cos().abs().powf(2.0 * power)
+}
+
+fn random_phase(seed: u64) -> [f64; 2] {
+    let mut value = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    let turn = ((value ^ (value >> 31)) >> 11) as f64 / (1_u64 << 53) as f64;
+    let (sin, cos) = (TAU * turn).sin_cos();
+    [cos, sin]
 }
 
 fn reference_angular_frequency(wind_speed_10m_m_s: f64) -> f64 {
@@ -172,5 +268,48 @@ mod tests {
         assert_eq!(pierson_moskowitz_waves(0.0, 0.0), None);
         assert_eq!(pierson_moskowitz_waves(0.29, 0.0), None);
         assert!(pierson_moskowitz_waves(0.31, 0.0).is_some());
+    }
+
+    #[test]
+    fn simulated_sea_has_the_height_announced_on_screen() {
+        for wind in [5.0, 10.0, 15.0] {
+            let spectrum = ocean_spectrum(wind, 90.0);
+            let variance: f64 = spectrum
+                .cells
+                .iter()
+                .map(|cell| cell.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>())
+                .sum();
+            let expected = pierson_moskowitz_significant_height_m(wind);
+            assert_close(4.0 * variance.sqrt(), expected, 0.05 * expected);
+        }
+    }
+
+    #[test]
+    fn simulated_waves_travel_downwind() {
+        let spectrum = ocean_spectrum(8.0, 90.0);
+        let half = (OCEAN_SIZE / 2) as f64;
+        let (mut westward, mut total) = (0.0, 0.0);
+        for (index, cell) in spectrum.cells.iter().enumerate() {
+            let east = (index % OCEAN_SIZE) as f64 - half;
+            let north = (index / OCEAN_SIZE % OCEAN_SIZE) as f64 - half;
+            let energy = f64::from(cell[0]).powi(2) + f64::from(cell[1]).powi(2);
+            total += energy;
+            westward -= energy * east / east.hypot(north).max(1.0);
+        }
+        assert!(westward / total > 0.5, "{}", westward / total);
+    }
+
+    #[test]
+    fn calm_wind_leaves_the_simulated_sea_flat() {
+        let spectrum = ocean_spectrum(0.29, 0.0);
+        assert!(spectrum.cells.iter().all(|cell| *cell == [0.0; 4]));
+        assert_eq!(spectrum.crest_compression, 0.0);
+    }
+
+    #[test]
+    fn whitecaps_appear_only_with_enough_wind() {
+        assert!(whitecap_fraction(3.0) < 0.0002);
+        assert!(whitecap_fraction(10.0) > 0.005);
+        assert_eq!(whitecap_fraction(40.0), 0.1);
     }
 }

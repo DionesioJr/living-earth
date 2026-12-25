@@ -1,7 +1,9 @@
+mod facade;
 mod mesh;
 mod outline;
 mod store;
 
+pub use facade::{Facade, FacadeKind};
 pub use mesh::{BuildingDetail, BuildingMesh, BuildingVertex};
 pub use store::{
     Building, BuildingMetadata, BuildingStore, BuildingTile, ColorMetadata, SurfaceColor,

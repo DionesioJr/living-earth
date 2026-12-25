@@ -1,3 +1,5 @@
+mod ocean;
+
 use std::f64::consts::TAU;
 use std::path::Path;
 use std::sync::Arc;
@@ -8,9 +10,11 @@ use earth_core::data_file::DataError;
 use earth_core::geodesy::Geodetic;
 use earth_core::water_layer::{WaterAtlas, WaterImage, WaterName};
 use earth_core::waves::{
-    WAVE_COUNT, pierson_moskowitz_significant_height_m, pierson_moskowitz_waves,
+    CASCADE_LENGTHS_M, WAVE_COUNT, pierson_moskowitz_significant_height_m, pierson_moskowitz_waves,
 };
 use glam::{DVec3, Vec4};
+
+use self::ocean::{Ocean, SeaSurface};
 
 use super::tiles::{TileBatch, tile_pipeline};
 use super::weather::WeatherData;
@@ -19,21 +23,26 @@ use crate::format;
 use crate::names::{NameStyle, NamedPoint};
 use crate::renderer::Gpu;
 
+pub use self::ocean::Waves;
+
+pub const CREDIT: &str =
+    "Ondas simuladas a partir do FFT-Ocean, (c) 2020 Ivan Pensionerov, licença MIT";
+
 const WAVES_SEEN_BELOW_M: f64 = 3_000.0;
+const WAVES_SIMULATED_BELOW_M: f64 = 20_000.0;
+const FINE_WAVES_FROM_REACH: f64 = 0.75;
+const TIME_LOOP_S: f64 = 1_000.0;
+const WIND_STEP_M_S: f64 = 0.25;
+const WIND_STEP_DEG: f64 = 5.0;
 const ANCHOR_DEGREES: f64 = 0.25;
 const FARTHEST_NAME_M: f64 = 4.0e7;
 const REACH_PER_RANK: f64 = 0.55;
-
-#[derive(Clone, Copy, Default)]
-pub struct Waves {
-    pub vectors: [Vec4; WAVE_COUNT],
-    pub amplitude_m: f32,
-}
 
 pub struct WaterData {
     pub atlas: Arc<WaterAtlas>,
     weather: WeatherData,
     seconds: f64,
+    elapsed: f64,
     names: Vec<NamedPoint>,
     incoming_names: Receiver<Vec<WaterName>>,
 }
@@ -60,6 +69,7 @@ impl WaterData {
             atlas,
             weather: WeatherData::open(&data.join("weather/current"))?,
             seconds: 0.0,
+            elapsed: 0.0,
         })
     }
 
@@ -72,33 +82,53 @@ impl WaterData {
             self.names = names.into_iter().map(water_name).collect();
         }
         self.seconds += seconds;
+        self.elapsed = seconds;
     }
 
     pub fn is_animated(&self, eye: Geodetic) -> bool {
         eye.height_m < WAVES_SEEN_BELOW_M
     }
 
-    pub fn waves(&self, eye: Geodetic, eye_ecef: DVec3) -> Waves {
+    pub fn waves(&self, eye: Geodetic, eye_ecef: DVec3, reach: f64) -> Waves {
         let Some((wind, _, _)) = self.weather.wind(eye.latitude_deg, eye.longitude_deg) else {
             return Waves::default();
         };
-        let Some(waves) = pierson_moskowitz_waves(wind.speed_m_s(), wind.blowing_from_deg()) else {
-            return Waves::default();
-        };
-        let snap = |degrees: f64| (degrees / ANCHOR_DEGREES).round() * ANCHOR_DEGREES;
-        let anchor = Geodetic::new(snap(eye.latitude_deg), snap(eye.longitude_deg), 0.0);
+        let snap = |value: f64, step: f64| (value / step).round() * step;
+        let anchor = Geodetic::new(
+            snap(eye.latitude_deg, ANCHOR_DEGREES),
+            snap(eye.longitude_deg, ANCHOR_DEGREES),
+            0.0,
+        );
         let frame = anchor.enu_frame();
         let offset = eye_ecef - frame.origin;
-        Waves {
-            vectors: waves.map(|wave| {
+        let sway = pierson_moskowitz_waves(wind.speed_m_s(), wind.blowing_from_deg());
+        let vectors = sway.map_or([Vec4::ZERO; WAVE_COUNT], |waves| {
+            waves.map(|wave| {
                 let (sin, cos) = wave.toward_deg.to_radians().sin_cos();
                 let number = TAU / wave.length_m;
                 let vector = (frame.east * sin + frame.north * cos) * number;
                 let phase =
                     (vector.dot(offset) - number * wave.speed_m_s * self.seconds).rem_euclid(TAU);
                 vector.as_vec3().extend(phase as f32)
+            })
+        });
+        let sea = SeaSurface {
+            wind_speed_m_s: snap(wind.speed_m_s(), WIND_STEP_M_S) as f32,
+            wind_from_deg: snap(wind.blowing_from_deg(), WIND_STEP_DEG) as f32,
+            east: frame.east.as_vec3(),
+            north: frame.north.as_vec3(),
+            offsets: CASCADE_LENGTHS_M.map(|length| {
+                [frame.east, frame.north]
+                    .map(|axis| (axis.dot(offset) / length).rem_euclid(1.0) as f32)
             }),
-            amplitude_m: (waves[0].height_m / 2.0) as f32,
+            elapsed: self.elapsed as f32,
+            cascades: if reach < FINE_WAVES_FROM_REACH { 2 } else { 3 },
+        };
+        Waves {
+            vectors,
+            amplitude_m: sway.map_or(0.0, |waves| (waves[0].height_m / 2.0) as f32),
+            sea: (eye.height_m < WAVES_SIMULATED_BELOW_M).then_some(sea),
+            time: (self.seconds % TIME_LOOP_S) as f32,
         }
     }
 
@@ -182,22 +212,46 @@ impl Gpu {
 
 pub struct WaterLayer {
     pipeline: wgpu::RenderPipeline,
+    ocean: Ocean,
 }
 
 impl WaterLayer {
-    pub fn new(factory: &PipelineFactory) -> Self {
+    pub fn new(factory: &PipelineFactory, gpu: &Gpu, globals: &wgpu::BindGroupLayout) -> Self {
         let source = concat!(
             include_str!("../shaders/tile.wgsl"),
             include_str!("../shaders/water_surface.wgsl"),
             include_str!("../shaders/sea.wgsl")
         );
+        let ocean = Ocean::new(gpu);
+        let layouts = [Some(globals), Some(&gpu.tile_layout), Some(&ocean.layout)];
+        let with_ocean = PipelineFactory {
+            device: factory.device,
+            format: factory.format,
+            globals_layout: factory.globals_layout.clone(),
+            globals_size: factory.globals_size,
+            casts: false,
+            space_layout: factory.space_layout.clone(),
+            tile_layout: factory
+                .device
+                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("sea"),
+                    bind_group_layouts: &layouts,
+                    immediate_size: 0,
+                }),
+        };
         Self {
-            pipeline: tile_pipeline(factory, source, SurfaceKind::Overlay),
+            pipeline: tile_pipeline(&with_ocean, source, SurfaceKind::Overlay),
+            ocean,
         }
+    }
+
+    pub fn prepare(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, waves: &Waves) {
+        self.ocean.prepare(gpu, encoder, waves);
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass, batch: &TileBatch) {
         pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(2, &self.ocean.group, &[]);
         batch.draw_ocean(pass);
     }
 }

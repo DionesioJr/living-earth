@@ -173,7 +173,7 @@ fn rejects_malformed_colors() {
     for text in ["C86432", "#C864", "#GGGGGG", "#+12345"] {
         assert!(SurfaceColor::try_from(text.to_owned()).is_err(), "{text}");
     }
-    assert_eq!(size_of::<BuildingVertex>(), 16);
+    assert_eq!(size_of::<BuildingVertex>(), 24);
 }
 
 #[test]
@@ -186,4 +186,22 @@ fn real_boa_viagem_has_tall_buildings() {
     assert!(content.buildings.len() > 500);
     assert!((80.0..200.0).contains(&mesh.reach.z), "{}", mesh.reach.z);
     assert!(mesh.reach.truncate().max_element() < 2_000.0);
+}
+
+#[test]
+fn facade_follows_height_footprint_and_use_and_never_changes() {
+    let (_, content) = courtyard();
+    let mut building = content.buildings[0].clone();
+    let tower = Facade::of(&building, 300.0);
+    assert_eq!(tower.packed(), Facade::of(&building, 300.0).packed());
+    assert_eq!(tower.floors, 7);
+    building.floors = Some(5);
+    assert_eq!(Facade::of(&building, 300.0).floors, 5);
+    building.source_height_m = Some(5.0);
+    assert_eq!(Facade::of(&building, 120.0).kind, FacadeKind::House);
+    assert_eq!(Facade::of(&building, 2_000.0).kind, FacadeKind::Shed);
+    building.kind = Some("warehouse".to_owned());
+    assert_eq!(Facade::of(&building, 120.0).kind, FacadeKind::Shed);
+    building.source_height_m = None;
+    assert_eq!(Facade::of(&building, 120.0).kind, FacadeKind::Plain);
 }

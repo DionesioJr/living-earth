@@ -28,7 +28,9 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --quality <nível>      auto (automática, padrão), low (baixa), medium (média),
                          high (alta) ou max (máxima)
   --search <texto>       abre a busca de lugares com o texto
+  --no-facades           desliga as fachadas ilustrativas dos prédios
   --screenshot <arquivo.png> salva uma imagem e encerra
+  --render-scale <%>     fixa a resolução da cena antes da ampliação (50 a 100)
   --benchmark            mede o tempo de quadro sem abrir janela e encerra
   --help                 mostra esta ajuda";
 
@@ -54,7 +56,9 @@ pub struct Options {
     pub speed: f64,
     pub place: Option<&'static Place>,
     pub benchmark: bool,
+    pub shows_facades: bool,
     pub quality: QualityMode,
+    pub render_scale: Option<f64>,
     pub help: bool,
     pub search: Option<String>,
 }
@@ -76,7 +80,9 @@ impl Options {
             speed: DEFAULT_SPEED_KM_H,
             place: None,
             benchmark: false,
+            shows_facades: true,
             quality: QualityMode::Automatic,
+            render_scale: None,
             help: false,
             search: None,
         };
@@ -84,6 +90,10 @@ impl Options {
         while let Some(name) = arguments.next() {
             if name == "--help" {
                 options.help = true;
+                continue;
+            }
+            if name == "--no-facades" {
+                options.shows_facades = false;
                 continue;
             }
             if name == "--benchmark" {
@@ -108,6 +118,7 @@ impl Options {
                 "--speed" => options.speed = number(&name, &value()?)?,
                 "--place" => options.place = Some(parse_place(&value()?)?),
                 "--quality" => options.quality = parse_quality(&value()?)?,
+                "--render-scale" => options.render_scale = Some(number(&name, &value()?)?),
                 "--focus" => options.focus = Some(parse_focus(&value()?)?),
                 "--search" => options.search = Some(value()?),
                 "--screenshot" => options.screenshot = Some(value()?.into()),
@@ -126,6 +137,12 @@ impl Options {
         }
         if !SPEEDS_KM_H.contains(&options.speed) {
             return Err("A velocidade do helicóptero deve ficar entre 10 e 1000 km/h".to_owned());
+        }
+        if options
+            .render_scale
+            .is_some_and(|percent| !(50.0..=100.0).contains(&percent))
+        {
+            return Err("A resolução deve ficar entre 50 e 100 por cento".to_owned());
         }
         Ok(options)
     }

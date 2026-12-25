@@ -57,6 +57,15 @@ pub struct TileBatch<'a> {
 impl TileMesh {
     pub const BYTES: usize =
         TILE_SAMPLES * TILE_SAMPLES * (size_of::<SurfaceTexel>() + size_of::<i16>());
+
+    pub fn bounding_sphere(&self) -> (DVec3, f64) {
+        let radius = self
+            .axes
+            .map(|axis| axis.length_squared())
+            .iter()
+            .sum::<f32>();
+        (self.center, f64::from(radius.sqrt()))
+    }
 }
 
 impl Gpu {
@@ -220,6 +229,10 @@ impl TileBatch<'_> {
         self.draw(pass, |_, drawn| {
             Some((drawn.stride, self.grids[&drawn.stride].1))
         });
+    }
+
+    pub fn has_ocean(&self) -> bool {
+        self.tiles.iter().any(|(tile, _)| tile.has_ocean)
     }
 
     pub fn draw_ocean(&self, pass: &mut wgpu::RenderPass) {

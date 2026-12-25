@@ -1,0 +1,3 @@
+Facade materials in assets/facades/materials.png, converted to grayscale at 512x512, from ambientCG (https://ambientcg.com):
+Plaster001, Tiles132A, CorrugatedSteel005, Bricks059, Tiles101.
+License: Creative Commons CC0 1.0 Universal, https://docs.ambientcg.com/license/

@@ -1,19 +1,29 @@
+use earth_core::landmarks::LandmarkKind;
 use glam::DVec3;
 
-use super::{Rect, Viewer};
+use super::{Rect, Viewer, icons};
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::names::{NameStyle, NamedPoint};
-use crate::renderer::{Anchor, Label};
+use crate::renderer::{Anchor, Label, Panel};
 
 const CREDITS_HEIGHT: f64 = 270.0;
 const MOST_NAMES: usize = 60;
+const MOST_KNOWN_PLACES: usize = 28;
+const KNOWN_PLACE_SPACING: f64 = 0.6;
+const FOOTER_WIDTH: f64 = 900.0;
+const FOOTER_HEIGHT: f64 = 90.0;
 const SAME_NAME_PIXELS: f64 = 320.0;
 const RAISED_BY_DISTANCE: f64 = 0.012;
 const CHARACTER_WIDTH: f64 = 0.52;
 const SPACING: f64 = 0.35;
 
 impl Viewer {
-    pub(super) fn name_labels(&self, pose: &Pose, (width, height): (f64, f64)) -> Vec<Label> {
+    pub(super) fn name_labels(
+        &self,
+        pose: &Pose,
+        (width, height): (f64, f64),
+        panels: &mut Vec<Panel>,
+    ) -> Vec<Label> {
         if !self.shows_names {
             return Vec::new();
         }
@@ -23,6 +33,7 @@ impl Viewer {
             .drawn()
             .flat_map(|block| &block.names)
             .filter(|point| point.style != NameStyle::Street || self.shows_streets)
+            .chain(self.known_places.near(pose.geodetic))
             .filter(|point| point.is_visible_from(pose.eye))
             .collect();
         nearby.sort_by(|a, b| {
@@ -47,16 +58,34 @@ impl Viewer {
             top: height - CREDITS_HEIGHT * self.text_scale,
             bottom: height,
         };
-        let mut occupied = vec![status];
+        let footer = Rect {
+            left: width - FOOTER_WIDTH * self.text_scale,
+            right: width,
+            top: height - FOOTER_HEIGHT * self.text_scale,
+            bottom: height,
+        };
+        let mut occupied = vec![status, footer];
         if self.shows_credits {
             occupied.push(credits);
         }
         occupied.extend(self.targets.iter().filter_map(|target| target.label));
         let mut placed: Vec<(&str, f64, f64)> = Vec::new();
         let mut labels = Vec::new();
+        let mut known_places = 0;
         for point in candidates {
             if labels.len() == MOST_NAMES {
                 break;
+            }
+            let kind = match point.style {
+                NameStyle::Landmark(kind) => Some(kind),
+                _ => None,
+            };
+            let is_out_of_sight = || {
+                project(point.position, pose, focal)
+                    .is_none_or(|(x, y)| x.abs() > width || y.abs() > height)
+            };
+            if kind.is_some() && (known_places == MOST_KNOWN_PLACES || is_out_of_sight()) {
+                continue;
             }
             let Some((x, y)) = project(self.label_position(point, pose), pose, focal) else {
                 continue;
@@ -64,12 +93,26 @@ impl Viewer {
             let (x, y) = (x + width / 2.0, height / 2.0 - y);
             let (size, color) = appearance(point);
             let size = size * self.text_scale;
-            let half_width = point.text.chars().count() as f64 * size * CHARACTER_WIDTH / 2.0;
-            let area = Rect {
-                left: x - half_width - size * SPACING,
-                top: y - size * (1.0 + SPACING),
-                right: x + half_width + size * SPACING,
-                bottom: y + size * SPACING,
+            let text_width = point.text.chars().count() as f64 * size * CHARACTER_WIDTH;
+            let badge = (size * icons::SIDE_PER_TEXT_SIZE).round();
+            let (area, position, anchor) = if kind.is_some() {
+                let margin = size * KNOWN_PLACE_SPACING;
+                let text_left = x + badge / 2.0 + size * SPACING;
+                let area = Rect {
+                    left: x - badge / 2.0 - margin,
+                    top: y - badge / 2.0 - margin,
+                    right: text_left + text_width + margin,
+                    bottom: y + badge / 2.0 + margin,
+                };
+                (area, (text_left, y - size * 0.62), Anchor::TopLeft)
+            } else {
+                let area = Rect {
+                    left: x - text_width / 2.0 - size * SPACING,
+                    top: y - size * (1.0 + SPACING),
+                    right: x + text_width / 2.0 + size * SPACING,
+                    bottom: y + size * SPACING,
+                };
+                (area, (x, y), Anchor::BottomCenter)
             };
             let is_inside =
                 area.left >= 0.0 && area.right <= width && area.top >= 0.0 && area.bottom <= height;
@@ -81,12 +124,16 @@ impl Viewer {
             }
             occupied.push(area);
             placed.push((&point.text, x, y));
+            if let Some(kind) = kind {
+                known_places += 1;
+                panels.extend(icons::badge(kind, (x, y), badge));
+            }
             labels.push(Label {
                 text: point.text.clone(),
-                position: (x as f32, y as f32),
+                position: (position.0 as f32, position.1 as f32),
                 size: size as f32,
                 color,
-                anchor: Anchor::BottomCenter,
+                anchor,
             });
         }
         labels
@@ -122,5 +169,7 @@ fn appearance(point: &NamedPoint) -> (f64, [f32; 4]) {
         NameStyle::City => (15.0, [1.0, 1.0, 1.0, 1.0]),
         NameStyle::Local => (14.0, [0.90, 0.96, 0.86, 1.0]),
         NameStyle::Street => (12.5, [0.98, 0.90, 0.62, 1.0]),
+        NameStyle::Landmark(LandmarkKind::Sight) => (14.0, [1.0, 0.96, 0.82, 1.0]),
+        NameStyle::Landmark(_) => (13.0, [0.97, 0.98, 1.0, 1.0]),
     }
 }

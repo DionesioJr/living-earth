@@ -31,6 +31,7 @@ impl Sight {
             FoundKind::Locality | FoundKind::Station => (3_000.0, 55.0),
             FoundKind::Neighbourhood => (2_500.0, 55.0),
             FoundKind::Beach => (1_200.0, 65.0),
+            FoundKind::Landmark(_) => (350.0, 50.0),
         };
         Self {
             latitude: found.latitude,

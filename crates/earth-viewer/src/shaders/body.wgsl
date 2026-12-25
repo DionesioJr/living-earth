@@ -71,6 +71,12 @@ fn ring_density(radius: f32, blur: f32) -> f32 {
 }
 
 fn air_in_front(ray: vec3<f32>) -> vec3<f32> {
+    if globals.physical_sky > 0.5 {
+        if globals.view_radius >= AIR_TOP_KM {
+            return vec3<f32>(0.0);
+        }
+        return sky_radiance(ray);
+    }
     let elevation = clamp(dot(ray, globals.local_up), 0.0, 1.0);
     let zenith = vec3<f32>(0.06, 0.19, 0.50) * mix(0.012, 1.0, globals.daylight);
     return mix(zenith, globals.haze_color, pow(1.0 - elevation, 5.0)) * globals.sky;

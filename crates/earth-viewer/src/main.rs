@@ -5,6 +5,7 @@ mod camera;
 mod clock;
 mod format;
 mod helicopter;
+mod known_places;
 mod layers;
 mod loader;
 mod menu;
@@ -91,6 +92,10 @@ fn start() -> Result<(), String> {
     if let Some(text) = &options.search {
         viewer.open_search(text);
     }
+    if let Some(percent) = options.render_scale {
+        viewer.quality.pin_scale(percent / 100.0);
+    }
+    viewer.shows_facades = options.shows_facades;
     viewer.camera.finish_flight();
     match &options.screenshot {
         _ if options.benchmark => offscreen::benchmark(viewer),

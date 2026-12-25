@@ -10,6 +10,10 @@ use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Building {
     pub id: String,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub floors: Option<u32>,
     #[serde(rename = "height")]
     pub source_height_m: Option<f64>,
     #[serde(rename = "min_height")]

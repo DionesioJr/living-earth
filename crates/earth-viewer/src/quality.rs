@@ -12,6 +12,8 @@ const BALANCED_REACH: f64 = 1.0;
 const SLOW_WINDOWS_TO_REDUCE: u32 = 2;
 const FAST_WINDOWS_TO_RETRY: u32 = 40;
 const SAME_PLACE_M: f64 = 1_000.0;
+const SCALES: [f64; 4] = [1.0, 0.77, 0.67, 0.59];
+const FAST_WINDOWS_TO_SHARPEN: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QualityMode {
@@ -31,6 +33,9 @@ pub struct Quality {
     slow_windows: u32,
     fast_windows: u32,
     reductions: u32,
+    upscales: bool,
+    scale_step: usize,
+    pinned_scale: Option<f64>,
 }
 
 impl QualityMode {
@@ -77,6 +82,15 @@ impl QualityMode {
             Self::Maximum => Some(FARTHEST_REACH),
         }
     }
+
+    fn fixed_scale_step(self) -> Option<usize> {
+        match self {
+            Self::Automatic => None,
+            Self::Low => Some(2),
+            Self::Medium => Some(1),
+            Self::High | Self::Maximum => Some(0),
+        }
+    }
 }
 
 impl Quality {
@@ -89,6 +103,9 @@ impl Quality {
             slow_windows: 0,
             fast_windows: 0,
             reductions: 0,
+            upscales: true,
+            scale_step: mode.fixed_scale_step().unwrap_or(0),
+            pinned_scale: None,
         }
     }
 
@@ -104,8 +121,31 @@ impl Quality {
         self.reductions
     }
 
+    pub fn upscales(&self) -> bool {
+        self.upscales
+    }
+
+    pub fn toggle_upscaling(&mut self) {
+        self.upscales = !self.upscales;
+        self.pinned_scale = None;
+    }
+
+    pub fn pin_scale(&mut self, scale: f64) {
+        self.pinned_scale = Some(scale);
+    }
+
+    pub fn render_scale(&self) -> f64 {
+        let automatic = if self.upscales {
+            SCALES[self.scale_step]
+        } else {
+            1.0
+        };
+        self.pinned_scale.unwrap_or(automatic)
+    }
+
     pub fn change_mode(&mut self, mode: QualityMode) {
         self.mode = mode;
+        self.scale_step = mode.fixed_scale_step().unwrap_or(self.scale_step);
         let reach = mode.fixed_reach().unwrap_or(self.reach);
         if reach < self.reach {
             self.reductions += 1;
@@ -123,14 +163,23 @@ impl Quality {
             self.slow_windows += 1;
             self.fast_windows = 0;
             if self.slow_windows >= SLOW_WINDOWS_TO_REDUCE {
+                self.slow_windows = 0;
+                if self.reach <= BALANCED_REACH && self.can_shrink() {
+                    self.scale_step += 1;
+                    return;
+                }
                 let reduction = if frames_per_second < LOWEST_RATE {
                     FAST_REDUCTION
                 } else {
                     REDUCTION
                 };
-                self.reach = (self.reach * reduction).max(NEAREST_REACH);
+                let nearest = if self.reach > BALANCED_REACH && self.can_shrink() {
+                    BALANCED_REACH
+                } else {
+                    NEAREST_REACH
+                };
+                self.reach = (self.reach * reduction).max(nearest);
                 (self.ceiling, self.ceiling_place) = (self.reach, eye);
-                self.slow_windows = 0;
                 self.reductions += 1;
             }
             return;
@@ -140,6 +189,17 @@ impl Quality {
             self.fast_windows = 0;
         } else if !is_loading {
             self.fast_windows += 1;
+            let is_shrunk = self.upscales && self.pinned_scale.is_none() && self.scale_step > 0;
+            if is_shrunk && self.reach >= BALANCED_REACH {
+                let growth = (SCALES[self.scale_step - 1] / SCALES[self.scale_step]).powi(2);
+                if self.fast_windows >= FAST_WINDOWS_TO_SHARPEN
+                    && frames_per_second > RATE_TO_REDUCE * growth
+                {
+                    self.scale_step -= 1;
+                    self.fast_windows = 0;
+                }
+                return;
+            }
             if self.fast_windows >= FAST_WINDOWS_TO_RETRY {
                 self.ceiling = if eye.distance(self.ceiling_place) > SAME_PLACE_M {
                     FARTHEST_REACH
@@ -148,8 +208,17 @@ impl Quality {
                 };
                 self.fast_windows = 0;
             }
-            self.reach = (self.reach * IMPROVEMENT).min(self.ceiling);
+            let farthest = if is_shrunk {
+                BALANCED_REACH
+            } else {
+                FARTHEST_REACH
+            };
+            self.reach = (self.reach * IMPROVEMENT).min(self.ceiling).min(farthest);
         }
+    }
+
+    fn can_shrink(&self) -> bool {
+        self.upscales && self.pinned_scale.is_none() && self.scale_step + 1 < SCALES.len()
     }
 }
 
@@ -239,11 +308,11 @@ mod tests {
     fn every_reduction_is_counted_even_at_the_nearest_reach() {
         let mut quality = Quality::new(QualityMode::Automatic);
         settle(&mut quality, |_| 5.0);
-        assert_eq!(quality.reductions(), 100);
+        assert_eq!(quality.reductions(), 97);
         quality.change_mode(QualityMode::High);
-        assert_eq!(quality.reductions(), 100);
+        assert_eq!(quality.reductions(), 97);
         quality.change_mode(QualityMode::Low);
-        assert_eq!(quality.reductions(), 101);
+        assert_eq!(quality.reductions(), 98);
     }
 
     #[test]
@@ -270,6 +339,34 @@ mod tests {
         let mut quality = Quality::new(QualityMode::Automatic);
         quality.observe(60.0, true, HERE);
         assert_eq!(quality.reach(), BALANCED_REACH);
+    }
+
+    #[test]
+    fn resolution_shrinks_before_reach_and_returns_only_with_room() {
+        let mut quality = Quality::new(QualityMode::Automatic);
+        for scale in [0.77, 0.67, 0.59] {
+            quality.observe(20.0, false, HERE);
+            quality.observe(20.0, false, HERE);
+            assert_eq!(quality.render_scale(), scale);
+            assert_eq!(quality.reach(), BALANCED_REACH);
+        }
+        settle(&mut quality, |_| 30.0);
+        assert_eq!(quality.render_scale(), 0.59);
+        settle(&mut quality, |_| 40.0);
+        assert_eq!(quality.render_scale(), 0.77);
+        settle(&mut quality, |_| 60.0);
+        assert_eq!(quality.render_scale(), 1.0);
+        assert!(quality.reach() > BALANCED_REACH);
+    }
+
+    #[test]
+    fn switched_off_upscaling_cuts_the_reach_at_once() {
+        let mut quality = Quality::new(QualityMode::Automatic);
+        quality.toggle_upscaling();
+        quality.observe(20.0, false, HERE);
+        quality.observe(20.0, false, HERE);
+        assert_eq!(quality.render_scale(), 1.0);
+        assert!(quality.reach() < BALANCED_REACH);
     }
 
     #[test]

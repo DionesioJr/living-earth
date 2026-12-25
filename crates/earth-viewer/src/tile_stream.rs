@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-
+pub mod casters;
 use earth_core::data_file::DataError;
 use earth_core::geodesy::{Geodetic, SEMI_MAJOR_AXIS_M};
 use earth_core::terrain::TerrainStore;
@@ -13,7 +13,7 @@ use crate::renderer::Gpu;
 
 const LEVEL: u8 = 14;
 const WORKERS: usize = 2;
-const TILE_RADIUS_M: f64 = 1_100.0;
+pub const TILE_RADIUS_M: f64 = 1_100.0;
 const KEPT_BEYOND: f64 = 1.25;
 const CACHE_BYTES: u64 = 320 * 1024 * 1024;
 

@@ -3,6 +3,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread;
 
 use earth_core::data_file::DataError;
+use earth_core::landmarks::Landmarks;
 use earth_core::search::{Found, SearchIndex};
 
 pub const RESULT_LIMIT: usize = 10;
@@ -15,9 +16,13 @@ pub struct PlaceSearch {
 }
 
 impl PlaceSearch {
-    pub fn start(folder: PathBuf) -> Self {
+    pub fn start(folder: PathBuf, regions: PathBuf) -> Self {
         let (sender, incoming) = channel();
-        thread::spawn(move || sender.send(SearchIndex::open(&folder)));
+        thread::spawn(move || {
+            let index = Landmarks::load(&regions)
+                .and_then(|landmarks| SearchIndex::open(&folder, &landmarks));
+            sender.send(index)
+        });
         Self {
             index: None,
             incoming,

@@ -7,6 +7,7 @@ struct VertexOutput {
 }
 
 const MAX_SKIRT_M: f32 = 500000.0;
+
 @vertex
 fn vertex_main(input: VertexInput) -> VertexOutput {
     let local = local_position(input);
@@ -78,6 +79,9 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         tint = land_tint(0.0);
     }
     if is_seabed {
+        let depth = max(globals.sea_level - height * globals.exaggeration, 0.0);
+        let through = SEABED_SAND * exp(-depth * WATER_ABSORPTION_PER_M);
+        tint = mix(tint, through, (1.0 - smoothstep(4.0, 14.0, depth)) * globals.sea);
         tint = mix(tint, SEA_ICE_COLOR, sea_ice);
     } else {
         tint = mix(tint * (1.0 - sand.a) + sand.rgb, SNOW_COLOR, frozen.x);
@@ -95,15 +99,22 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let night = NIGHT_LIGHT * relief;
         light = mix(night, sunlit, day_amount(elevation));
     }
-    let shore = smoothstep(0.8, 0.95, water.y)
+    let low = smoothstep(-6.0, -3.0, height) * (1.0 - frozen.y);
+    let near_sea = textureSampleLevel(water_texture, surface_sampler, cell_fraction(input.texel), 4.0).g;
+    let beach = low * globals.sea * (1.0 - smoothstep(1.0, 1.9, height));
+    if near_sea > 0.0 && beach > 0.0 {
+        tint = mix(tint, WET_SAND, smoothstep(0.42, 0.62, coast_mask(input.texel)) * beach);
+    }
+    let painted = smoothstep(0.8, 0.95, water.y)
         * (1.0 - smoothstep(0.3, 0.8, height))
-        * smoothstep(-6.0, -3.0, height)
-        * (1.0 - frozen.y);
-    let wet = max(smoothstep(0.15, 0.65, water.x), shore);
+        * low
+        * (1.0 - globals.sea);
+    let wet = max(smoothstep(0.15, 0.65, water.x), painted);
     var color = tint * light;
     if wet > 0.0 {
-        let body = mix(RIVER_COLOR, SHALLOW_SEA_COLOR, shore);
+        let body = mix(RIVER_COLOR, SHALLOW_SEA_COLOR, painted);
         color = mix(color, water_color(body, up, up, input.view_position), wet);
     }
+    color *= cast_shadow(input.view_position, normal);
     return vec4<f32>(with_haze(color, distance), 1.0);
 }

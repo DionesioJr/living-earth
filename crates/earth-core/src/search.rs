@@ -1,3 +1,4 @@
+mod landmark_lines;
 mod matching;
 
 use std::path::Path;
@@ -5,6 +6,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::data_file::{DataError, inflate, read, read_optional};
+use crate::landmarks::{LandmarkKind, Landmarks};
 
 pub use matching::normalize;
 
@@ -27,6 +29,7 @@ pub enum FoundKind {
     Beach,
     Peak,
     Station,
+    Landmark(LandmarkKind),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,7 +89,7 @@ impl FoundKind {
             "beach" => Self::Beach,
             "peak" => Self::Peak,
             "station" => Self::Station,
-            _ => return None,
+            _ => return LandmarkKind::from_code(code).map(Self::Landmark),
         })
     }
 
@@ -105,6 +108,7 @@ impl FoundKind {
             Self::Beach => "praia",
             Self::Peak => "pico",
             Self::Station => "estação",
+            Self::Landmark(kind) => kind.word(),
         }
     }
 }
@@ -124,7 +128,7 @@ impl Span {
 }
 
 impl SearchIndex {
-    pub fn open(folder: &Path) -> Result<Option<Self>, DataError> {
+    pub fn open(folder: &Path, landmarks: &Landmarks) -> Result<Option<Self>, DataError> {
         let path = folder.join("metadata.json");
         let Some(content) = read_optional(&path)? else {
             return Ok(None);
@@ -146,10 +150,13 @@ impl SearchIndex {
             detail,
         };
         let raw = inflate(&read(&path)?, MAXIMUM_BYTES).map_err(invalid)?;
-        let text = String::from_utf8(raw).map_err(|error| invalid(error.to_string()))?;
-        Self::parse(metadata.attribution, text)
-            .map(Some)
-            .map_err(invalid)
+        let mut text = String::from_utf8(raw).map_err(|error| invalid(error.to_string()))?;
+        landmark_lines::append(&mut text, landmarks);
+        let attribution = std::iter::once(metadata.attribution)
+            .chain(landmarks.attributions.iter().cloned())
+            .collect::<Vec<_>>()
+            .join("; ");
+        Self::parse(attribution, text).map(Some).map_err(invalid)
     }
 
     fn parse(attribution: String, text: String) -> Result<Self, String> {

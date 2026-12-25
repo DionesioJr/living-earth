@@ -1,21 +1,25 @@
 pub mod airports;
+pub mod ambient_occlusion;
 pub mod bodies;
 pub mod buildings;
 pub mod clouds;
+pub mod facades;
 pub mod orbits;
+pub mod shadows;
 pub mod sky;
 pub mod snow;
 pub mod stars;
 pub mod streets;
 pub mod terrain;
 pub mod tiles;
+pub mod upscaling;
 pub mod vegetation;
 pub mod water;
 pub mod weather;
 
 use bytemuck::Pod;
 
-const SAMPLES: u32 = 4;
+pub const SAMPLES: u32 = 4;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -37,8 +41,11 @@ pub struct PipelineSpec<'a> {
 pub struct PipelineFactory<'a> {
     device: &'a wgpu::Device,
     format: wgpu::TextureFormat,
+    globals_layout: wgpu::BindGroupLayout,
     space_layout: wgpu::PipelineLayout,
     tile_layout: wgpu::PipelineLayout,
+    globals_size: u64,
+    casts: bool,
 }
 
 impl<'a> PipelineFactory<'a> {
@@ -47,6 +54,7 @@ impl<'a> PipelineFactory<'a> {
         format: wgpu::TextureFormat,
         globals: &wgpu::BindGroupLayout,
         tile: &wgpu::BindGroupLayout,
+        globals_size: u64,
     ) -> Self {
         let [space_layout, tile_layout] = [&[Some(globals)][..], &[Some(globals), Some(tile)][..]]
             .map(|layouts| {
@@ -59,28 +67,72 @@ impl<'a> PipelineFactory<'a> {
         Self {
             device,
             format,
+            globals_layout: globals.clone(),
             space_layout,
             tile_layout,
+            globals_size,
+            casts: false,
+        }
+    }
+
+    fn casting(&self) -> Self {
+        Self {
+            globals_layout: self.globals_layout.clone(),
+            space_layout: self.space_layout.clone(),
+            tile_layout: self.tile_layout.clone(),
+            casts: true,
+            ..*self
         }
     }
 
     pub fn build(&self, spec: PipelineSpec) -> wgpu::RenderPipeline {
+        let layout = if spec.uses_tiles {
+            &self.tile_layout
+        } else {
+            &self.space_layout
+        };
+        self.build_in(spec, layout)
+    }
+
+    pub fn build_with(
+        &self,
+        spec: PipelineSpec,
+        extra: &wgpu::BindGroupLayout,
+    ) -> wgpu::RenderPipeline {
+        let layout = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(&self.globals_layout), Some(extra)],
+                immediate_size: 0,
+            });
+        self.build_in(spec, &layout)
+    }
+
+    fn build_in(&self, spec: PipelineSpec, layout: &wgpu::PipelineLayout) -> wgpu::RenderPipeline {
+        if self.casts {
+            return shadows::caster_pipeline(self.device, layout, spec);
+        }
         let module = self
             .device
             .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: None,
                 source: wgpu::ShaderSource::Wgsl(
-                    format!("{}\n{}", include_str!("shaders/globals.wgsl"), spec.source).into(),
+                    [
+                        include_str!("shaders/globals.wgsl"),
+                        include_str!("shaders/atmosphere.wgsl"),
+                        include_str!("shaders/sky_view.wgsl"),
+                        shadows::RECEIVE,
+                        spec.source,
+                    ]
+                    .join("\n")
+                    .into(),
                 ),
             });
         self.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: None,
-                layout: Some(if spec.uses_tiles {
-                    &self.tile_layout
-                } else {
-                    &self.space_layout
-                }),
+                layout: Some(layout),
                 vertex: wgpu::VertexState {
                     module: &module,
                     entry_point: Some("vertex_main"),
@@ -144,7 +196,7 @@ pub fn attachments(
     width: u32,
     height: u32,
 ) -> (wgpu::TextureView, wgpu::TextureView) {
-    let create = |format| {
+    let create = |format, usage| {
         device
             .create_texture(&wgpu::TextureDescriptor {
                 label: None,
@@ -158,10 +210,14 @@ pub fn attachments(
                 dimension: wgpu::TextureDimension::D2,
                 texture_binding_view_dimension: None,
                 format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage,
                 view_formats: &[],
             })
             .create_view(&Default::default())
     };
-    (create(format), create(DEPTH_FORMAT))
+    let target = wgpu::TextureUsages::RENDER_ATTACHMENT;
+    (
+        create(format, target),
+        create(DEPTH_FORMAT, target | wgpu::TextureUsages::TEXTURE_BINDING),
+    )
 }

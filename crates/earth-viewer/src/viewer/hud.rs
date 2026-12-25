@@ -7,6 +7,7 @@ use super::{LABEL_SIZE, Rect, Viewer};
 use crate::body_style;
 use crate::camera::{CameraMode, Pose, stillness_among_stars};
 use crate::format;
+use crate::layers::upscaling;
 use crate::layers::water::SeaState;
 use crate::menu::{MenuKind, mode_name};
 use crate::quality::{LOWEST_RATE, QualityMode};
@@ -47,12 +48,10 @@ impl Viewer {
         system: &SolarSystem,
         (width, height): (f64, f64),
     ) -> Hud {
-        let mut labels = self.name_labels(pose, (width, height));
+        let mut panels = Vec::new();
+        let mut labels = self.name_labels(pose, (width, height), &mut panels);
         labels.extend(self.target_labels());
-        let mut hud = Hud {
-            labels,
-            panels: Vec::new(),
-        };
+        let mut hud = Hud { labels, panels };
         if self.status_age >= STATUS_INTERVAL_SECONDS {
             self.status = self.status_lines(cursor.as_ref(), pose, system);
             self.status_age = 0.0;
@@ -166,13 +165,17 @@ impl Viewer {
             let height = format::number(UNKNOWN_HEIGHT_M, 0);
             let text = format!("Prédios em cinza: sem altura na fonte, marcados com {height} m");
             lines.push((text, MUTED_COLOR));
+            if self.shows_facades {
+                let text = "Fachadas ilustrativas: a fachada real é desconhecida";
+                lines.push((text.to_owned(), MUTED_COLOR));
+            }
             let (latitude, longitude) = self.camera.focus();
             for metadata in self.buildings.source().color_metadata() {
                 if metadata.area.contains(latitude, longitude) {
                     let period = &metadata.image_period;
                     let smallest = format::number(metadata.smallest_roof_m2, 0);
                     let text = format!(
-                        "Telhados de {smallest} m² ou mais: cor de satélite ({period}), onde medida. Fachada neutra"
+                        "Telhados de {smallest} m² ou mais: cor de satélite ({period}), onde medida"
                     );
                     lines.push((text, MUTED_COLOR));
                 }
@@ -210,7 +213,11 @@ impl Viewer {
         } else {
             String::new()
         };
-        format!("Qualidade: {}{minimum}, alcance {reach}%", mode.name())
+        let scale = format::number(self.quality.render_scale() * 100.0, 0);
+        format!(
+            "Qualidade: {}{minimum}, alcance {reach}%, resolução {scale}%",
+            mode.name()
+        )
     }
 
     fn first_problem(&self) -> Option<&String> {
@@ -218,6 +225,7 @@ impl Viewer {
             .as_ref()
             .or(self.buildings.problem())
             .or(self.airports.problem())
+            .or(self.known_places.problem.as_ref())
             .or(self.streets.problem())
             .or(self.vegetation.problem())
             .or(self.world_names.problem.as_ref())
@@ -515,6 +523,7 @@ impl Viewer {
             }
             if let Some(sea) = self.sea_state() {
                 credits.push(sea.attribution.to_string());
+                credits.push(crate::layers::water::CREDIT.to_string());
             }
             credits.extend(
                 self.loader
@@ -534,6 +543,10 @@ impl Viewer {
                     credits.push(metadata.area.attribution.to_string());
                 }
             }
+        }
+        if self.shows_facades && self.buildings.drawn().next().is_some() {
+            credits.push("Fachadas: interior adaptado de three.js (MIT)".to_owned());
+            credits.push("Materiais das fachadas: ambientCG (CC0)".to_owned());
         }
         if self.vegetation.drawn().next().is_some() {
             for metadata in self.vegetation.source().metadata() {
@@ -564,6 +577,12 @@ impl Viewer {
         {
             credits.push(attribution.to_string());
         }
+        if self.shows_names && self.camera.body() == Body::Earth {
+            credits.extend(self.known_places.attributions().iter().cloned());
+        }
+        if self.shows_physical_sky {
+            credits.push(crate::layers::sky::CREDIT.to_owned());
+        }
         if let Some(stars) = &self.stars {
             credits.push(stars.metadata.attribution.clone());
         }
@@ -581,6 +600,11 @@ impl Viewer {
                 .attributions(self.clock.now(), focus, eye, self.exaggeration);
             credits.extend(snow.into_iter().map(str::to_owned));
         }
+        credits.push(upscaling::CREDIT.to_owned());
+        if self.shows_occlusion && self.camera.body() == Body::Earth {
+            credits.push("Oclusão ambiente: XeGTAO, Intel (licença MIT)".to_owned());
+        }
+        credits.push(SHADOW_CREDIT.to_owned());
         merged_credits(&credits)
     }
 
@@ -610,6 +634,12 @@ impl Viewer {
         hud.labels.retain(|label| {
             let (x, y) = label.position;
             !covered.contains(f64::from(x), f64::from(y))
+        });
+        hud.panels.retain(|panel| {
+            !covered.contains(
+                f64::from(panel.area[0] as f32),
+                f64::from(panel.area[1] as f32),
+            )
         });
         hud.panels.push(Panel {
             area: [covered.left, covered.top, covered.right, covered.bottom],
@@ -648,6 +678,7 @@ impl Viewer {
 
 const KNOWN_ISSUE_RADIUS_M: f64 = 8_000.0;
 const CREDIT_COLUMNS: usize = 120;
+const SHADOW_CREDIT: &str = "Sombras: cascatas e filtro adaptados do Bevy (MIT ou Apache-2.0)";
 
 impl Hud {
     fn block(&mut self, lines: &[Line], (left, top): (f64, f64), size: f64, color: [f32; 4]) {

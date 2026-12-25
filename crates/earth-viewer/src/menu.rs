@@ -23,10 +23,16 @@ pub enum Action {
     ToggleBuildings,
     ToggleStreets,
     ToggleVegetation,
+    ToggleOcclusion,
+    ToggleShadows,
+    ToggleFacades,
     ToggleNames,
     ToggleClouds,
     ToggleSnow,
+    TogglePhysicalSky,
+    ToggleWaves,
     ToggleCredits,
+    ToggleUpscaling,
     ToggleEarthTurning,
     CycleQuality,
     ToggleOrbits,
@@ -57,12 +63,18 @@ pub struct MenuState {
     pub shows_buildings: bool,
     pub shows_streets: bool,
     pub shows_vegetation: bool,
+    pub shows_occlusion: bool,
+    pub shows_shadows: bool,
+    pub shows_facades: bool,
     pub shows_names: bool,
     pub shows_clouds: bool,
     pub shows_snow: bool,
+    pub shows_physical_sky: bool,
+    pub shows_waves: bool,
     pub shows_credits: bool,
     pub turns_earth: bool,
     pub quality: QualityMode,
+    pub upscales: bool,
     pub shows_orbits: bool,
     pub exaggeration: f64,
     pub is_live: bool,
@@ -204,9 +216,34 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
             state.shows_vegetation,
             Action::ToggleVegetation,
         ),
+        switch(
+            "Oclusão ambiente (F3)",
+            state.shows_occlusion,
+            Action::ToggleOcclusion,
+        ),
+        switch(
+            "Sombras do Sol (X)",
+            state.shows_shadows,
+            Action::ToggleShadows,
+        ),
+        switch(
+            "Fachadas ilustrativas (F4)",
+            state.shows_facades,
+            Action::ToggleFacades,
+        ),
         switch("Nomes (I)", state.shows_names, Action::ToggleNames),
         switch("Nuvens (Z)", state.shows_clouds, Action::ToggleClouds),
         switch("Neve e gelo (H)", state.shows_snow, Action::ToggleSnow),
+        switch(
+            "Ondas e espuma (F6)",
+            state.shows_waves,
+            Action::ToggleWaves,
+        ),
+        switch(
+            "Céu físico (F5)",
+            state.shows_physical_sky,
+            Action::TogglePhysicalSky,
+        ),
         switch(
             "Terra girando vista do espaço",
             state.turns_earth,
@@ -226,6 +263,11 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
     items.push(item(&heights, Action::CycleExaggeration));
     let quality = format!("Qualidade: {} (Q muda)", state.quality.name());
     items.push(item(&quality, Action::CycleQuality));
+    items.push(switch(
+        "Fluidez por ampliação FSR (F2)",
+        state.upscales,
+        Action::ToggleUpscaling,
+    ));
     if !state.is_live {
         items.push(item("Voltar para agora (N)", Action::ReturnToNow));
     }

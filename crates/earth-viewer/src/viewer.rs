@@ -1,4 +1,5 @@
 mod hud;
+mod icons;
 mod labels;
 mod navigation;
 mod search;
@@ -28,12 +29,15 @@ use crate::camera::{
 };
 use crate::clock::Clock;
 use crate::format;
+use crate::known_places::{self, KnownPlaces};
 use crate::layers::bodies::{
     BodyInstance, KIND_EMISSIVE, KIND_GLOW, KIND_LIT, KIND_MARKER, KIND_RING,
 };
 use crate::layers::buildings::BuildingBlock;
 use crate::layers::clouds::CloudData;
+use crate::layers::facades::FacadeView;
 use crate::layers::orbits::LineVertex;
+use crate::layers::shadows::{self, ShadowScene};
 use crate::layers::snow::SnowData;
 use crate::layers::stars::StarFrame;
 use crate::layers::tiles::TileMesh;
@@ -131,6 +135,9 @@ pub struct Viewer {
     shows_buildings: bool,
     shows_streets: bool,
     shows_vegetation: bool,
+    shows_occlusion: bool,
+    shows_shadows: bool,
+    pub shows_facades: bool,
     shows_names: bool,
     shows_clouds: bool,
     turns_earth: bool,
@@ -138,6 +145,8 @@ pub struct Viewer {
     stars: Option<StarCatalog>,
     clouds: CloudData,
     shows_snow: bool,
+    shows_physical_sky: bool,
+    shows_waves: bool,
     shows_credits: bool,
     snow: SnowData,
     menu_areas: Vec<Rect>,
@@ -152,6 +161,7 @@ pub struct Viewer {
     streets: TileStream<StreetStore>,
     vegetation: TileStream<VegetationStore>,
     world_names: WorldNames,
+    known_places: KnownPlaces,
     search: PlaceSearch,
     water: WaterData,
     tide_atlas: Option<TideAtlas>,
@@ -246,6 +256,7 @@ impl Viewer {
         let world_names = WorldNames::start(&folders.global.with_file_name("places"))
             .map_err(|error| error.to_string())?;
         let data = folders.global.parent().unwrap_or(&folders.global);
+        let landmarks = known_places::regions_folder(&folders.regions);
         let water = WaterData::open(data).map_err(|error| error.to_string())?;
         let tide_atlas = TideAtlas::open(&data.join("tides")).map_err(|error| error.to_string())?;
         let stars = StarCatalog::open(&data.join("stars")).map_err(|error| error.to_string())?;
@@ -270,6 +281,9 @@ impl Viewer {
             shows_buildings: true,
             shows_streets: true,
             shows_vegetation: true,
+            shows_occlusion: true,
+            shows_shadows: true,
+            shows_facades: true,
             shows_names: true,
             shows_clouds: true,
             turns_earth: true,
@@ -277,6 +291,8 @@ impl Viewer {
             stars,
             clouds,
             shows_snow: true,
+            shows_physical_sky: true,
+            shows_waves: true,
             shows_credits: false,
             snow,
             menu_areas: Vec::new(),
@@ -292,7 +308,8 @@ impl Viewer {
             streets: TileStream::start(streets, ground.clone()),
             vegetation: TileStream::start(vegetation, ground),
             world_names,
-            search: PlaceSearch::start(folders_places),
+            search: PlaceSearch::start(folders_places, landmarks.clone()),
+            known_places: KnownPlaces::start(landmarks),
             water,
             tide_atlas,
             generation: 0,
@@ -379,11 +396,17 @@ impl Viewer {
             Action::ToggleSea => self.shows_sea = !self.shows_sea,
             Action::ToggleBuildings => self.shows_buildings = !self.shows_buildings,
             Action::ToggleVegetation => self.shows_vegetation = !self.shows_vegetation,
+            Action::ToggleShadows => self.shows_shadows = !self.shows_shadows,
+            Action::ToggleFacades => self.shows_facades = !self.shows_facades,
             Action::ToggleStreets => self.shows_streets = !self.shows_streets,
+            Action::ToggleOcclusion => self.shows_occlusion = !self.shows_occlusion,
             Action::ToggleNames => self.shows_names = !self.shows_names,
             Action::ToggleClouds => self.shows_clouds = !self.shows_clouds,
             Action::ToggleSnow => self.shows_snow = !self.shows_snow,
+            Action::TogglePhysicalSky => self.shows_physical_sky = !self.shows_physical_sky,
+            Action::ToggleWaves => self.shows_waves = !self.shows_waves,
             Action::ToggleCredits => self.shows_credits = !self.shows_credits,
+            Action::ToggleUpscaling => self.quality.toggle_upscaling(),
             Action::ToggleEarthTurning => self.turns_earth = !self.turns_earth,
             Action::CycleQuality => self.quality.change_mode(self.quality.mode().next()),
             Action::ToggleOrbits => self.shows_orbits = !self.shows_orbits,
@@ -461,12 +484,18 @@ impl Viewer {
             shows_buildings: self.shows_buildings,
             shows_streets: self.shows_streets,
             shows_vegetation: self.shows_vegetation,
+            shows_occlusion: self.shows_occlusion,
+            shows_shadows: self.shows_shadows,
+            shows_facades: self.shows_facades,
             shows_names: self.shows_names,
             shows_clouds: self.shows_clouds,
             shows_snow: self.shows_snow,
+            shows_physical_sky: self.shows_physical_sky,
+            shows_waves: self.shows_waves,
             shows_credits: self.shows_credits,
             turns_earth: self.turns_earth,
             quality: self.quality.mode(),
+            upscales: self.quality.upscales(),
             shows_orbits: self.shows_orbits,
             exaggeration: self.exaggeration,
             is_live: self.clock.is_live(),
@@ -494,8 +523,9 @@ impl Viewer {
             .map(BuildingBlock::triangle_count)
             .sum();
         format!(
-            "Alcance: {}%, blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões, prédios: {} milhões, blocos de prédios e ruas processados: {}",
+            "Alcance: {}%, resolução: {}%, blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões, prédios: {} milhões, blocos de prédios e ruas processados: {}",
             format::number(self.quality.reach() * 100.0, 0),
+            format::number(self.quality.render_scale() * 100.0, 0),
             self.drawn.len(),
             self.tiles.len(),
             format::number(triangles as f64 / 1.0e6, 1),
@@ -613,6 +643,7 @@ impl Viewer {
         let pixels_per_radian = renderer.pixels_per_radian();
         let earth_radius_pixels =
             Body::Earth.mean_radius_m() / pose.eye.length() * pixels_per_radian;
+        let mut casting = Vec::new();
         let selection = if earth_radius_pixels >= MARKER_BELOW_PIXELS {
             let view = LodView {
                 eye: pose.eye,
@@ -629,15 +660,24 @@ impl Viewer {
                 },
                 capacity: RING_TILES,
             };
-            lod::select(
-                &view,
-                |tile| self.tiles.get(&tile).map(|entry| &entry.detail),
-                |tile| self.can_refine(tile),
-            )
+            let detail = |tile| self.tiles.get(&tile).map(|entry| &entry.detail);
+            let selection = lod::select(&view, detail, |tile| self.can_refine(tile));
+            if self.shows_shadows && shadows::casting_range_m(clearance) > 0.0 {
+                let around = LodView {
+                    frustum_normals: [DVec3::ZERO; 5],
+                    ..view
+                };
+                casting = lod::select(&around, detail, |tile| self.can_refine(tile)).draw;
+            }
+            selection
         } else {
             lod::Selection::default()
         };
-        for tile in &selection.kept {
+        for tile in selection
+            .kept
+            .iter()
+            .chain(casting.iter().map(|tile| &tile.id))
+        {
             if let Some(entry) = self.tiles.get_mut(tile) {
                 entry.last_used = self.frame_number;
             }
@@ -713,6 +753,7 @@ impl Viewer {
             self.shows_vegetation && on_earth,
         );
         self.world_names.receive();
+        self.known_places.receive();
         self.receive_search();
         self.clouds.receive();
         self.snow.receive();
@@ -723,6 +764,7 @@ impl Viewer {
             + self.streets.pending()
             + self.vegetation.pending()
             + usize::from(self.world_names.is_loading())
+            + usize::from(self.known_places.is_loading())
             + usize::from(self.search.is_loading())
             + usize::from(self.clouds.is_loading())
             + usize::from(self.snow.is_loading());
@@ -778,7 +820,24 @@ impl Viewer {
                     .frame(instant, eye, self.exaggeration, shows_sea_ice)
             })
             .flatten();
+        let occlusion =
+            (self.shows_occlusion && on_earth && !environment.is_underwater).then_some(reach);
+        let range = shadows::casting_range_m(clearance);
+        let shadows = self.shows_shadows.then(|| ShadowScene {
+            terrain: casting
+                .iter()
+                .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
+                .collect(),
+            buildings: self.buildings.casters(pose.eye, range),
+            vegetation: self.vegetation.casters(pose.eye, range),
+            height_above_ground_m: clearance,
+            exaggeration: self.exaggeration,
+            reach,
+        });
         let frame = Frame {
+            render_scale: self.quality.render_scale(),
+            occlusion,
+            shadows,
             stars,
             clouds,
             snow,
@@ -799,6 +858,10 @@ impl Viewer {
                 .filter_map(|block| block.ribbons.as_ref())
                 .collect(),
             buildings: self.buildings.drawn().collect(),
+            facades: FacadeView {
+                shown: self.shows_facades,
+                reach,
+            },
             vegetation: self.vegetation.drawn().collect(),
             bodies,
             overlays,
@@ -899,7 +962,10 @@ impl Viewer {
         let moon_light = (1.0 - moon.dot(sun_direction)) / 2.0;
         Environment {
             moon: moon.as_vec3().extend(moon_light as f32),
-            waves: self.water.waves(eye, pose.eye),
+            waves: self
+                .water
+                .waves(eye, pose.eye, self.quality.reach())
+                .switched(self.shows_waves),
             sun_direction,
             uses_real_sun: self.uses_real_sun && !is_underwater,
             daylight,
@@ -914,6 +980,7 @@ impl Viewer {
             haze_color,
             haze_density,
             background,
+            physical_sky: (self.shows_physical_sky && !is_underwater).then(|| self.quality.reach()),
         }
     }
 
