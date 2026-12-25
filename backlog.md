@@ -13,7 +13,6 @@
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
-| Árvores mais detalhadas (item 30) | Ubuntu | `Earth trees hd`, Sonnet médio | Iniciado | Folhas e troncos de fotos reais, copas com mais galhos, juntar |
 | Praças e parques do Recife (item 45) | Debian | `Earth recife squares`, Sonnet médio | Iniciado | Praças conhecidas primeiro, depois as 499 da Prefeitura, juntar |
 | Câmera sem atravessar prédios (item 49) | Debian | `Earth camera physics`, Sonnet médio | Iniciado | Colisão, testes e juntar |
 | Prédios em volta do Marco Zero (item 50) | Debian | `Earth marco buildings`, Sonnet médio | Iniciado | Regra do casario, prédio por prédio, e juntar |
@@ -25,9 +24,10 @@
 | 13 | Medir a fluidez da versão final com a tela do Windows desbloqueada. Com a tela bloqueada, até a versão antiga cai para cerca de 25 a 30 FPS | **Aguardando** o usuário no computador |
 | 24 | Conferir na janela os controles novos (busca por nome, arrastar, roda, duplo clique, setas, + e -), as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
-| 30 | Árvores mais detalhadas. O usuário viu o mapa em 25/12/2026 e achou a textura estranha e a resolução baixa. Qualidade primeiro, sem limite de FPS | **Em andamento** |
-| 44 | Acabamento do centro do Recife: árvores sobre calçadas e praças, que tapam a Rua do Bom Jesus; pistas na altura da água sob as pontes; margem do rio imprecisa, por causa do dado de água de 30 m; verde borrado na beira. Achado na entrega do centro, em 25/12/2026 | **Aguardando** as árvores novas (item 30) |
+| 30 | Acabamento das árvores: copas em bola na mata fechada, gravetos retos em árvores altas, folhas que parecem chapas vistas de dentro da copa (`layers/vegetation/broadleaf.rs`), e o script que monta as texturas dentro do projeto (`data/source/vegetation/compose.py`) | **Pronto para começar** |
+| 44 | Acabamento do centro do Recife: árvores sobre calçadas e praças, que tapam a Rua do Bom Jesus; margem do rio imprecisa, por causa do dado de água de 30 m; borda borrada na beira; riscos finos de água sobre o arrecife em frente ao Marco Zero. Achado na entrega do centro, em 25/12/2026 | **Aguardando** as praças (item 45), que mexem nos mesmos arquivos |
 | 45 | **Prioridade.** Praças e parques do Recife inteiro: piso real, canteiros, caminhos, bancos, postes, fontes, monumentos, coretos, quadras e parquinhos, só em posição com fonte. São 499 polígonos da Prefeitura (ODbL), mais o OpenStreetMap. Começar pelas mais conhecidas, como Casa Forte, Derby, República e Jaqueira. O usuário disse que as praças são fundamentais. Pedido em 25/12/2026 | **Em andamento** |
+| 52 | Física da água em qualquer lugar: ondas com relevo de verdade perto da câmera, e não só luz e sombra; água acima de 4 m de altitude, longe da maré, ainda acompanha o relevo do dado. Pedido em 25/12/2026 | **Pronto para começar** |
 | 49 | Câmera não atravessa prédios, muros, pontes nem monumentos: colisão em todos os modos perto do chão, deslizando pela parede. O usuário disse que a física tem que funcionar bem. Pedido em 25/12/2026 | **Em andamento** |
 | 50 | Prédios em volta do Marco Zero como são na realidade: janelas, portas, cores, cúpulas e formato. Base em fotos de licença livre; Google Maps só para olhar. Pedido em 25/12/2026 | **Em andamento** |
 | 51 | Postes no meio da rua no centro: a posição da Prefeitura cai dentro da pista porque a largura da rua é estimada. Levar para o meio-fio, como já é feito com os semáforos (`pipelines/city_details/objects.py`). Pedido em 25/12/2026 | **Aguardando** as praças (item 45), que mexem no mesmo arquivo |
@@ -69,7 +69,7 @@
 | Rotatórias quase sem setas de sentido | `crates/earth-viewer/src/shaders/streets.wgsl` | 6 | 9 | 7 | 378 |
 | Voo livre sem ajuste de velocidade, porque a roda virou zoom. O Shift acelera | `crates/earth-viewer/src/viewer/navigation.rs` | 5 | 8 | 8 | 320 |
 | Qualidade escolhida não fica salva ao fechar | `crates/earth-viewer/src/quality.rs` | 5 | 9 | 7 | 315 |
-| Árvores detalhadas pesam: cerca de 8 FPS no Parque da Jaqueira, em qualidade média. Aliviar sem perder o visual aprovado | `crates/earth-viewer/src/layers/vegetation.rs` | 9 | 9 | 5 | 405 |
+| Fluidez do conjunto novo não medida, com árvores mais pesadas. O usuário pediu qualidade antes de FPS nas árvores | `crates/earth-viewer` | 9 | 9 | 8 | 648 |
 | Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
 | Na busca, a Boa Viagem do Recife aparece em 4º, depois de homônimas, e bairros sem marcação aparecem como "localidade" | `pipelines/places/search_records.py`, `search_brazil.py` | 7 | 8 | 5 | 280 |
 | Servidor público de ruas não serve para produto comercial | `pipelines/streets/download.py` | 8 | 9 | 4 | 288 |
