@@ -25,6 +25,7 @@ Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 5. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Dez arquivos com mais de 500 linhas separados por responsabilidade, sem mudar o comportamento e com os mesmos testes, como `camera`, `lod`, `terrain` e `tide_atlas`.
 - Pistas de pouso, pistas de táxi e pátios dos aeroportos do Recife e de Noronha, assentados no relevo, com cabeceira e número. As dimensões das pistas vêm do OpenStreetMap e do OurAirports. A pintura e a largura do táxi seguem o padrão da aviação, e a tela avisa. Aparecem junto com as ruas, tecla U (`pipelines/airports`, `earth-core::airports`, `layers/airports.rs`).
 - Sentido, faixas, linha central amarela e calçadas nas ruas do Recife e de Noronha, só onde o OpenStreetMap informa, com as medidas do manual do CONTRAN. A tela avisa que a posição das marcas é gerada (`earth-core::streets`, `shaders/streets.wgsl`, `pipelines/streets`).
 - Mouse e teclado como no Google Maps, na órbita e no voo livre: arrastar move o mapa preso ao ponteiro, com inércia; a roda e o duplo clique aproximam no ponteiro; Ctrl ou botão direito giram e inclinam; setas deslocam, com Shift giram; + e - aproximam no centro. No chão e no helicóptero nada mudou (`camera/map.rs`, `viewer/navigation.rs`).
