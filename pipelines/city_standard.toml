@@ -1,0 +1,75 @@
+reference = "recife"
+updated = 2026-12-25
+
+inland_capitals = [
+    "belo_horizonte", "boa_vista", "brasilia", "campo_grande", "cuiaba", "curitiba", "goiania",
+    "manaus", "palmas", "porto_velho", "rio_branco", "sao_paulo", "teresina",
+]
+
+[[subject]]
+folder = "terrain"
+name = "Relevo do chão, sem a altura dos prédios"
+applies_to = "every city"
+steps = ["terrain/regional/download.py", "terrain/regional/build.py", "terrain/regional/verify.py", "terrain/ground/build.py", "terrain/ground/verify.py"]
+metadata_mentions = { source = ["GEDTM30"] }
+
+[[subject]]
+folder = "water"
+name = "Mar, rios e lagos com a margem real da praia"
+applies_to = "every city"
+steps = ["water/download.py", "water/shoreline.py", "water/build.py", "water/verify.py"]
+metadata_equals = { sand_over_sea_floor = "land" }
+
+[[subject]]
+folder = "rivers"
+name = "Rios e canais com nome, sem galerias subterrâneas"
+applies_to = "every city"
+steps = ["rivers/download.py", "rivers/build.py", "rivers/verify.py"]
+
+[[subject]]
+folder = "streets"
+name = "Ruas com nome, sentido, faixas e calçadas"
+applies_to = "every city"
+steps = ["streets/download.py", "streets/build.py", "streets/verify.py"]
+metadata_has = ["marking_defaults"]
+
+[[subject]]
+folder = "buildings"
+name = "Prédios com contorno e altura"
+applies_to = "every city"
+steps = ["buildings/download.py", "buildings/build.py", "buildings/verify.py"]
+least_known_height = 0.25
+
+[[subject]]
+folder = "building_colors"
+name = "Cor real dos telhados"
+applies_to = "every city"
+steps = ["building_colors/scenes.py", "building_colors/reference.py", "building_colors/sample.py", "building_colors/build.py", "building_colors/verify.py"]
+
+[[subject]]
+folder = "vegetation"
+name = "Árvores e mangue"
+applies_to = "every city"
+steps = ["vegetation/download.py", "vegetation/build.py", "vegetation/verify.py"]
+
+[[subject]]
+folder = "ground_cover"
+name = "Areia da praia com a cor real"
+applies_to = "coastal cities"
+steps = ["ground_cover/download.py", "ground_cover/build.py", "ground_cover/verify.py"]
+metadata_has = ["color_linear"]
+
+[[subject]]
+folder = "airports"
+name = "Pistas, pistas de táxi e pátios dos aeroportos"
+applies_to = "every city"
+steps = ["airports/download.py", "airports/build.py", "airports/verify.py"]
+
+[delivery]
+rules = [
+    "Todas as etapas de todos os assuntos passam na própria verificação, sem falhas.",
+    "A cidade só é entregue quando check_city.py não aponta nada faltando. O que a fonte não tiver fica registrado no backlog, com o que foi procurado.",
+    "Fotos conferidas de um ponto conhecido, da orla ou do centro e do aeroporto, de dia e de noite.",
+    "Dados reais, com fonte, licença e data no metadata.json. O que for estimado aparece como estimado na tela.",
+    "Melhoria nova feita em uma cidade entra neste arquivo no mesmo dia, e as outras cidades passam a dever essa etapa.",
+]
