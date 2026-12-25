@@ -15,7 +15,9 @@
 | Areia da praia com a cor real (item 27) | Ubuntu | `Earth sand`, Sonnet médio | Iniciado | Escolher a fonte, gerar, desenhar e conferir |
 | Sentido das avenidas e faixas (item 22) | Ubuntu | `Earth lanes`, Sonnet médio | Iniciado | Baixar os dados de faixas, desenhar e conferir |
 | Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Rio de Janeiro: ruas, rios e prédios gerados | Terminar o Rio, estimar as outras e seguir uma por vez |
+| Pistas, táxi e pátios dos aeroportos (item 21) | Debian | `conta-professor` | Fonte escolhida | Gerar, desenhar e conferir |
 | Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Iniciado | Proporção, formas, distância, luz e palmeiras registradas |
+| Separar arquivos grandes (item 35) | Debian | `Earth split`, Sonnet médio | Iniciado | Separar por assunto, sem mudar o comportamento, e provar com os mesmos testes |
 
 ## Na tela
 
@@ -29,7 +31,7 @@
 | 30 | Árvores realistas, com volume, folhas, tronco e luz, tendo GTA 6 como referência visual. Pedido em 25/12/2026 | **Em andamento** |
 | 28 | Outras capitais do Brasil. Pedido em 25/12/2026 | **Em andamento**. Uma por vez, conforme o disco |
 | 21 | Pista de pouso, pistas de táxi e pátio dos aeroportos do Recife e de Noronha. Pedido em 25/12/2026 | **Aguardando** o item 22, que mexe nos mesmos arquivos |
-| 35 | Separar os 14 arquivos com mais de 500 linhas. Pedido em 25/12/2026 | **Pronto para começar** quando a areia ou as faixas terminarem, para não sobrecarregar o computador |
+| 35 | Separar os arquivos com mais de 500 linhas. Pedido em 25/12/2026 | **Em andamento**: 10 arquivos livres. Faltam `viewer.rs`, `hud.rs`, `renderer.rs` e `clouds.rs`, que outras tarefas estão mudando |
 | 31 | Fotos reais do Recife como referência: comparar os mesmos lugares com o mapa e listar as diferenças. Foto só entra como textura se a licença permitir. Pedido em 25/12/2026 | **Pronto para começar**, depois do item 30 |
 | 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 | **Aguardando** o item 31 |
 | 33 | Texturas do asfalto, das calçadas e do chão, com a cor real no lugar do verde liso entre prédios e no aeroporto. Pedido em 25/12/2026 | **Aguardando** os itens 22, 27 e 31 |
@@ -55,7 +57,7 @@
 
 | Item | Onde | I | C | F | Score |
 |---|---|---|---|---|---|
-| 14 arquivos com mais de 500 linhas, separar por responsabilidade. Primeiro os livres: `camera.rs` (1.018), `clouds.rs` (867), `lod.rs` (736), `terrain.rs` (724), `tide_atlas.rs` (712), `buildings.rs` (649), `solar.rs` (599), `snow.rs` (591), `map.rs` (530), `weather.rs` (524). Depois das tarefas em andamento: `viewer.rs` (1.299), `hud.rs` (715), `water_layer.rs` (690), `renderer.rs` (589) | `crates/` | 7 | 9 | 6 | 378 |
+| 14 arquivos com mais de 500 linhas, separar por responsabilidade. Primeiro os livres: `camera.rs` (1.018), `water_layer.rs` (690), `lod.rs` (736), `terrain.rs` (724), `tide_atlas.rs` (712), `buildings.rs` (649), `solar.rs` (599), `snow.rs` (591), `map.rs` (530), `weather.rs` (524). Depois das tarefas em andamento: `viewer.rs` (1.299), `clouds.rs` (867), `hud.rs` (715), `renderer.rs` (589) | `crates/` | 7 | 9 | 6 | 378 |
 | Qualidade escolhida não fica salva ao fechar | `crates/earth-viewer/src/quality.rs` | 5 | 9 | 7 | 315 |
 | Voo livre sem ajuste de velocidade, porque a roda virou zoom. O Shift acelera | `crates/earth-viewer/src/viewer/navigation.rs` | 5 | 8 | 8 | 320 |
 | Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
