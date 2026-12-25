@@ -24,6 +24,7 @@ pub enum Action {
     ToggleNames,
     ToggleClouds,
     ToggleSnow,
+    ToggleCredits,
     ToggleEarthTurning,
     CycleQuality,
     ToggleOrbits,
@@ -54,6 +55,7 @@ pub struct MenuState {
     pub shows_names: bool,
     pub shows_clouds: bool,
     pub shows_snow: bool,
+    pub shows_credits: bool,
     pub turns_earth: bool,
     pub quality: QualityMode,
     pub shows_orbits: bool,
@@ -180,6 +182,11 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
         "Inverter mouse",
         state.inverts_mouse,
         Action::ToggleInvertedMouse,
+    ));
+    items.push(switch(
+        "Fontes e licenças (F1)",
+        state.shows_credits,
+        Action::ToggleCredits,
     ));
     items.push(item("Reiniciar (Backspace)", Action::Reset));
     items.push(item("Sistema solar (V)", Action::ShowSystem));

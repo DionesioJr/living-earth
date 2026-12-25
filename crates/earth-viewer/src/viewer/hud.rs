@@ -428,6 +428,48 @@ impl Viewer {
                 "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Arrastar: olhar"
             }
         };
+        let hints = [
+            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Setas: virar   Backspace: reiniciar",
+            movement,
+        ];
+        let credits = if self.shows_credits {
+            wrapped(&self.credits(latitude, longitude), CREDIT_COLUMNS)
+        } else {
+            Vec::new()
+        };
+        let mut place = |rows: Vec<String>, x: f64, anchor: Anchor| {
+            let count = rows.len();
+            for (row, text) in rows.into_iter().enumerate() {
+                hud.labels.push(Label {
+                    text,
+                    position: (
+                        x as f32,
+                        (height - margin - (count - 1 - row) as f64 * row_height) as f32,
+                    ),
+                    size: size as f32,
+                    color: MUTED_COLOR,
+                    anchor,
+                });
+            }
+        };
+        place(credits, margin, Anchor::BottomLeft);
+        place(
+            hints.map(str::to_owned).to_vec(),
+            width - margin,
+            Anchor::BottomRight,
+        );
+        if let Some(notice) = &self.notice {
+            hud.labels.push(Label {
+                text: notice.clone(),
+                position: ((width / 2.0) as f32, (height - margin * 6.0) as f32),
+                size: (18.0 * self.text_scale) as f32,
+                color: WARNING_COLOR,
+                anchor: Anchor::BottomCenter,
+            });
+        }
+    }
+
+    fn credits(&self, latitude: f64, longitude: f64) -> String {
         let mut credits: Vec<String> = Vec::new();
         for layer in self.catalog.layers_at(latitude, longitude) {
             credits.push(layer.attribution.to_string());
@@ -498,41 +540,7 @@ impl Viewer {
                 .attributions(self.clock.now(), focus, eye, self.exaggeration);
             credits.extend(snow.into_iter().map(str::to_owned));
         }
-        let credits = wrapped(&merged_credits(&credits), CREDIT_COLUMNS);
-        let hints = [
-            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Setas: virar   Backspace: reiniciar",
-            movement,
-        ];
-        let mut place = |rows: Vec<String>, x: f64, anchor: Anchor| {
-            let count = rows.len();
-            for (row, text) in rows.into_iter().enumerate() {
-                hud.labels.push(Label {
-                    text,
-                    position: (
-                        x as f32,
-                        (height - margin - (count - 1 - row) as f64 * row_height) as f32,
-                    ),
-                    size: size as f32,
-                    color: MUTED_COLOR,
-                    anchor,
-                });
-            }
-        };
-        place(credits, margin, Anchor::BottomLeft);
-        place(
-            hints.map(str::to_owned).to_vec(),
-            width - margin,
-            Anchor::BottomRight,
-        );
-        if let Some(notice) = &self.notice {
-            hud.labels.push(Label {
-                text: notice.clone(),
-                position: ((width / 2.0) as f32, (height - margin * 6.0) as f32),
-                size: (18.0 * self.text_scale) as f32,
-                color: WARNING_COLOR,
-                anchor: Anchor::BottomCenter,
-            });
-        }
+        merged_credits(&credits)
     }
 
     fn draw_menu(&mut self, hud: &mut Hud, (width, height): (f64, f64)) {

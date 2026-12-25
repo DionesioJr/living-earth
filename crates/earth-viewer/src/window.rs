@@ -226,6 +226,7 @@ impl App {
             Key::Named(NamedKey::Tab) => viewer.menu = Some(Menu::open(MenuKind::Main)),
             Key::Named(NamedKey::Space) => viewer.camera.toggle_helicopter_motion(),
             Key::Named(NamedKey::Backspace) => viewer.perform(Action::Reset),
+            Key::Named(NamedKey::F1) => viewer.perform(Action::ToggleCredits),
             Key::Character(key) => match key.to_lowercase().as_str() {
                 "b" => viewer.perform(Action::ToggleBuildings),
                 "c" => viewer.cycle_mode(),

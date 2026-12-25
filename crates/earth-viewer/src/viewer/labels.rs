@@ -47,7 +47,10 @@ impl Viewer {
             top: height - CREDITS_HEIGHT * self.text_scale,
             bottom: height,
         };
-        let mut occupied = vec![status, credits];
+        let mut occupied = vec![status];
+        if self.shows_credits {
+            occupied.push(credits);
+        }
         occupied.extend(self.targets.iter().filter_map(|target| target.label));
         let mut placed: Vec<(&str, f64, f64)> = Vec::new();
         let mut labels = Vec::new();
