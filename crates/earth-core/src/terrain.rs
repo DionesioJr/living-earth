@@ -9,11 +9,13 @@ use flate2::read::ZlibDecoder;
 use serde::Deserialize;
 
 use crate::tile::{TILE_CELLS, TILE_SAMPLES, TileId};
+use crate::water::{WaterClass, WaterMask};
 
 const SAMPLE_COUNT: usize = TILE_SAMPLES * TILE_SAMPLES;
 const DECODED_BYTES: usize = SAMPLE_COUNT * 2;
 const PLAUSIBLE_ELEVATIONS_M: RangeInclusive<i16> = -11_500..=9_000;
 const CACHED_TILES: usize = 96;
+const UNSURVEYED_WATER_BED_M: i16 = -1;
 
 pub const LOWEST_ELEVATION_M: f64 = -11_000.0;
 pub const HIGHEST_ELEVATION_M: f64 = 9_000.0;
@@ -28,6 +30,17 @@ pub struct TerrainMetadata {
     pub encoding: String,
     #[serde(default)]
     pub bounds: Option<[f64; 4]>,
+    #[serde(default)]
+    pub known_issues: Vec<KnownIssue>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct KnownIssue {
+    pub place: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub published_height_m: f64,
+    pub obtained_height_m: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -164,6 +177,18 @@ impl Heightfield {
             samples,
             step_m: 1.0,
         })
+    }
+
+    fn lower_under_water(&mut self, mask: &WaterMask) {
+        for (height, class) in self.samples.iter_mut().zip(mask.classes()) {
+            let is_water = matches!(
+                class,
+                WaterClass::Ocean | WaterClass::River | WaterClass::Lake
+            );
+            if is_water && *height == 0 {
+                *height = UNSURVEYED_WATER_BED_M;
+            }
+        }
     }
 
     pub fn at(&self, column: usize, row: usize) -> f32 {
@@ -349,8 +374,11 @@ impl TerrainStore {
         for (folder, layer) in self.folders.iter().zip(&self.catalog.layers) {
             if layer.has_level(tile.level)
                 && layer.touches(tile)
-                && let Some(heights) = read_tile(folder, tile)?
+                && let Some(mut heights) = read_tile(folder, tile)?
             {
+                if let Some(mask) = read_water_mask(&folder.with_file_name("water"), tile)? {
+                    heights.lower_under_water(&mask);
+                }
                 return Ok(Some(Arc::new(heights)));
             }
         }
@@ -370,12 +398,24 @@ fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, TerrainError> {
 }
 
 fn read_tile(folder: &Path, tile: TileId) -> Result<Option<Heightfield>, TerrainError> {
+    read_decoded(folder, tile, Heightfield::decode)
+}
+
+fn read_water_mask(folder: &Path, tile: TileId) -> Result<Option<WaterMask>, TerrainError> {
+    read_decoded(folder, tile, WaterMask::decode)
+}
+
+fn read_decoded<T>(
+    folder: &Path,
+    tile: TileId,
+    decode: impl Fn(&[u8]) -> Result<T, String>,
+) -> Result<Option<T>, TerrainError> {
     let path = folder
         .join(tile.level.to_string())
         .join(tile.x.to_string())
         .join(format!("{}.bin", tile.y));
     read_optional(&path)?
-        .map(|bytes| Heightfield::decode(&bytes))
+        .map(|bytes| decode(&bytes))
         .transpose()
         .map_err(|detail| TerrainError::InvalidTile { path, detail })
 }
@@ -494,6 +534,27 @@ pub(crate) mod tests {
         assert_eq!(field.at(256, 0), 8820.0);
         assert_eq!(field.at(0, 256), -9000.0);
         assert_eq!(field.sample(0.5, 0.5), -90.0);
+    }
+
+    #[test]
+    fn water_without_measured_depth_stays_below_the_tide() {
+        let raw = |values: [u8; 4]| {
+            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+            encoder
+                .write_all(&values.repeat(SAMPLE_COUNT / 4 + 1)[..SAMPLE_COUNT])
+                .unwrap();
+            encoder.finish().unwrap()
+        };
+        let tile = TileId::new(0, 1, 0);
+        let mask = WaterMask::decode(&raw([0, 1, 2, 3])).unwrap();
+        let lowered = |height: i16| {
+            let mut field = Heightfield::decode(&encode(tile, |_, _| height)).unwrap();
+            field.lower_under_water(&mask);
+            [0, 1, 2, 3].map(|column| field.at(column, 0))
+        };
+        assert_eq!(lowered(0), [0.0, -1.0, -1.0, -1.0]);
+        assert_eq!(lowered(3), [3.0; 4]);
+        assert_eq!(lowered(-4), [-4.0; 4]);
     }
 
     #[test]

@@ -186,6 +186,8 @@ pub struct StreetMetadata {
     pub license: String,
     pub level: u8,
     pub encoding: String,
+    #[serde(default)]
+    pub bounds: Option<[f64; 4]>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -207,7 +209,27 @@ pub struct StreetStore {
     layers: Vec<(PathBuf, StreetMetadata)>,
 }
 
+impl StreetMetadata {
+    pub fn contains(&self, latitude: f64, longitude: f64) -> bool {
+        self.bounds.is_none_or(|[west, south, east, north]| {
+            (west..=east).contains(&longitude) && (south..=north).contains(&latitude)
+        })
+    }
+
+    fn touches(&self, tile: TileId) -> bool {
+        let area = tile.bounds();
+        tile.level == self.level
+            && self.bounds.is_none_or(|[west, south, east, north]| {
+                west < area.east() && area.west < east && south < area.north && area.south() < north
+            })
+    }
+}
+
 impl StreetStore {
+    pub fn covers(&self, tile: TileId) -> bool {
+        self.metadata().any(|metadata| metadata.touches(tile))
+    }
+
     pub fn open(regions: &Path) -> Result<Self, DataError> {
         Ok(Self {
             layers: open_layers(
@@ -287,7 +309,7 @@ impl RiverStore {
     }
 }
 
-fn numbered_entries(folder: &Path) -> Result<Vec<u32>, DataError> {
+pub(crate) fn numbered_entries(folder: &Path) -> Result<Vec<u32>, DataError> {
     let failure = |error: std::io::Error| DataError::Read {
         path: folder.to_path_buf(),
         detail: error.to_string(),
