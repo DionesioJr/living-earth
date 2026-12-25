@@ -14,7 +14,6 @@ Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
 - Areia da praia com a cor real. Noronha pronta, falta o Recife.
-- Sentido das avenidas e faixas pintadas.
 - Capitais do Brasil, começando pelo Rio de Janeiro.
 - Árvores realistas.
 
@@ -27,6 +26,7 @@ Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 6. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Sentido, faixas, linha central amarela e calçadas nas ruas do Recife e de Noronha, só onde o OpenStreetMap informa, com as medidas do manual do CONTRAN. A tela avisa que a posição das marcas é gerada (`earth-core::streets`, `shaders/streets.wgsl`, `pipelines/streets`).
 - Mouse e teclado como no Google Maps, na órbita e no voo livre: arrastar move o mapa preso ao ponteiro, com inércia; a roda e o duplo clique aproximam no ponteiro; Ctrl ou botão direito giram e inclinam; setas deslocam, com Shift giram; + e - aproximam no centro. No chão e no helicóptero nada mudou (`camera/map.rs`, `viewer/navigation.rs`).
 - Créditos das fontes fora da tela. A lista completa abre no menu ou com a tecla F1 (`viewer/hud.rs`).
 - Maré medida, com o atlas EOT20, no lugar da teórica: no Recife ela varia mais de 2 m, com erro típico de 3,6 cm contra a tábua de 2026. A areia fica no mínimo a 2 m, altura adotada para a maré alta não cobrir a praia (`earth-core::tide_atlas`, `earth-core::terrain`).

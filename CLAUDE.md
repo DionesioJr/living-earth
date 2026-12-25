@@ -16,6 +16,11 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Padrões e convenções em inglês, incluindo o escopo dos commits (`core`, `viewer`, `terrain`).
 - Textos que o usuário vê na tela continuam em português do Brasil.
 
+## Usar o que já existe
+
+- Antes de construir algo, procurar dado, modelo ou biblioteca pronta e usar, se a licença permitir guardar e distribuir. Vale para todas as cidades, principalmente as que ainda não começaram.
+- Construir do zero só quando não houver opção que sirva, dizendo o que foi procurado e por que não serviu.
+
 ## Tamanho dos arquivos
 
 - Nenhum arquivo de código passa de 500 linhas, contando os testes. Passou disso, é sinal de responsabilidades misturadas: separar por assunto, não cortar no meio só para caber.
