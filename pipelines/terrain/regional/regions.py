@@ -39,7 +39,7 @@ REGIONS = {
         west=-36,
         cell_rows=3,
         cell_columns=2,
-        output=DATA / "regions/recife/terrain",
+        output=DATA / "regions/recife/terrain_surface",
         places={
             "Marco Zero": (-8.0631, -34.8711),
             "Alto da Sé": (-8.0135, -34.8506),

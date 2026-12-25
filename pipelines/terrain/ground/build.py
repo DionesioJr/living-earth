@@ -26,7 +26,7 @@ regional = module_from_spec(specification)
 specification.loader.exec_module(regional)
 
 SURFACE = REGIONS["recife"]
-OUTPUT = DATA / "regions/recife/terrain_ground"
+OUTPUT = DATA / "regions/recife/terrain"
 WATER = DATA / "regions/recife/water"
 WINDOW = (-35.04, -8.18, -34.84, -7.91)
 MIN_LEVEL, MAX_LEVEL, TILE_CELLS = regional.MIN_LEVEL, regional.MAX_LEVEL, regional.TILE_CELLS
