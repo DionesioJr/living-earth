@@ -12,8 +12,8 @@
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
-| Mouse e teclado como no Google Maps (item 26) | Ubuntu | `Earth maps controls`, Sonnet médio | Iniciado | Mudar, testar e conferir na janela |
 | Areia da praia com a cor real (item 27) | Ubuntu | `Earth sand`, Sonnet médio | Iniciado | Escolher a fonte, gerar, desenhar e conferir |
+| Sentido das avenidas e faixas (item 22) | Ubuntu | `Earth lanes`, Sonnet médio | Iniciado | Baixar os dados de faixas, desenhar e conferir |
 | Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Iniciado | Piloto no Rio de Janeiro, estimativa e as próximas, conforme o disco |
 
 ## Na tela
@@ -21,11 +21,10 @@
 | # | Item | Status |
 |---|---|---|
 | 13 | Medir a fluidez da versão final com a tela do Windows desbloqueada. Com a tela bloqueada, até a versão antiga cai para cerca de 25 a 30 FPS | **Aguardando** o usuário no computador |
-| 24 | Conferir na janela o mouse, as setas, o Backspace, as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
+| 24 | Conferir na janela os controles novos (arrastar, roda, duplo clique, setas, + e -), as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
-| 26 | Mouse e teclado com o comportamento do Google Maps: arrastar o mapa, roda aproxima no ponteiro, setas deslocam. Pedido em 25/12/2026 | **Em andamento** |
 | 27 | Areia da praia com a cor real, no lugar do verde. Pedido em 25/12/2026 | **Em andamento** |
-| 22 | Sentido das avenidas, faixas pintadas, número de faixas e calçadas. Sem informação na fonte, fica sem desenho ou marcado como estimativa. Pedido em 25/12/2026 | **Pronto para começar** quando o item 26 ou o 27 terminar. O sentido já está nos dados, o número de faixas precisa ser baixado |
+| 22 | Sentido das avenidas, faixas pintadas, número de faixas e calçadas. Sem informação na fonte, fica sem desenho ou marcado como estimativa. Pedido em 25/12/2026 | **Em andamento** |
 | 28 | Outras capitais do Brasil. Pedido em 25/12/2026 | **Em andamento**. Todas dependem de liberar disco |
 | 21 | Pista de pouso, pistas de táxi e pátio dos aeroportos do Recife e de Noronha. Pedido em 25/12/2026 | **Pronto para começar** |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
@@ -51,6 +50,7 @@
 | Item | Onde | I | C | F | Score |
 |---|---|---|---|---|---|
 | Qualidade escolhida não fica salva ao fechar | `crates/earth-viewer/src/quality.rs` | 5 | 9 | 7 | 315 |
+| Voo livre sem ajuste de velocidade, porque a roda virou zoom. O Shift acelera | `crates/earth-viewer/src/viewer/navigation.rs` | 5 | 8 | 8 | 320 |
 | Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
 | Servidor público de ruas não serve para produto comercial | `pipelines/streets/download.py` | 8 | 9 | 4 | 288 |
 | Alturas de prédios suspeitas na fonte, como 26 andares com 2,87 m | `pipelines/buildings/build.py` | 6 | 8 | 6 | 288 |

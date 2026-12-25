@@ -13,6 +13,7 @@
 Atualizado em 25/12/2026, 8h45. Nada pendente: tudo o que está pronto tem commit.
 
 ## 25/12/2026
+- Mouse e teclado como no Google Maps, na órbita e no voo livre: arrastar move o mapa preso ao ponteiro, com inércia; a roda e o duplo clique aproximam no ponteiro; Ctrl ou botão direito giram e inclinam; setas deslocam, com Shift giram; + e - aproximam no centro. No chão e no helicóptero nada mudou (`camera/map.rs`, `viewer/navigation.rs`).
 - Créditos das fontes fora da tela. A lista completa abre no menu ou com a tecla F1 (`viewer/hud.rs`).
 - Maré medida, com o atlas EOT20, no lugar da teórica: no Recife ela varia mais de 2 m, com erro típico de 3,6 cm contra a tábua de 2026. A areia fica no mínimo a 2 m, altura adotada para a maré alta não cobrir a praia (`earth-core::tide_atlas`, `earth-core::terrain`).
 - Céu: 8.920 estrelas nas posições reais, brilho do Sol e da Lua, e nuvens com a cobertura da previsão da NOAA. A forma das nuvens é ilustrativa, e elas somem a mais de 3 h da previsão. Tecla Z (`layers/stars.rs`, `layers/clouds.rs`).
