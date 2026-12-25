@@ -22,6 +22,7 @@ Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 4. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Busca de lugares: G, barra ou Ctrl+F, digitar e escolher, com o estado ao lado, como "Recife, PE". São 309 mil lugares do mundo, com os 5.571 municípios do Brasil, tudo offline (`earth-core::search`, `pipelines/places/search_*.py`).
 - Rio de Janeiro e João Pessoa com ruas, rios, prédios, margem da praia e árvores. Ainda abaixo do padrão do Recife: a maioria dos prédios sem altura, e falta areia, telhados e aeroporto (`pipelines/capitals.json`).
 - Padrão de qualidade das cidades, com o Recife como referência, e conferência automática do que falta em cada uma (`pipelines/city_standard.toml`, `pipelines/check_city.py`).
 - Praias na cor real da areia, medida por satélite, no Recife, arredores e Noronha. Acha 72% da areia em Boa Viagem e 80% em Noronha; praias estreitas, como as de Paulista, ainda falham (`earth-core::ground_cover`, `pipelines/ground_cover`).

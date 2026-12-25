@@ -14,7 +14,6 @@
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
 | Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Visual aprovado pelo usuário em 25/12/2026: manter o detalhe | Testes, relatório e commit. O que o agente já conseguir aliviar entra junto |
-| Busca de cidades, bairros e lugares (item 38) | Debian | `Earth search`, Sonnet médio | Iniciado | Índice offline, busca ao digitar e voo até o lugar |
 | Fluidez com o FSR da AMD (item 39) | Debian | `Earth fx fsr`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
 | Sombras do Sol real (item 34) | Debian | `Earth fx shadows`, Sonnet médio | Iniciado | Adaptar do Bevy, medir e juntar |
 | Oclusão de ambiente (item 40) | Debian | `Earth fx ao`, Sonnet médio | Iniciado | Adaptar do XeGTAO, medir e juntar |
@@ -27,10 +26,9 @@
 | # | Item | Status |
 |---|---|---|
 | 13 | Medir a fluidez da versão final com a tela do Windows desbloqueada. Com a tela bloqueada, até a versão antiga cai para cerca de 25 a 30 FPS | **Aguardando** o usuário no computador |
-| 24 | Conferir na janela os controles novos (arrastar, roda, duplo clique, setas, + e -), as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
+| 24 | Conferir na janela os controles novos (busca por nome, arrastar, roda, duplo clique, setas, + e -), as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
 | 30 | Árvores realistas, com volume, folhas, tronco e luz, tendo GTA 6 como referência visual. Pedido em 25/12/2026 | **Em andamento** |
-| 38 | Buscar qualquer cidade, bairro ou lugar digitando, com o estado ao lado, como "Recife, PE", e ir até ele. Pedido em 25/12/2026 | **Em andamento** |
 | 43 | Levar as cidades que já existem ao padrão do Recife (`python pipelines/check_city.py`). João Pessoa deve altura dos prédios, relevo sem prédios, telhados, areia e aeroporto. Rio de Janeiro deve o mesmo e as faixas das ruas. Noronha deve altura dos prédios e relevo sem prédios. Pedido em 25/12/2026 | **Aguardando** o usuário pedir para começar |
 | 28 | Outras capitais do Brasil | **Parado** por decisão do usuário em 25/12/2026. Rio de Janeiro e João Pessoa existem. Natal ficou pela metade em `data/staging`, sem aparecer no mapa |
 | 36 | Usar o que já existe pronto antes de construir, principalmente nas cidades novas. Primeiro passo: altura de prédios do Google Open Buildings 2.5D (CC BY 4.0), que cobre a América Latina. Pedido em 25/12/2026 | **Pronto para começar**, conferindo a precisão no Recife, que tem altura medida |
@@ -44,7 +42,6 @@
 | 42 | Oceano com ondas naturais, espuma e reflexo, sem as ondinhas artificiais na margem. Pedido em 25/12/2026 | **Em andamento** |
 | 37 | Nomes de comércios, serviços e pontos turísticos ao se aproximar, com o Overture Places, livre e offline, em todas as cidades. Dados do Google Maps não entram, por causa dos termos de uso. Pedido em 25/12/2026 | **Aguardando** o item 32 |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
-| 38 | Cor real dos rios e do estuário: na foto o Capibaribe é marrom escuro (76, 71, 60), e no mapa é azul (89, 128, 144). Incluir os bancos de areia da maré baixa. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
 | 39 | Mar do Recife: verde claro (131, 163, 138) no lugar do ciano (83, 167, 177), com ondas quebrando e a linha dos recifes. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 27, que mexe na praia |
 | 40 | Pontes e viadutos com altura, espessura e pilares. São 2.150 trechos no Recife, hoje rentes ao chão ou finos como fita. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
 | 41 | Telhados com forma: duas águas, cerâmica e arcos dos armazéns do porto. Hoje todos são planos. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 32 |
@@ -76,6 +73,7 @@
 | Qualidade escolhida não fica salva ao fechar | `crates/earth-viewer/src/quality.rs` | 5 | 9 | 7 | 315 |
 | Árvores detalhadas pesam: cerca de 8 FPS no Parque da Jaqueira, em qualidade média. Aliviar sem perder o visual aprovado | `crates/earth-viewer/src/layers/vegetation.rs` | 9 | 9 | 5 | 405 |
 | Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
+| Na busca, a Boa Viagem do Recife aparece em 4º, depois de homônimas, e bairros sem marcação aparecem como "localidade" | `pipelines/places/search_records.py`, `search_brazil.py` | 7 | 8 | 5 | 280 |
 | Servidor público de ruas não serve para produto comercial | `pipelines/streets/download.py` | 8 | 9 | 4 | 288 |
 | Alturas de prédios suspeitas na fonte, como 26 andares com 2,87 m | `pipelines/buildings/build.py` | 6 | 8 | 6 | 288 |
 | Sul e interior do Recife sem cor de telhado, por falta de duas datas de imagem | `pipelines/building_colors/scenes.py` | 6 | 8 | 6 | 288 |
