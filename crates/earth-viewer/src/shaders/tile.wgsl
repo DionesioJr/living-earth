@@ -1,3 +1,5 @@
+@group(0) @binding(1) var snow_texture: texture_cube<f32>;
+@group(0) @binding(2) var snow_sampler: sampler;
 @group(1) @binding(0) var surface_texture: texture_2d<f32>;
 @group(1) @binding(1) var surface_sampler: sampler;
 @group(1) @binding(2) var water_texture: texture_2d<f32>;
@@ -44,4 +46,26 @@ fn local_position(input: VertexInput) -> vec3<f32> {
 
 fn texel_of(index: u32) -> vec2<f32> {
     return (vec2<f32>(grid_node(index)) + 0.5) / f32(SAMPLES);
+}
+
+const SNOW_COLOR: vec3<f32> = vec3<f32>(0.70, 0.73, 0.77);
+const SEA_ICE_COLOR: vec3<f32> = vec3<f32>(0.56, 0.65, 0.71);
+const ARTIFICIAL_LIGHT: f32 = 1.15;
+const NIGHT_LIGHT: vec3<f32> = vec3<f32>(0.065, 0.085, 0.16);
+
+fn snow_and_sea_ice(up: vec3<f32>) -> vec2<f32> {
+    if globals.snow_amount + globals.sea_ice_amount <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    return textureSample(snow_texture, snow_sampler, up).rg
+        * vec2<f32>(globals.snow_amount, globals.sea_ice_amount);
+}
+
+fn day_amount(elevation: f32) -> f32 {
+    return smoothstep(-0.10, 0.10, elevation);
+}
+
+fn sunlight(elevation: f32) -> vec3<f32> {
+    let level = 0.32 + 1.05 * pow(max(elevation, 0.0), 0.6);
+    return level * mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
 }

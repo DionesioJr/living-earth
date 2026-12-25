@@ -6,6 +6,7 @@ struct VertexInput {
     @location(4) tile_east: vec3<f32>,
     @location(5) tile_north: vec3<f32>,
     @location(6) tile_up: vec3<f32>,
+    @location(7) color: vec4<f32>,
 }
 
 struct VertexOutput {
@@ -15,9 +16,16 @@ struct VertexOutput {
     @location(2) @interpolate(flat) up: vec3<f32>,
     @location(3) above_ground: f32,
     @location(4) @interpolate(flat) has_known_height: f32,
+    @location(5) @interpolate(flat) color: vec4<f32>,
 }
 
 const FLOOR_HEIGHT_M: f32 = 3.0;
+
+fn linear_from_srgb(encoded: vec3<f32>) -> vec3<f32> {
+    let low = encoded / 12.92;
+    let high = pow((encoded + 0.055) / 1.055, vec3<f32>(2.4));
+    return select(high, low, encoded <= vec3<f32>(0.04045));
+}
 
 @vertex
 fn vertex_main(input: VertexInput) -> VertexOutput {
@@ -34,6 +42,7 @@ fn vertex_main(input: VertexInput) -> VertexOutput {
     output.up = up;
     output.above_ground = input.packed.w * input.height_reach;
     output.has_known_height = input.normal.w;
+    output.color = vec4<f32>(linear_from_srgb(input.color.rgb), input.color.a);
     return output;
 }
 
@@ -46,6 +55,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if input.has_known_height < 0.5 {
         tint = vec3<f32>(0.27, 0.30, 0.34);
     }
+    tint = mix(tint, input.color.rgb, input.color.a);
     let storey = input.above_ground / FLOOR_HEIGHT_M;
     let blur = max(fwidth(storey), 0.0001);
     let band = smoothstep(0.30, 0.30 + blur, fract(storey))

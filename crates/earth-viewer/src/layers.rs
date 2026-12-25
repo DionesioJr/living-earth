@@ -1,10 +1,14 @@
 pub mod bodies;
 pub mod buildings;
+pub mod clouds;
 pub mod orbits;
 pub mod sky;
+pub mod snow;
+pub mod stars;
 pub mod streets;
 pub mod terrain;
 pub mod tiles;
+pub mod vegetation;
 pub mod water;
 pub mod weather;
 

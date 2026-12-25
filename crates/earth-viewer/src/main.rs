@@ -16,6 +16,7 @@ mod renderer;
 mod streets;
 mod tile_stream;
 mod uploader;
+mod vegetation;
 mod viewer;
 mod walker;
 mod window;

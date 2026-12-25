@@ -62,36 +62,42 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let toward_east = vec3<f32>(-up.y, up.x, 0.0);
     let east = toward_east / max(length(toward_east), 0.00001);
     let gradient = east * surface.x + cross(up, east) * surface.y;
-    let normal = normalize(up - gradient * globals.exaggeration);
+    let water = water_at(input.texel);
+    let is_land = water.y < 0.25;
+    let is_seabed = height < 0.0 && !is_land;
+    let frozen = snow_and_sea_ice(up);
+    let sea_ice = select(0.0, frozen.y, is_seabed);
+    let normal = normalize(up - gradient * globals.exaggeration * (1.0 - sea_ice));
     let metres_per_pixel = distance / globals.pixels_per_radian;
     let gain = clamp(1.3 * pow(max(metres_per_pixel, 1.0) / 60.0, 0.45), 1.3, 9.0);
     var tint = land_tint(height);
-    let water = water_at(input.texel);
-    let is_land = water.y < 0.25;
-    if height < 0.0 && !is_land {
+    if is_seabed {
         tint = ocean_tint(-height);
     } else if height < 0.0 {
         tint = land_tint(0.0);
+    }
+    if is_seabed {
+        tint = mix(tint, SEA_ICE_COLOR, sea_ice);
+    } else {
+        tint = mix(tint, SNOW_COLOR, frozen.x);
     }
     if input.has_relief < 0.5 {
         tint = vec3<f32>(0.22, 0.24, 0.27);
     }
 
     let relief = slope_contrast(normal, up, globals.relief_light, gain);
-    var light = vec3<f32>(1.15 * relief);
+    var light = vec3<f32>(ARTIFICIAL_LIGHT * relief);
     if globals.uses_real_sun > 0.5 {
         let elevation = dot(up, globals.sun_direction);
-        let day = smoothstep(-0.10, 0.10, elevation);
-        let level = 0.32 + 1.05 * pow(max(elevation, 0.0), 0.6);
-        let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
         let direct = max(1.0 + gain * (dot(normal, globals.sun_direction) - elevation), 0.0);
-        let sunlit = level * warmth * min(0.72 * direct + 0.28 * relief, 2.0);
-        let night = vec3<f32>(0.065, 0.085, 0.16) * relief;
-        light = mix(night, sunlit, day);
+        let sunlit = sunlight(elevation) * min(0.72 * direct + 0.28 * relief, 2.0);
+        let night = NIGHT_LIGHT * relief;
+        light = mix(night, sunlit, day_amount(elevation));
     }
     let shore = smoothstep(0.8, 0.95, water.y)
         * (1.0 - smoothstep(0.3, 0.8, height))
-        * smoothstep(-6.0, -3.0, height);
+        * smoothstep(-6.0, -3.0, height)
+        * (1.0 - frozen.y);
     let wet = max(smoothstep(0.15, 0.65, water.x), shore);
     var color = tint * light;
     if wet > 0.0 {

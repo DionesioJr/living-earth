@@ -1,6 +1,6 @@
 use glam::DVec3;
 
-use super::{Rect, STATUS_HEIGHT, STATUS_WIDTH, Viewer};
+use super::{Rect, Viewer};
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::names::{NameStyle, NamedPoint};
 use crate::renderer::{Anchor, Label};
@@ -40,17 +40,12 @@ impl Viewer {
         let mut candidates: Vec<&NamedPoint> = world.chain(nearby).collect();
         candidates.sort_by_key(|point| point.priority);
 
-        let status = Rect {
-            left: 0.0,
-            top: 0.0,
-            right: STATUS_WIDTH * self.text_scale,
-            bottom: STATUS_HEIGHT * self.text_scale,
-        };
+        let status = self.status_area();
         let credits = Rect {
+            left: 0.0,
             right: 800.0 * self.text_scale,
             top: height - CREDITS_HEIGHT * self.text_scale,
             bottom: height,
-            ..status
         };
         let mut occupied = vec![status, credits];
         occupied.extend(self.targets.iter().filter_map(|target| target.label));

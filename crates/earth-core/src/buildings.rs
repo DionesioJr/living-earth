@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use bytemuck::{Pod, Zeroable};
@@ -17,16 +18,45 @@ const OUTLINE_TOLERANCE_M: f64 = 0.3;
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Building {
+    pub id: String,
     #[serde(rename = "height")]
     pub source_height_m: Option<f64>,
     #[serde(rename = "min_height")]
     pub clearance_m: Option<f64>,
     pub rings: Vec<Vec<LongitudeLatitude>>,
+    #[serde(skip)]
+    pub roof: Option<SurfaceColor>,
+    #[serde(skip)]
+    pub facade: Option<SurfaceColor>,
 }
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(try_from = "String")]
+pub struct SurfaceColor(pub [u8; 3]);
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct BuildingTile {
     pub buildings: Vec<Building>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BuildingColor {
+    id: String,
+    roof: Option<SurfaceColor>,
+    facade: Option<SurfaceColor>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ColorTile {
+    buildings: Vec<BuildingColor>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ColorMetadata {
+    #[serde(flatten)]
+    pub area: BuildingMetadata,
+    pub image_period: String,
+    pub smallest_roof_m2: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -39,6 +69,7 @@ pub struct BuildingMetadata {
 
 pub struct BuildingStore {
     layers: Vec<(PathBuf, BuildingMetadata)>,
+    colors: Vec<(PathBuf, ColorMetadata)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -54,6 +85,7 @@ pub struct BuildingVertex {
     pub above_ground: i16,
     pub normal: [i8; 3],
     pub has_known_height: i8,
+    pub color: [u8; 4],
 }
 
 pub struct BuildingMesh {
@@ -69,6 +101,14 @@ struct Corner {
     above_ground: f64,
     normal: DVec3,
     has_known_height: bool,
+    color: Option<SurfaceColor>,
+}
+
+#[derive(Clone, Copy)]
+struct Look {
+    ground: f64,
+    has_known_height: bool,
+    color: Option<SurfaceColor>,
 }
 
 struct MeshBuilder {
@@ -76,6 +116,22 @@ struct MeshBuilder {
     earcut: Earcut<f64>,
     corners: Vec<Corner>,
     indices: Vec<u32>,
+}
+
+impl TryFrom<String> for SurfaceColor {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        let value = text
+            .strip_prefix('#')
+            .filter(|digits| {
+                digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+            })
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+            .ok_or_else(|| format!("cor inválida: {text}"))?;
+        let [_, red, green, blue] = value.to_be_bytes();
+        Ok(Self([red, green, blue]))
+    }
 }
 
 impl BuildingMetadata {
@@ -102,11 +158,19 @@ impl BuildingStore {
                 region_folders(regions, "buildings")?,
                 |metadata: &BuildingMetadata| encoding_problem(&metadata.encoding),
             )?,
+            colors: open_layers(
+                region_folders(regions, "building_colors")?,
+                |metadata: &ColorMetadata| encoding_problem(&metadata.area.encoding),
+            )?,
         })
     }
 
     pub fn metadata(&self) -> impl Iterator<Item = &BuildingMetadata> {
         self.layers.iter().map(|(_, metadata)| metadata)
+    }
+
+    pub fn color_metadata(&self) -> impl Iterator<Item = &ColorMetadata> {
+        self.colors.iter().map(|(_, metadata)| metadata)
     }
 
     pub fn covers(&self, tile: TileId) -> bool {
@@ -122,7 +186,31 @@ impl BuildingStore {
                 merged.buildings.extend(found.buildings);
             }
         }
+        self.paint(tile, &mut merged.buildings)?;
         Ok(merged)
+    }
+
+    fn paint(&self, tile: TileId, buildings: &mut [Building]) -> Result<(), DataError> {
+        let mut found = HashMap::new();
+        for (folder, metadata) in &self.colors {
+            if metadata.area.touches(tile)
+                && let Some(colors) = read_tile::<ColorTile>(folder, tile)?
+            {
+                found.extend(
+                    colors
+                        .buildings
+                        .into_iter()
+                        .map(|color| (color.id.clone(), color)),
+                );
+            }
+        }
+        for building in buildings {
+            if let Some(color) = found.get(&building.id) {
+                building.roof = color.roof;
+                building.facade = color.facade;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -167,6 +255,11 @@ impl BuildingMesh {
                     .to_array()
                     .map(|value| (value * f64::from(i8::MAX)).round() as i8),
                 has_known_height: if corner.has_known_height { i8::MAX } else { 0 },
+                color: corner
+                    .color
+                    .map_or([0; 4], |SurfaceColor([red, green, blue])| {
+                        [red, green, blue, u8::MAX]
+                    }),
             })
             .collect();
         Self {
@@ -219,11 +312,15 @@ impl MeshBuilder {
             None => lowest_ground - FOUNDATION_M,
         };
         let top = ground + height;
-        let is_known = building.source_height_m.is_some();
+        let look = |color| Look {
+            ground,
+            has_known_height: building.source_height_m.is_some(),
+            color,
+        };
         for ring in &shape {
-            self.add_walls(ring, [bottom, top], ground, is_known);
+            self.add_walls(ring, [bottom, top], look(building.facade));
         }
-        self.add_roof(&shape, top, ground, is_known);
+        self.add_roof(&shape, top, look(building.roof));
     }
 
     fn flatten(&self, ring: &[LongitudeLatitude]) -> Vec<DVec2> {
@@ -240,7 +337,7 @@ impl MeshBuilder {
         points
     }
 
-    fn add_walls(&mut self, ring: &[DVec2], [bottom, top]: [f64; 2], ground: f64, is_known: bool) {
+    fn add_walls(&mut self, ring: &[DVec2], [bottom, top]: [f64; 2], look: Look) {
         for (index, start) in ring.iter().enumerate() {
             let end = ring[(index + 1) % ring.len()];
             let along = end - *start;
@@ -252,9 +349,10 @@ impl MeshBuilder {
             for (point, height) in [(*start, bottom), (end, bottom), (end, top), (*start, top)] {
                 self.corners.push(Corner {
                     position: point.extend(height),
-                    above_ground: height - ground,
+                    above_ground: height - look.ground,
                     normal,
-                    has_known_height: is_known,
+                    has_known_height: look.has_known_height,
+                    color: look.color,
                 });
             }
             self.indices
@@ -262,7 +360,7 @@ impl MeshBuilder {
         }
     }
 
-    fn add_roof(&mut self, rings: &[Vec<DVec2>], top: f64, ground: f64, is_known: bool) {
+    fn add_roof(&mut self, rings: &[Vec<DVec2>], top: f64, look: Look) {
         let points: Vec<[f64; 2]> = rings
             .iter()
             .flatten()
@@ -288,9 +386,10 @@ impl MeshBuilder {
         }
         self.corners.extend(points.iter().map(|point| Corner {
             position: DVec2::from_array(*point).extend(top),
-            above_ground: top - ground,
+            above_ground: top - look.ground,
             normal: DVec3::Z,
-            has_known_height: is_known,
+            has_known_height: look.has_known_height,
+            color: look.color,
         }));
     }
 }
@@ -489,6 +588,51 @@ mod tests {
         assert_eq!(store.load(tile).unwrap(), content);
         let empty = store.load(tile.neighbor(1, 0).unwrap()).unwrap();
         assert_eq!(empty, BuildingTile::default());
+    }
+
+    #[test]
+    fn colors_are_joined_by_id_and_missing_ones_stay_unmarked() {
+        let folder = Folder::new();
+        let (tile, _) = courtyard();
+        let name = format!("{}/{}.bin", tile.x, tile.y);
+        let metadata = br#"{"attribution":"a","level":14,"encoding":"zlib-json","bounds":[-35.4,-8.6,-34.7,-7.5],"image_period":"2025","smallest_roof_m2":150.0}"#;
+        folder.write("recife/buildings/metadata.json", metadata);
+        folder.write("recife/building_colors/metadata.json", metadata);
+        folder.write(
+            &format!("recife/buildings/{name}"),
+            &deflate(COURTYARD.as_bytes()),
+        );
+        let store = BuildingStore::open(&folder.0).unwrap();
+        assert_eq!(store.load(tile).unwrap().buildings[0].roof, None);
+        folder.write(
+            &format!("recife/building_colors/{name}"),
+            &deflate(
+                br##"{"buildings":[{"id":"a","roof":"#C86432"},{"id":"b","roof":"#000000"}]}"##,
+            ),
+        );
+        let buildings = store.load(tile).unwrap().buildings;
+        assert_eq!(buildings[0].roof, Some(SurfaceColor([200, 100, 50])));
+        assert_eq!(buildings[0].facade, None);
+        let boxes = BuildingDetail {
+            smallest_box_m: 0.0,
+            smallest_outline_m: 100.0,
+        };
+        for detail in [BuildingDetail::FULL, boxes] {
+            let mesh = BuildingMesh::build(tile, &buildings, detail, |_, _| 0.0);
+            for vertex in &mesh.vertices {
+                let is_roof = vertex.normal[2] > 0;
+                let expected = if is_roof { [200, 100, 50, 255] } else { [0; 4] };
+                assert_eq!(vertex.color, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_colors() {
+        for text in ["C86432", "#C864", "#GGGGGG", "#+12345"] {
+            assert!(SurfaceColor::try_from(text.to_owned()).is_err(), "{text}");
+        }
+        assert_eq!(size_of::<BuildingVertex>(), 16);
     }
 
     #[test]

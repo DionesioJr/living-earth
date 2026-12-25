@@ -15,7 +15,9 @@ const SAMPLE_COUNT: usize = TILE_SAMPLES * TILE_SAMPLES;
 const DECODED_BYTES: usize = SAMPLE_COUNT * 2;
 const PLAUSIBLE_ELEVATIONS_M: RangeInclusive<i16> = -11_500..=9_000;
 const CACHED_TILES: usize = 96;
-const UNSURVEYED_WATER_BED_M: i16 = -1;
+const UNSURVEYED_WATER_BED_M: i16 = -2;
+const LOWEST_SHORE_M: i16 = 2;
+const SHORE_CELLS: usize = 8;
 
 pub const LOWEST_ELEVATION_M: f64 = -11_000.0;
 pub const HIGHEST_ELEVATION_M: f64 = 9_000.0;
@@ -187,6 +189,15 @@ impl Heightfield {
             );
             if is_water && *height == 0 {
                 *height = UNSURVEYED_WATER_BED_M;
+            }
+        }
+    }
+
+    fn raise_shore(&mut self, mask: &WaterMask) {
+        for (index, class) in mask.classes().iter().enumerate() {
+            let is_low_land = *class == WaterClass::Land && self.samples[index] < LOWEST_SHORE_M;
+            if is_low_land && is_near_ocean(mask, index % TILE_SAMPLES, index / TILE_SAMPLES) {
+                self.samples[index] = LOWEST_SHORE_M;
             }
         }
     }
@@ -378,12 +389,21 @@ impl TerrainStore {
             {
                 if let Some(mask) = read_water_mask(&folder.with_file_name("water"), tile)? {
                     heights.lower_under_water(&mask);
+                    if layer.bounds.is_some() {
+                        heights.raise_shore(&mask);
+                    }
                 }
                 return Ok(Some(Arc::new(heights)));
             }
         }
         Ok(None)
     }
+}
+
+fn is_near_ocean(mask: &WaterMask, column: usize, row: usize) -> bool {
+    let around =
+        |center: usize| center.saturating_sub(SHORE_CELLS)..=(center + SHORE_CELLS).min(TILE_CELLS);
+    around(row).any(|row| around(column).any(|column| mask.at(column, row) == WaterClass::Ocean))
 }
 
 fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, TerrainError> {
@@ -552,9 +572,25 @@ pub(crate) mod tests {
             field.lower_under_water(&mask);
             [0, 1, 2, 3].map(|column| field.at(column, 0))
         };
-        assert_eq!(lowered(0), [0.0, -1.0, -1.0, -1.0]);
+        assert_eq!(lowered(0), [0.0, -2.0, -2.0, -2.0]);
         assert_eq!(lowered(3), [3.0; 4]);
         assert_eq!(lowered(-4), [-4.0; 4]);
+    }
+
+    #[test]
+    fn beaches_stay_above_the_tide_and_low_inland_ground_is_kept() {
+        let classes: Vec<u8> = (0..SAMPLE_COUNT)
+            .map(|index| u8::from(index % TILE_SAMPLES >= 100))
+            .collect();
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(&classes).unwrap();
+        let mask = WaterMask::decode(&encoder.finish().unwrap()).unwrap();
+        let mut field = Heightfield::flat();
+        field.samples[95] = -30;
+        field.samples[96] = 5;
+        field.raise_shore(&mask);
+        let heights = [50, 95, 96, 99, 100].map(|column| field.at(column, 0));
+        assert_eq!(heights, [0.0, 2.0, 5.0, 2.0, 0.0]);
     }
 
     #[test]

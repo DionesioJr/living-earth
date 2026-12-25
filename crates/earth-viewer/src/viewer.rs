@@ -5,25 +5,32 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use earth_core::buildings::BuildingStore;
-use earth_core::geodesy::{Geodetic, intersect_ellipsoid};
+use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::lod::{self, DrawTile, LodView, TileDetail};
 use earth_core::mesh::TerrainMesh;
-use earth_core::solar::{Body, SolarSystem};
+use earth_core::solar::{Body, SolarSystem, greenwich_sidereal_angle};
+use earth_core::stars::StarCatalog;
 use earth_core::terrain::{HIGHEST_ELEVATION_M, Heightfield, LOWEST_ELEVATION_M, TerrainCatalog};
 use earth_core::tide::{EquilibriumTide, TideModel};
+use earth_core::tide_atlas::TideAtlas;
 use earth_core::tile::TileId;
+use earth_core::time::Instant;
 use earth_core::vector_tiles::StreetStore;
+use earth_core::vegetation::VegetationStore;
 use glam::{DVec3, Vec3};
 
 use crate::body_style::{self, SATURN_RING_OUTER_M};
-use crate::camera::{Camera, CameraMode, MIN_CLEARANCE_M, Pose, VERTICAL_FOV};
+use crate::camera::{Camera, CameraMode, LOW_ORBIT_TOP_M, MIN_CLEARANCE_M, Pose, VERTICAL_FOV};
 use crate::clock::Clock;
 use crate::format;
 use crate::layers::bodies::{
     BodyInstance, KIND_EMISSIVE, KIND_GLOW, KIND_LIT, KIND_MARKER, KIND_RING,
 };
 use crate::layers::buildings::BuildingBlock;
+use crate::layers::clouds::CloudData;
 use crate::layers::orbits::LineVertex;
+use crate::layers::snow::SnowData;
+use crate::layers::stars::StarFrame;
 use crate::layers::tiles::TileMesh;
 use crate::layers::water::WaterData;
 use crate::loader::{Job, LoadedTile, Loader, LoaderEvent, TerrainFolders};
@@ -47,7 +54,6 @@ const SPACE_COLOR: Vec3 = Vec3::new(0.0015, 0.002, 0.004);
 const DEEP_WATER_COLOR: Vec3 = Vec3::new(0.006, 0.035, 0.075);
 const DAY_HORIZON_COLOR: Vec3 = Vec3::new(0.46, 0.62, 0.80);
 const NIGHT_HORIZON_COLOR: Vec3 = Vec3::new(0.006, 0.009, 0.020);
-const BODIES_DRIFT_ABOVE_M: f64 = 1.0e8;
 const EARTH_ROTATION_PER_FRAME: f64 = 3.0e-5;
 const DEFAULT_MAX_LEVEL: u8 = 7;
 const UPLOAD_BYTES_PER_FRAME: usize = 4 * 1024 * 1024;
@@ -115,7 +121,15 @@ pub struct Viewer {
     shows_sea: bool,
     shows_buildings: bool,
     shows_streets: bool,
+    shows_vegetation: bool,
     shows_names: bool,
+    shows_clouds: bool,
+    turns_earth: bool,
+    last_instant: Option<Instant>,
+    stars: Option<StarCatalog>,
+    clouds: CloudData,
+    shows_snow: bool,
+    snow: SnowData,
     menu_areas: Vec<Rect>,
     last_pose: Option<Pose>,
     velocity: DVec3,
@@ -125,8 +139,10 @@ pub struct Viewer {
     uploader: Uploader,
     buildings: TileStream<BuildingStore>,
     streets: TileStream<StreetStore>,
+    vegetation: TileStream<VegetationStore>,
     world_names: WorldNames,
     water: WaterData,
+    tide_atlas: Option<TideAtlas>,
     catalog: TerrainCatalog,
     generation: u64,
     problem: Option<String>,
@@ -216,10 +232,16 @@ impl Viewer {
         let store = folders.open().map_err(|error| error.to_string())?;
         let buildings = BuildingStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let streets = StreetStore::open(&folders.regions).map_err(|error| error.to_string())?;
+        let vegetation =
+            VegetationStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let world_names = WorldNames::start(&folders.global.with_file_name("places"))
             .map_err(|error| error.to_string())?;
         let data = folders.global.parent().unwrap_or(&folders.global);
         let water = WaterData::open(data).map_err(|error| error.to_string())?;
+        let tide_atlas = TideAtlas::open(&data.join("tides")).map_err(|error| error.to_string())?;
+        let stars = StarCatalog::open(&data.join("stars")).map_err(|error| error.to_string())?;
+        let clouds = CloudData::start(data);
+        let snow = SnowData::start(data);
         let ground = Arc::new(folders.open().map_err(|error| error.to_string())?);
         Ok(Self {
             camera,
@@ -236,7 +258,15 @@ impl Viewer {
             shows_sea: true,
             shows_buildings: true,
             shows_streets: true,
+            shows_vegetation: true,
             shows_names: true,
+            shows_clouds: true,
+            turns_earth: true,
+            last_instant: None,
+            stars,
+            clouds,
+            shows_snow: true,
+            snow,
             menu_areas: Vec::new(),
             last_pose: None,
             velocity: DVec3::ZERO,
@@ -246,9 +276,11 @@ impl Viewer {
             loader: Loader::start(folders, store, water.atlas.clone()),
             uploader: Uploader::start(),
             buildings: TileStream::start(buildings, ground.clone()),
-            streets: TileStream::start(streets, ground),
+            streets: TileStream::start(streets, ground.clone()),
+            vegetation: TileStream::start(vegetation, ground),
             world_names,
             water,
+            tide_atlas,
             generation: 0,
             problem: None,
             tiles: HashMap::new(),
@@ -332,8 +364,12 @@ impl Viewer {
             Action::ToggleRealSun => self.uses_real_sun = !self.uses_real_sun,
             Action::ToggleSea => self.shows_sea = !self.shows_sea,
             Action::ToggleBuildings => self.shows_buildings = !self.shows_buildings,
+            Action::ToggleVegetation => self.shows_vegetation = !self.shows_vegetation,
             Action::ToggleStreets => self.shows_streets = !self.shows_streets,
             Action::ToggleNames => self.shows_names = !self.shows_names,
+            Action::ToggleClouds => self.shows_clouds = !self.shows_clouds,
+            Action::ToggleSnow => self.shows_snow = !self.shows_snow,
+            Action::ToggleEarthTurning => self.turns_earth = !self.turns_earth,
             Action::CycleQuality => self.quality.change_mode(self.quality.mode().next()),
             Action::ToggleOrbits => self.shows_orbits = !self.shows_orbits,
             Action::CycleExaggeration => self.cycle_exaggeration(),
@@ -409,7 +445,11 @@ impl Viewer {
             shows_sea: self.shows_sea,
             shows_buildings: self.shows_buildings,
             shows_streets: self.shows_streets,
+            shows_vegetation: self.shows_vegetation,
             shows_names: self.shows_names,
+            shows_clouds: self.shows_clouds,
+            shows_snow: self.shows_snow,
+            turns_earth: self.turns_earth,
             quality: self.quality.mode(),
             shows_orbits: self.shows_orbits,
             exaggeration: self.exaggeration,
@@ -500,6 +540,7 @@ impl Viewer {
         self.clock.advance(seconds);
         self.water.advance(seconds);
         let instant = self.clock.now();
+        self.turn_earth_below(instant);
         let is_far_from_earth = self
             .last_pose
             .is_none_or(|last| last.eye.length() > ORBITS_HIDDEN_WITHIN_M);
@@ -638,12 +679,25 @@ impl Viewer {
             reductions,
             needs_streets && on_earth,
         );
+        self.vegetation.update(
+            gpu,
+            pose.eye,
+            &normals,
+            reach,
+            reductions,
+            self.shows_vegetation && on_earth,
+        );
         self.world_names.receive();
+        self.clouds.receive();
+        self.snow.receive();
         self.pending = jobs.len()
             + uploading
             + self.buildings.pending()
             + self.streets.pending()
-            + usize::from(self.world_names.is_loading());
+            + self.vegetation.pending()
+            + usize::from(self.world_names.is_loading())
+            + usize::from(self.clouds.is_loading())
+            + usize::from(self.snow.is_loading());
         self.loader.request(jobs);
         self.evict();
 
@@ -667,7 +721,39 @@ impl Viewer {
             .fold(clearance, f64::min);
         let hud = self.hud(cursor_point, &pose, &system, size);
 
+        let (stars, clouds) = if environment.is_underwater {
+            (None, None)
+        } else {
+            let stars = self.stars.as_ref().and_then(|catalog| {
+                StarFrame::new(
+                    catalog,
+                    &system,
+                    instant,
+                    eye,
+                    environment.sky,
+                    self.uses_real_sun,
+                )
+            });
+            let clouds = (self.shows_clouds && earth_radius_pixels >= MARKER_BELOW_PIXELS)
+                .then(|| {
+                    self.clouds
+                        .frame(instant, pose.eye, self.exaggeration, reach)
+                })
+                .flatten();
+            (stars, clouds)
+        };
+        let shows_sea_ice = self.shows_sea && !environment.is_underwater;
+        let snow = self
+            .shows_snow
+            .then(|| {
+                self.snow
+                    .frame(instant, eye, self.exaggeration, shows_sea_ice)
+            })
+            .flatten();
         let frame = Frame {
+            stars,
+            clouds,
+            snow,
             pose,
             near: (nearest.min(above_sea) * 0.1).clamp(0.15, 1.0e6),
             environment,
@@ -684,6 +770,7 @@ impl Viewer {
                 .filter_map(|block| block.ribbons.as_ref())
                 .collect(),
             buildings: self.buildings.drawn().collect(),
+            vegetation: self.vegetation.drawn().collect(),
             bodies,
             overlays,
             lines: orbit_lines(&system, &pose),
@@ -691,6 +778,16 @@ impl Viewer {
             panels: hud.panels,
         };
         renderer.render(gpu, target, &frame)
+    }
+
+    fn turn_earth_below(&mut self, instant: Instant) {
+        let before = self.last_instant.replace(instant);
+        if let (true, Some(before), Some(pose)) = (self.turns_earth, before, self.last_pose) {
+            let turn = greenwich_sidereal_angle(instant) - greenwich_sidereal_angle(before);
+            let turn = wrap_longitude(turn.to_degrees());
+            let followed = self.camera.stay_among_stars(turn, pose.geodetic.height_m);
+            self.last_pose = Some(pose.turned_west(followed));
+        }
     }
 
     fn finest_level(&self, latitude: f64, longitude: f64) -> u8 {
@@ -725,10 +822,17 @@ impl Viewer {
         measured.max(drawn) * self.exaggeration
     }
 
+    fn tides(&self) -> &dyn TideModel {
+        match &self.tide_atlas {
+            Some(atlas) => atlas,
+            None => &EquilibriumTide,
+        }
+    }
+
     fn surface_below(&self, latitude: f64, longitude: f64) -> f64 {
         let floor = self.floor_below(latitude, longitude);
-        if self.shows_sea {
-            let tide = EquilibriumTide.height_m(latitude, longitude, self.clock.now());
+        if self.shows_sea && floor < 0.0 {
+            let tide = self.tides().height_m(latitude, longitude, self.clock.now());
             floor.max(tide)
         } else {
             floor
@@ -744,7 +848,8 @@ impl Viewer {
             1.0
         };
         let sea_level =
-            EquilibriumTide.height_m(eye.latitude_deg, eye.longitude_deg, self.clock.now());
+            self.tides()
+                .height_m(eye.latitude_deg, eye.longitude_deg, self.clock.now());
         let is_underwater = eye.height_m < sea_level
             && self
                 .elevation(eye.latitude_deg, eye.longitude_deg)
@@ -770,6 +875,7 @@ impl Viewer {
             uses_real_sun: self.uses_real_sun && !is_underwater,
             daylight,
             sky,
+            is_underwater,
             sea: if self.shows_sea && !is_underwater {
                 sea_fade
             } else {
@@ -921,7 +1027,7 @@ fn sample(id: TileId, heights: &Arc<Heightfield>, latitude: f64, longitude: f64)
 }
 
 fn clock_drift_tolerance(pose: &Pose) -> f64 {
-    if pose.geodetic.height_m < BODIES_DRIFT_ABOVE_M {
+    if pose.geodetic.height_m < LOW_ORBIT_TOP_M {
         1.0e-3
     } else {
         pose.eye.length() * EARTH_ROTATION_PER_FRAME
@@ -1028,6 +1134,9 @@ fn body_instances(
             });
         }
         if radius / metres_per_pixel < MARKER_BELOW_PIXELS {
+            if !targets.iter().any(|target| target.body == body) {
+                continue;
+            }
             let labelled = targets.iter().any(|t| t.body == body && t.label.is_some());
             let pixels = if labelled { MARKER_PIXELS } else { DOT_PIXELS };
             overlays.push(BodyInstance {

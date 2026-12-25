@@ -21,6 +21,8 @@ struct Globals {
     moon_direction: vec3<f32>,
     moon_light: f32,
     waves: array<vec4<f32>, 8>,
+    snow_amount: f32,
+    sea_ice_amount: f32,
 }
 
 @group(0) @binding(0) var<uniform> globals: Globals;

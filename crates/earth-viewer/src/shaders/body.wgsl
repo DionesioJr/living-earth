@@ -70,6 +70,12 @@ fn ring_density(radius: f32, blur: f32) -> f32 {
     return (inner_ring + bright_ring) * (1.0 - 0.92 * gap) * outer_ring * outer_edge;
 }
 
+fn air_in_front(ray: vec3<f32>) -> vec3<f32> {
+    let elevation = clamp(dot(ray, globals.local_up), 0.0, 1.0);
+    let zenith = vec3<f32>(0.06, 0.19, 0.50) * mix(0.012, 1.0, globals.daylight);
+    return mix(zenith, globals.haze_color, pow(1.0 - elevation, 5.0)) * globals.sky;
+}
+
 @fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let direction = normalize(input.position);
@@ -120,5 +126,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let normal = normalize(surface - input.center);
     let fill = max(dot(normal, -direction), 0.0);
     let sun = max(dot(normal, input.light_direction), 0.0);
-    return vec4<f32>(input.color * (input.inner_fraction * fill + 1.1 * sun), alpha);
+    let night_boost = 1.0 + globals.sky * (1.0 - globals.daylight);
+    let lit = input.color * (input.inner_fraction * fill + 1.1 * sun) * night_boost;
+    return vec4<f32>(lit + air_in_front(direction), alpha);
 }

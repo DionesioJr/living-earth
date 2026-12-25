@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::solar::{ASTRONOMICAL_UNIT_M, Body, SolarSystem};
-use glam::DVec3;
+use glam::{DMat3, DVec3};
 
 use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, Helicopter, STARTING_PITCH_DEG};
 use crate::places::{EyeHeight, Place};
@@ -12,6 +12,8 @@ use crate::zoom_path::ZoomPath;
 pub const VERTICAL_FOV: f64 = PI / 4.0;
 pub const MIN_CLEARANCE_M: f64 = 1.8;
 pub const DEFAULT_EARTH_ALTITUDE_M: f64 = 2.0e7;
+pub const LOW_ORBIT_TOP_M: f64 = 2.0e6;
+const STILL_AMONG_STARS_ABOVE_M: f64 = 6.0e6;
 const MIN_EARTH_RANGE_M: f64 = 20.0;
 const NADIR_PITCH_DEG: f64 = -89.0;
 const MIN_BODY_RANGE_IN_RADII: f64 = 0.2;
@@ -77,6 +79,33 @@ pub struct Pose {
     pub right: DVec3,
     pub up: DVec3,
     pub geodetic: Geodetic,
+}
+
+impl Pose {
+    pub fn turned_west(self, degrees: f64) -> Self {
+        let turn = westward_turn(degrees);
+        let longitude = wrap_longitude(self.geodetic.longitude_deg - degrees);
+        Self {
+            eye: turn * self.eye,
+            forward: turn * self.forward,
+            right: turn * self.right,
+            up: turn * self.up,
+            geodetic: Geodetic {
+                longitude_deg: longitude,
+                ..self.geodetic
+            },
+        }
+    }
+}
+
+pub fn stillness_among_stars(altitude_m: f64) -> f64 {
+    let t = ((altitude_m - LOW_ORBIT_TOP_M) / (STILL_AMONG_STARS_ABOVE_M - LOW_ORBIT_TOP_M))
+        .clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn westward_turn(degrees: f64) -> DMat3 {
+    DMat3::from_rotation_z(-degrees.to_radians())
 }
 
 impl Camera {
@@ -271,6 +300,24 @@ impl Camera {
         if self.view.body == Body::Earth && !self.is_travelling() {
             self.earth_focus = self.focus();
         }
+    }
+
+    pub fn stay_among_stars(&mut self, earth_turn_deg: f64, altitude_m: f64) -> f64 {
+        let is_heading_to_earth = self
+            .flight
+            .as_ref()
+            .is_some_and(|flight| flight.to.body == Body::Earth);
+        if self.walker.is_some() || is_heading_to_earth {
+            return 0.0;
+        }
+        let turn = earth_turn_deg * stillness_among_stars(altitude_m);
+        self.view.longitude = wrap_longitude(self.view.longitude - turn);
+        if let Some(flight) = &mut self.flight {
+            flight.from.longitude -= turn;
+            flight.to.longitude -= turn;
+            flight.from_offset = westward_turn(turn) * flight.from_offset;
+        }
+        turn
     }
 
     pub fn zoom(&mut self, notches: f64) {
@@ -628,9 +675,12 @@ impl Flight {
 
 #[cfg(test)]
 mod tests {
+    use earth_core::solar::greenwich_sidereal_angle;
+    use earth_core::stars::j2000_to_earth_fixed;
     use earth_core::time::{CivilTime, Instant};
 
     use super::*;
+    use crate::clock::Clock;
     use crate::places::PLACES;
 
     fn system() -> SolarSystem {
@@ -775,6 +825,167 @@ mod tests {
         assert!((ground.geodetic.height_m - 1.8).abs() < 0.01);
         camera.enter_mode(CameraMode::Orbit, &ground, 0.0);
         assert_eq!(camera.mode(), CameraMode::Orbit);
+    }
+
+    fn run_clock(camera: &mut Camera, clock: &mut Clock, frames: usize) {
+        for _ in 0..frames {
+            let before = clock.now();
+            clock.advance(1.0 / 60.0);
+            let system = SolarSystem::at(clock.now(), 0);
+            let altitude = camera.pose(&system, |_, _| 0.0).geodetic.height_m;
+            let turn = greenwich_sidereal_angle(clock.now()) - greenwich_sidereal_angle(before);
+            camera.stay_among_stars(wrap_longitude(turn.to_degrees()), altitude);
+            camera.update(1.0 / 60.0, 0.0, 0.0, Motion::default());
+        }
+    }
+
+    fn hourly_clock() -> Clock {
+        let mut clock = Clock::fixed(Instant::from_civil(CivilTime {
+            year: 2026,
+            month: 12,
+            day: 25,
+            hour: 12,
+            minute: 0,
+        }));
+        for _ in 0..3 {
+            clock.faster();
+        }
+        assert_eq!(clock.rate(), 3_600.0);
+        clock
+    }
+
+    fn star_pixels(camera: &Camera, clock: &Clock) -> Vec<(f64, f64)> {
+        let system = SolarSystem::at(clock.now(), 0);
+        let pose = camera.pose(&system, |_, _| 0.0);
+        let to_earth_fixed = j2000_to_earth_fixed(clock.now());
+        let focal = 500.0 / (VERTICAL_FOV / 2.0).tan();
+        (0..200)
+            .map(|index| {
+                let index = f64::from(index);
+                let star = Geodetic::new((index * 0.71).sin() * 80.0, index * 47.0, 0.0).up();
+                let star = to_earth_fixed * star;
+                let depth = star.dot(pose.forward);
+                (
+                    star.dot(pose.right) / depth * focal,
+                    star.dot(pose.up) / depth * focal,
+                )
+            })
+            .collect()
+    }
+
+    fn farthest_shift(before: &[(f64, f64)], after: &[(f64, f64)]) -> f64 {
+        before
+            .iter()
+            .zip(after)
+            .filter(|(from, _)| from.0.abs() < 800.0 && from.1.abs() < 500.0)
+            .map(|(from, to)| (from.0 - to.0).hypot(from.1 - to.1))
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn earth_turns_below_a_camera_that_is_still_among_the_stars() {
+        let mut clock = hourly_clock();
+        let mut camera = Camera::new(-15.0, -50.0, 2.0e7, 40.0, 30.0);
+        let before = star_pixels(&camera, &clock);
+        run_clock(&mut camera, &mut clock, 60);
+        let moved = wrap_longitude(camera.focus().1 + 50.0);
+        let shift = farthest_shift(&before, &star_pixels(&camera, &clock));
+        println!("longitude {moved}, estrelas {shift} pixels");
+        assert!((moved + 15.041_07).abs() < 1.0e-4, "{moved}");
+        assert!((camera.focus().0 + 15.0).abs() < 1.0e-12);
+        assert!(shift < 0.01, "{shift}");
+    }
+
+    #[test]
+    fn camera_stays_over_the_same_place_in_low_orbit() {
+        let mut clock = hourly_clock();
+        let mut camera = Camera::new(-8.0, -35.0, 1.9e6, 0.0, 0.0);
+        run_clock(&mut camera, &mut clock, 60);
+        assert_eq!(camera.focus(), (-8.0, -35.0));
+    }
+
+    #[test]
+    fn leaving_low_orbit_starts_the_turn_gradually() {
+        let mut clock = hourly_clock();
+        let mut camera = Camera::new(0.0, 0.0, 1.5e6, 0.0, 0.0);
+        camera.zoom(-9.0);
+        let (mut longitude, mut speed) = (0.0, 0.0);
+        for _ in 0..180 {
+            run_clock(&mut camera, &mut clock, 1);
+            let step = wrap_longitude(longitude - camera.focus().1);
+            assert!((-1.0e-9..0.251).contains(&step), "{step}");
+            assert!((step - speed).abs() < 0.25 / 4.0, "{speed} {step}");
+            (longitude, speed) = (camera.focus().1, step);
+        }
+        assert!((speed - 0.250_68).abs() < 1.0e-4, "{speed}");
+    }
+
+    #[test]
+    fn dragging_and_zooming_work_while_the_earth_turns() {
+        let mut clock = hourly_clock();
+        let mut still = Camera::new(0.0, 0.0, 2.0e7, 0.0, 0.0);
+        let mut dragged = Camera::new(0.0, 0.0, 2.0e7, 0.0, 0.0);
+        dragged.drag(100.0, 0.0, 800.0);
+        let offset = dragged.focus().1;
+        dragged.zoom(1.0);
+        run_clock(&mut still, &mut hourly_clock(), 60);
+        run_clock(&mut dragged, &mut clock, 60);
+        assert!(offset < 0.0);
+        assert!((dragged.focus().1 - still.focus().1 - offset).abs() < 1.0e-9);
+        assert!((dragged.view.range - dragged.target_range).abs() < 5_000.0);
+    }
+
+    #[test]
+    fn flying_to_a_place_arrives_there_while_time_runs_fast() {
+        let mut clock = hourly_clock();
+        let mut camera = Camera::new(0.0, 100.0, 2.0e7, 0.0, 0.0);
+        run_clock(&mut camera, &mut clock, 30);
+        let system = SolarSystem::at(clock.now(), 0);
+        camera.fly_to_coordinates(-8.05, -34.9, Some(5_000.0), &system);
+        run_clock(&mut camera, &mut clock, 420);
+        assert!((camera.focus().0 + 8.05).abs() < 1.0e-9);
+        assert!((camera.focus().1 + 34.9).abs() < 1.0e-9);
+    }
+
+    #[test]
+    fn stars_stay_still_around_other_bodies_and_on_the_way_to_them() {
+        let mut clock = hourly_clock();
+        let mut camera = Camera::new(0.0, 0.0, 2.0e7, 0.0, 0.0);
+        camera.fly_to_body(Body::Moon, &SolarSystem::at(clock.now(), 0));
+        let mut eye = DVec3::ZERO;
+        for frame in 0..420 {
+            run_clock(&mut camera, &mut clock, 1);
+            let system = SolarSystem::at(clock.now(), 0);
+            let pose = camera.pose(&system, |_, _| 0.0);
+            let inertial = j2000_to_earth_fixed(clock.now()).transpose() * pose.eye;
+            let range = camera.view.range;
+            assert!(
+                frame == 0 || inertial.distance(eye) < range * 0.2,
+                "{frame}"
+            );
+            eye = inertial;
+        }
+        let before = star_pixels(&camera, &clock);
+        run_clock(&mut camera, &mut clock, 60);
+        let shift = farthest_shift(&before, &star_pixels(&camera, &clock));
+        assert!(shift < 0.01, "{shift}");
+        let system = SolarSystem::at(clock.now(), 0);
+        let eye = camera.pose(&system, |_, _| 0.0).eye;
+        let radii = eye.distance(system.position(Body::Moon)) / Body::Moon.mean_radius_m();
+        assert!((3.9..=4.1).contains(&radii), "{radii}");
+    }
+
+    #[test]
+    fn a_turned_pose_matches_the_turned_camera() {
+        let system = system();
+        let mut camera = Camera::new(20.0, 170.0, 2.0e7, 50.0, 70.0);
+        let expected = camera.pose(&system, |_, _| 0.0).turned_west(-30.0);
+        let turned = camera.stay_among_stars(-30.0, 2.0e7);
+        let pose = camera.pose(&system, |_, _| 0.0);
+        assert_eq!(turned, -30.0);
+        assert!(pose.eye.distance(expected.eye) < 1.0e-6);
+        assert!(pose.forward.distance(expected.forward) < 1.0e-12);
+        assert!((pose.geodetic.longitude_deg - expected.geodetic.longitude_deg).abs() < 1.0e-9);
     }
 
     #[test]

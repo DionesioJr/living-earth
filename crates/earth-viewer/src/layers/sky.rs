@@ -13,7 +13,7 @@ impl SkyLayer {
                 buffers: &[],
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 cull_mode: None,
-                surface: SurfaceKind::Overlay,
+                surface: SurfaceKind::Opaque,
             }),
         }
     }

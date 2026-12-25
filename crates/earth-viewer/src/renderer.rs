@@ -10,11 +10,15 @@ use wgpu_text::{BrushBuilder, TextBrush};
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::layers::bodies::{BodyInstance, BodyLayer};
 use crate::layers::buildings::{BuildingBlock, BuildingLayer};
+use crate::layers::clouds::{CloudFrame, CloudLayer};
 use crate::layers::orbits::{LineVertex, OrbitLayer};
 use crate::layers::sky::SkyLayer;
+use crate::layers::snow::{SnowFrame, SnowTexture};
+use crate::layers::stars::{StarFrame, StarLayer};
 use crate::layers::streets::{StreetLayer, StreetRibbons};
 use crate::layers::terrain::TerrainLayer;
 use crate::layers::tiles::{TileGrids, TileMesh};
+use crate::layers::vegetation::{TreeCluster, VegetationLayer};
 use crate::layers::water::{WaterLayer, Waves};
 use crate::layers::{PipelineFactory, attachments};
 
@@ -44,6 +48,7 @@ struct Globals {
     wave_amplitude: f32,
     moon: Vec4,
     waves: [Vec4; WAVE_COUNT],
+    snow: Vec4,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -73,6 +78,7 @@ pub struct Environment {
     pub uses_real_sun: bool,
     pub daylight: f64,
     pub sky: f64,
+    pub is_underwater: bool,
     pub sea: f64,
     pub sea_level: f64,
     pub haze_color: Vec3,
@@ -86,10 +92,14 @@ pub struct Frame<'a> {
     pub pose: Pose,
     pub near: f64,
     pub environment: Environment,
+    pub stars: Option<StarFrame<'a>>,
+    pub clouds: Option<CloudFrame<'a>>,
+    pub snow: Option<SnowFrame<'a>>,
     pub exaggeration: f64,
     pub tiles: Vec<(&'a TileMesh, DrawTile)>,
     pub streets: Vec<&'a StreetRibbons>,
     pub buildings: Vec<&'a BuildingBlock>,
+    pub vegetation: Vec<&'a TreeCluster>,
     pub bodies: Vec<BodyInstance>,
     pub overlays: Vec<BodyInstance>,
     pub lines: Vec<LineVertex>,
@@ -108,12 +118,17 @@ pub struct Gpu {
 
 pub struct Renderer {
     globals: wgpu::Buffer,
+    layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
+    snow: SnowTexture,
     sky: SkyLayer,
+    stars: StarLayer,
+    clouds: CloudLayer,
     terrain: TerrainLayer,
     water: WaterLayer,
     streets: StreetLayer,
     buildings: BuildingLayer,
+    vegetation: VegetationLayer,
     bodies: BodyLayer,
     orbits: OrbitLayer,
     panel_pipeline: wgpu::RenderPipeline,
@@ -228,35 +243,52 @@ impl Renderer {
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("globals"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::Cube,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
         });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("globals"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals.as_entire_binding(),
-            }],
-        });
+        let snow = SnowTexture::empty(gpu);
+        let bind_group = globals_group(device, &layout, &globals, &snow);
         let factory = PipelineFactory::new(device, format, &layout, &gpu.tile_layout);
         let (color, depth) = attachments(device, format, width, height);
         Ok(Self {
             globals,
+            layout,
             bind_group,
+            snow,
             sky: SkyLayer::new(&factory),
+            stars: StarLayer::new(&factory),
+            clouds: CloudLayer::new(&factory),
             terrain: TerrainLayer::new(&factory),
             water: WaterLayer::new(&factory),
             streets: StreetLayer::new(&factory),
             buildings: BuildingLayer::new(&factory),
+            vegetation: VegetationLayer::new(&factory),
             bodies: BodyLayer::new(&factory),
             orbits: OrbitLayer::new(&factory),
             panel_pipeline: panel_pipeline(device, format),
@@ -319,7 +351,13 @@ impl Renderer {
             wave_amplitude: environment.waves.amplitude_m,
             moon: environment.moon,
             waves: environment.waves.vectors,
+            snow: frame.snow.as_ref().map_or(Vec4::ZERO, SnowFrame::amounts),
         };
+        if let Some(snow) = &frame.snow
+            && self.snow.load(gpu, snow)
+        {
+            self.bind_group = globals_group(&gpu.device, &self.layout, &self.globals, &self.snow);
+        }
         gpu.queue
             .write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
 
@@ -352,6 +390,11 @@ impl Renderer {
             .map_err(|error| format!("Falha ao desenhar textos: {error}"))?;
 
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        if let Some(clouds) = &frame.clouds {
+            let size = (self.width, self.height);
+            self.clouds
+                .prepare(gpu, &mut encoder, &self.bind_group, size, clouds);
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("world"),
@@ -380,19 +423,27 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
-            if environment.sky > MIN_VISIBLE_AMOUNT {
-                self.sky.draw(&mut pass);
-            }
             self.terrain.draw(&mut pass, &tiles);
             self.streets.draw(gpu, &mut pass, pose.eye, &frame.streets);
             self.buildings
                 .draw(gpu, &mut pass, pose.eye, &frame.buildings);
+            self.vegetation
+                .draw(gpu, &mut pass, pose.eye, &frame.vegetation);
             self.bodies.draw_solids(gpu, &mut pass, &frame.bodies);
+            if environment.sky > MIN_VISIBLE_AMOUNT {
+                self.sky.draw(&mut pass);
+            }
+            if let Some(stars) = &frame.stars {
+                self.stars.draw(gpu, &mut pass, stars);
+            }
             self.orbits.draw(gpu, &mut pass, &frame.lines);
             if environment.sea > MIN_VISIBLE_AMOUNT {
                 self.water.draw(&mut pass, &tiles);
             }
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
+            if frame.clouds.is_some() {
+                self.clouds.draw_from_below(&mut pass);
+            }
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -408,6 +459,9 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
+            if frame.clouds.is_some() {
+                self.clouds.draw_from_above(&mut pass, &self.bind_group);
+            }
             if let Some(panels) = &panels {
                 pass.set_pipeline(&self.panel_pipeline);
                 pass.set_vertex_buffer(0, panels.slice(..));
@@ -418,6 +472,32 @@ impl Renderer {
         gpu.queue.submit([encoder.finish()]);
         Ok(())
     }
+}
+
+fn globals_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    globals: &wgpu::Buffer,
+    snow: &SnowTexture,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("globals"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: globals.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&snow.view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(&snow.sampler),
+            },
+        ],
+    })
 }
 
 pub fn view_projection(pose: &Pose, near: f64, aspect: f32) -> Mat4 {
@@ -495,7 +575,10 @@ fn sections(label: &Label) -> [Section<'_>; 2] {
     let shadow = (label.size / 14.0).max(1.0);
     [(shadow, [0.0, 0.0, 0.0, 0.85]), (0.0, label.color)].map(|(shift, color)| {
         Section::default()
-            .with_screen_position((label.position.0 + shift, label.position.1 + shift))
+            .with_screen_position((
+                label.position.0.round() + shift,
+                label.position.1.round() + shift,
+            ))
             .with_layout(Layout::default().h_align(horizontal).v_align(vertical))
             .add_text(
                 Text::new(&label.text)

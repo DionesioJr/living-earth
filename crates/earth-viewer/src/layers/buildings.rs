@@ -52,7 +52,8 @@ impl BuildingBlock {
 
 impl BuildingLayer {
     pub fn new(factory: &PipelineFactory) -> Self {
-        let vertex_attributes = wgpu::vertex_attr_array![0 => Snorm16x4, 1 => Snorm8x4];
+        let vertex_attributes =
+            wgpu::vertex_attr_array![0 => Snorm16x4, 1 => Snorm8x4, 7 => Unorm8x4];
         let block_attributes = wgpu::vertex_attr_array![
             2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3
         ];

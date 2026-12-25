@@ -1,10 +1,11 @@
 use earth_core::buildings::UNKNOWN_HEIGHT_M;
 use earth_core::solar::{Body, MoonPhase, SolarSystem};
-use earth_core::tide::{EquilibriumTide, TideCycle, TideModel};
+use earth_core::tide::TideCycle;
+use earth_core::vegetation::{HeightOrigin, UNKNOWN_TREE_HEIGHT_M};
 
 use super::{GroundPoint, LABEL_SIZE, Rect, Viewer};
 use crate::body_style;
-use crate::camera::{CameraMode, Pose};
+use crate::camera::{CameraMode, Pose, stillness_among_stars};
 use crate::format;
 use crate::layers::water::SeaState;
 use crate::menu::{Menu, MenuKind, mode_name};
@@ -23,6 +24,7 @@ const DARK_DEPTH_M: f64 = -200.0;
 const MENU_WIDTH: f64 = 420.0;
 const STATUS_INTERVAL_SECONDS: f64 = 0.1;
 const LINE_HEIGHT: f64 = 1.35;
+const STATUS_TEXT_SIZE: f64 = 16.0;
 const CHARACTER_WIDTH: f64 = 0.41;
 
 pub(super) type Line = (String, [f32; 4]);
@@ -52,7 +54,12 @@ impl Viewer {
         }
         let scale = self.text_scale;
         let margin = 14.0 * scale;
-        hud.block(&self.status, (margin, margin), 16.0 * scale, PANEL_COLOR);
+        hud.block(
+            &self.status,
+            (margin, margin),
+            STATUS_TEXT_SIZE * scale,
+            PANEL_COLOR,
+        );
         self.footer(&mut hud, (width, height));
         self.draw_menu(&mut hud, (width, height));
         hud
@@ -76,6 +83,34 @@ impl Viewer {
         {
             lines.push((sea.line, TEXT_COLOR));
         }
+        if focused == Body::Earth && self.shows_clouds {
+            let (latitude, longitude) = self.camera.focus();
+            if let Some((text, is_warning)) =
+                self.clouds.status(self.clock.now(), latitude, longitude)
+            {
+                let color = if is_warning {
+                    WARNING_COLOR
+                } else {
+                    TEXT_COLOR
+                };
+                lines.push((text, color));
+            }
+        }
+        if focused == Body::Earth && self.shows_snow {
+            let (latitude, longitude) = self.camera.focus();
+            let focus = Geodetic::new(latitude, longitude, 0.0);
+            let snow = self
+                .snow
+                .status(self.clock.now(), focus, pose.geodetic, self.exaggeration);
+            lines.extend(snow.into_iter().map(|(text, is_warning)| {
+                let color = if is_warning {
+                    WARNING_COLOR
+                } else {
+                    TEXT_COLOR
+                };
+                (text, color)
+            }));
+        }
         if matches!(focused, Body::Earth | Body::Moon) {
             let phase = phase_name(system.moon_phase());
             let lit = format::number(system.moon_illuminated_fraction() * 100.0, 0);
@@ -92,10 +127,36 @@ impl Viewer {
             lines.push((format!("FPS: {}", format::number(rate, 0)), MUTED_COLOR));
             lines.push((self.quality_text(), MUTED_COLOR));
         }
+        if self.vegetation.drawn().next().is_some() {
+            let (latitude, longitude) = self.camera.focus();
+            for metadata in self.vegetation.source().metadata() {
+                if metadata.contains(latitude, longitude) {
+                    let height = match metadata.height_origin {
+                        HeightOrigin::Model => "altura da copa estimada por satélite".to_owned(),
+                        HeightOrigin::Unknown => format!(
+                            "sem altura na fonte, marcadas com {} m",
+                            format::number(UNKNOWN_TREE_HEIGHT_M, 0)
+                        ),
+                    };
+                    lines.push((format!("Árvores: posição gerada, {height}"), MUTED_COLOR));
+                }
+            }
+        }
         if self.buildings.drawn().next().is_some() {
             let height = format::number(UNKNOWN_HEIGHT_M, 0);
             let text = format!("Prédios em cinza: sem altura na fonte, marcados com {height} m");
             lines.push((text, MUTED_COLOR));
+            let (latitude, longitude) = self.camera.focus();
+            for metadata in self.buildings.source().color_metadata() {
+                if metadata.area.contains(latitude, longitude) {
+                    let period = &metadata.image_period;
+                    let smallest = format::number(metadata.smallest_roof_m2, 0);
+                    let text = format!(
+                        "Telhados de {smallest} m² ou mais: cor de satélite ({period}), onde medida. Fachada neutra"
+                    );
+                    lines.push((text, MUTED_COLOR));
+                }
+            }
         }
         if focused == Body::Earth {
             lines.extend(self.known_issue_lines());
@@ -104,6 +165,21 @@ impl Viewer {
             lines.push((problem.clone(), WARNING_COLOR));
         }
         lines
+    }
+
+    pub(super) fn status_area(&self) -> Rect {
+        let size = STATUS_TEXT_SIZE * self.text_scale;
+        let longest = self
+            .status
+            .iter()
+            .map(|(text, _)| text.chars().count())
+            .max();
+        Rect {
+            left: 0.0,
+            top: 0.0,
+            right: (longest.unwrap_or(0) as f64 * CHARACTER_WIDTH + 2.0) * size,
+            bottom: (self.status.len() as f64 * LINE_HEIGHT + 2.0) * size,
+        }
     }
 
     fn quality_text(&self) -> String {
@@ -122,7 +198,10 @@ impl Viewer {
             .as_ref()
             .or(self.buildings.problem())
             .or(self.streets.problem())
+            .or(self.vegetation.problem())
             .or(self.world_names.problem.as_ref())
+            .or(self.clouds.problem.as_ref())
+            .or(self.snow.problem.as_ref())
     }
 
     fn date_line(&self) -> Line {
@@ -166,6 +245,13 @@ impl Viewer {
             format!("Altitude da câmera: {}", format::distance(eye.height_m)),
             TEXT_COLOR,
         ));
+        if self.turns_earth
+            && mode == CameraMode::Orbit
+            && stillness_among_stars(eye.height_m) > 0.5
+        {
+            let text = "Vista: parada entre as estrelas, a Terra gira";
+            lines.push((text.to_owned(), MUTED_COLOR));
+        }
         let surface = self.surface_below(eye.latitude_deg, eye.longitude_deg);
         if let Some(speed) = self.camera.walking_speed(surface) {
             let speed = format::number(speed * 3.6, 0);
@@ -246,8 +332,8 @@ impl Viewer {
 
     fn tide_text(&self, latitude: f64, longitude: f64, system: &SolarSystem) -> String {
         let instant = self.clock.now();
-        let height = EquilibriumTide.height_m(latitude, longitude, instant);
-        let trend = if EquilibriumTide.is_rising(latitude, longitude, instant) {
+        let height = self.tides().height_m(latitude, longitude, instant);
+        let trend = if self.tides().is_rising(latitude, longitude, instant) {
             "subindo"
         } else {
             "descendo"
@@ -259,7 +345,16 @@ impl Viewer {
         };
         let sign = if height >= 0.0 { "+" } else { "" };
         let height = format::number(height, 2);
-        format!("Maré astronômica teórica: {sign}{height} m, {trend}, {cycle}")
+        let is_measured = self
+            .tide_atlas
+            .as_ref()
+            .is_some_and(|atlas| atlas.place(latitude, longitude).is_some());
+        let label = if is_measured {
+            "Maré prevista"
+        } else {
+            "Maré astronômica teórica"
+        };
+        format!("{label}: {sign}{height} m do nível médio do mar, {trend}, {cycle}")
     }
 
     fn elevation_text(&self, point: &GroundPoint) -> String {
@@ -341,12 +436,31 @@ impl Viewer {
             for attribution in self.water.atlas.credits(latitude, longitude) {
                 credits.push(attribution.to_string());
             }
+            if let Some(atlas) = self
+                .tide_atlas
+                .as_ref()
+                .filter(|atlas| self.shows_sea && atlas.place(latitude, longitude).is_some())
+            {
+                credits.push(atlas.metadata().attribution.clone());
+            }
             if let Some(sea) = self.sea_state() {
                 credits.push(sea.attribution.to_string());
             }
         }
         if self.buildings.drawn().next().is_some() {
             for metadata in self.buildings.source().metadata() {
+                if metadata.contains(latitude, longitude) {
+                    credits.push(metadata.attribution.to_string());
+                }
+            }
+            for metadata in self.buildings.source().color_metadata() {
+                if metadata.area.contains(latitude, longitude) {
+                    credits.push(metadata.area.attribution.to_string());
+                }
+            }
+        }
+        if self.vegetation.drawn().next().is_some() {
+            for metadata in self.vegetation.source().metadata() {
                 if metadata.contains(latitude, longitude) {
                     credits.push(metadata.attribution.to_string());
                 }
@@ -366,6 +480,23 @@ impl Viewer {
             .filter(|_| self.shows_names && self.camera.body() == Body::Earth)
         {
             credits.push(attribution.to_string());
+        }
+        if let Some(stars) = &self.stars {
+            credits.push(stars.metadata.attribution.clone());
+        }
+        if self.shows_clouds
+            && self.camera.body() == Body::Earth
+            && let Some(attribution) = self.clouds.attribution(self.clock.now())
+        {
+            credits.push(attribution.to_owned());
+        }
+        if self.shows_snow && self.camera.body() == Body::Earth {
+            let focus = Geodetic::new(latitude, longitude, 0.0);
+            let eye = self.last_pose.map_or(focus, |pose| pose.geodetic);
+            let snow = self
+                .snow
+                .attributions(self.clock.now(), focus, eye, self.exaggeration);
+            credits.extend(snow.into_iter().map(str::to_owned));
         }
         let credits = wrapped(&merged_credits(&credits), CREDIT_COLUMNS);
         let hints = [
@@ -410,11 +541,11 @@ impl Viewer {
             return;
         };
         let scale = self.text_scale;
-        let size = 18.0 * scale;
-        let row = size * 1.5;
         let items = menu.items(&self.menu_state());
         let lines = menu_lines(menu);
         let rows = (items.len() + lines.len()) as f64;
+        let size = (18.0 * scale).min(height / (rows * 1.5 + 2.0));
+        let row = size * 1.5;
         let panel_width = MENU_WIDTH * scale;
         let left = (width - panel_width) / 2.0;
         let top = ((height - rows * row) / 2.0).max(0.0);

@@ -1,4 +1,5 @@
 const SURFACE_BIAS_PIXELS: f32 = 1.5;
+const WAVES_STOP_AT_ICE: f32 = 0.9;
 
 struct VertexOutput {
     @builtin(position) clip: vec4<f32>,
@@ -38,22 +39,36 @@ fn wave_normal(up: vec3<f32>, view_position: vec3<f32>, metres_per_pixel: f32) -
     return normalize(up - (slope - up * dot(slope, up)));
 }
 
+fn sea_ice_light(up: vec3<f32>) -> vec3<f32> {
+    if globals.uses_real_sun < 0.5 {
+        return SEA_ICE_COLOR * ARTIFICIAL_LIGHT;
+    }
+    let elevation = dot(up, globals.sun_direction);
+    return SEA_ICE_COLOR * mix(NIGHT_LIGHT, sunlight(elevation), day_amount(elevation));
+}
+
 @fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let surface = textureSample(surface_texture, surface_sampler, input.texel);
     let water = water_at(input.texel);
+    let up = normalize(input.up);
+    let ice = snow_and_sea_ice(up).y;
     let depth = globals.sea_level - surface.z * globals.exaggeration;
     let sea = smoothstep(0.25, 0.6, water.y);
     if depth <= 0.0 || sea <= 0.0 {
         discard;
     }
-    let up = normalize(input.up);
     let distance = length(input.view_position);
-    let normal = wave_normal(up, input.view_position, distance / globals.pixels_per_radian);
+    var normal = up;
+    if ice < WAVES_STOP_AT_ICE {
+        normal = wave_normal(up, input.view_position, distance / globals.pixels_per_radian);
+    }
     let thickness = 1.0 - exp(-depth / 12.0);
     let shelf = mix(SHALLOW_SEA_COLOR, vec3<f32>(0.012, 0.095, 0.19), smoothstep(2.0, 60.0, depth));
     let body = mix(shelf, vec3<f32>(0.006, 0.035, 0.11), smoothstep(100.0, 2500.0, depth));
-    let color = with_haze(water_color(body, up, normal, input.view_position), distance);
-    let alpha = max(mix(0.45, 0.97, thickness), sky_amount(normal, input.view_position)) * globals.sea * sea;
+    let water_light = water_color(body, up, normal, input.view_position);
+    let color = with_haze(mix(water_light, sea_ice_light(up), ice), distance);
+    let water_alpha = max(mix(0.45, 0.97, thickness), sky_amount(normal, input.view_position));
+    let alpha = mix(water_alpha, 1.0, ice) * globals.sea * sea;
     return vec4<f32>(color * alpha, alpha);
 }
