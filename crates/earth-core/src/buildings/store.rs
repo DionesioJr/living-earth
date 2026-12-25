@@ -1,0 +1,160 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::data_file::{DataError, open_layers, region_folders};
+use crate::tile::TileId;
+use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct Building {
+    pub id: String,
+    #[serde(rename = "height")]
+    pub source_height_m: Option<f64>,
+    #[serde(rename = "min_height")]
+    pub clearance_m: Option<f64>,
+    pub rings: Vec<Vec<LongitudeLatitude>>,
+    #[serde(skip)]
+    pub roof: Option<SurfaceColor>,
+    #[serde(skip)]
+    pub facade: Option<SurfaceColor>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(try_from = "String")]
+pub struct SurfaceColor(pub [u8; 3]);
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct BuildingTile {
+    pub buildings: Vec<Building>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BuildingColor {
+    id: String,
+    roof: Option<SurfaceColor>,
+    facade: Option<SurfaceColor>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ColorTile {
+    buildings: Vec<BuildingColor>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ColorMetadata {
+    #[serde(flatten)]
+    pub area: BuildingMetadata,
+    pub image_period: String,
+    pub smallest_roof_m2: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct BuildingMetadata {
+    pub attribution: String,
+    pub level: u8,
+    pub encoding: String,
+    pub bounds: [f64; 4],
+}
+
+pub struct BuildingStore {
+    layers: Vec<(PathBuf, BuildingMetadata)>,
+    colors: Vec<(PathBuf, ColorMetadata)>,
+}
+
+impl TryFrom<String> for SurfaceColor {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        let value = text
+            .strip_prefix('#')
+            .filter(|digits| {
+                digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+            })
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+            .ok_or_else(|| format!("cor inválida: {text}"))?;
+        let [_, red, green, blue] = value.to_be_bytes();
+        Ok(Self([red, green, blue]))
+    }
+}
+
+impl BuildingMetadata {
+    pub fn contains(&self, latitude: f64, longitude: f64) -> bool {
+        let [west, south, east, north] = self.bounds;
+        (west..=east).contains(&longitude) && (south..=north).contains(&latitude)
+    }
+
+    fn touches(&self, tile: TileId) -> bool {
+        let [west, south, east, north] = self.bounds;
+        let area = tile.bounds();
+        tile.level == self.level
+            && west < area.east()
+            && area.west < east
+            && south < area.north
+            && area.south() < north
+    }
+}
+
+impl BuildingStore {
+    pub fn open(regions: &Path) -> Result<Self, DataError> {
+        Ok(Self {
+            layers: open_layers(
+                region_folders(regions, "buildings")?,
+                |metadata: &BuildingMetadata| encoding_problem(&metadata.encoding),
+            )?,
+            colors: open_layers(
+                region_folders(regions, "building_colors")?,
+                |metadata: &ColorMetadata| encoding_problem(&metadata.area.encoding),
+            )?,
+        })
+    }
+
+    pub fn metadata(&self) -> impl Iterator<Item = &BuildingMetadata> {
+        self.layers.iter().map(|(_, metadata)| metadata)
+    }
+
+    pub fn color_metadata(&self) -> impl Iterator<Item = &ColorMetadata> {
+        self.colors.iter().map(|(_, metadata)| metadata)
+    }
+
+    pub fn covers(&self, tile: TileId) -> bool {
+        self.metadata().any(|metadata| metadata.touches(tile))
+    }
+
+    pub fn load(&self, tile: TileId) -> Result<BuildingTile, DataError> {
+        let mut merged = BuildingTile::default();
+        for (folder, metadata) in &self.layers {
+            if metadata.touches(tile)
+                && let Some(found) = read_tile::<BuildingTile>(folder, tile)?
+            {
+                merged.buildings.extend(found.buildings);
+            }
+        }
+        self.paint(tile, &mut merged.buildings)?;
+        Ok(merged)
+    }
+
+    fn paint(&self, tile: TileId, buildings: &mut [Building]) -> Result<(), DataError> {
+        let mut found = HashMap::new();
+        for (folder, metadata) in &self.colors {
+            if metadata.area.touches(tile)
+                && let Some(colors) = read_tile::<ColorTile>(folder, tile)?
+            {
+                found.extend(
+                    colors
+                        .buildings
+                        .into_iter()
+                        .map(|color| (color.id.clone(), color)),
+                );
+            }
+        }
+        for building in buildings {
+            if let Some(color) = found.get(&building.id) {
+                building.roof = color.roof;
+                building.facade = color.facade;
+            }
+        }
+        Ok(())
+    }
+}
