@@ -16,6 +16,12 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Padrões e convenções em inglês, incluindo o escopo dos commits (`core`, `viewer`, `terrain`).
 - Textos que o usuário vê na tela continuam em português do Brasil.
 
+## Tamanho dos arquivos
+
+- Nenhum arquivo de código passa de 500 linhas, contando os testes. Passou disso, é sinal de responsabilidades misturadas: separar por assunto, não cortar no meio só para caber.
+- Vale para arquivo novo e para arquivo alterado. Toda tarefa delegada leva esta regra no pedido, e a conferência antes do commit mede o tamanho.
+- Os que já passavam do limite em 25/12/2026 estão no débito técnico do [`backlog.md`](./backlog.md) até serem separados.
+
 ## Git
 
 - Só código e documentação entram no Git. Dados baixados ou gerados (`data/`) ficam apenas na pasta do jogo.
