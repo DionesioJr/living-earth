@@ -5,6 +5,7 @@
 import argparse
 import json
 import zlib
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -15,7 +16,8 @@ from build import CLASSES, GLOBAL_LEVELS, GLOBAL_OUTPUT
 from paths import CLASSIFIED, COPERNICUS, DATA
 from sources import (
     GEBCO_ROWS, LAND, OCEAN, TILE_CELLS, WBM_PIXELS, WORKERS,
-    Source, cell_name, classified_source, copernicus_source, region_names, region_terrain,
+    Source, cell_name, classified_source, copernicus_source, region_heights, region_names, region_terrain, shoreline_path,
+    shoreline_source,
 )
 
 SAMPLES = TILE_CELLS + 1
@@ -122,7 +124,14 @@ def counted_class(source: Source, level: int, row: int, column: int, height: int
     return {int(value): float(weights[pixels == value].sum()) for value in np.unique(pixels)}
 
 
-def check_random_nodes(root: Path, source: Source, tiles: dict[int, list[tuple[int, int]]], height: int | None) -> bool:
+def dominant(source: Source, level: int, row: int, column: int, height: int | None, value: int) -> bool:
+    areas = counted_class(source, level, row, column, height)
+    return areas.get(value, 0) >= max(areas.values()) - 1e-9
+
+
+def check_random_nodes(
+    root: Path, source: Source, tiles: dict[int, list[tuple[int, int]]], height: int | None, kept_original: Callable | None = None
+) -> bool:
     generator = np.random.default_rng(2026)
     checked = mixed = wrong = 0
     for level, group in tiles.items():
@@ -137,10 +146,12 @@ def check_random_nodes(root: Path, source: Source, tiles: dict[int, list[tuple[i
                 row, column = changes[generator.integers(len(changes))]
             else:
                 row, column = generator.integers(SAMPLES, size=2)
-            areas = counted_class(source, level, y * TILE_CELLS + int(row), x * TILE_CELLS + int(column), height)
+            node = y * TILE_CELLS + int(row), x * TILE_CELLS + int(column)
+            value = int(samples[row, column])
             checked += 1
-            mixed += len(areas) > 1
-            wrong += areas.get(int(samples[row, column]), 0) < max(areas.values()) - 1e-9
+            mixed += len(counted_class(source, level, *node, height)) > 1
+            if not dominant(source, level, *node, height, value):
+                wrong += not (kept_original and kept_original(level, x, y, int(row), int(column), value))
     print(f"Classe mais frequente recontada na fonte: {checked} nós, {mixed} com mistura, {wrong} errados", flush=True)
     return wrong == 0
 
@@ -212,15 +223,24 @@ def verify_global(levels: list[int], samples_source: bool) -> bool:
     return all(results)
 
 
-def verify_region(name: str) -> bool:
+def verify_region(name: str, regions: Path) -> bool:
     print(f"Região {name}", flush=True)
-    root = DATA / "regions" / name / "water"
+    root = regions / name / "water"
     metadata = json.loads((root / "metadata.json").read_text())
     terrain, tiles = region_terrain(name)
     results = [all(metadata[key] == terrain[key] for key in ("min_level", "max_level", "bounds", "tile_samples"))]
     results += [check_level(root, level, set(group), False) for level, group in tiles.items()]
-    source, absent = copernicus_source(tiles)
-    results.append(check_random_nodes(root, source, tiles, None))
+    original, absent = copernicus_source(tiles)
+    source = shoreline_source(name, original) if shoreline_path(name).exists() else original
+
+    def kept_original(level: int, x: int, y: int, row: int, column: int, value: int) -> bool:
+        node = y * TILE_CELLS + row, x * TILE_CELLS + column
+        areas = counted_class(source, level, *node, None)
+        touches_inland = value not in (LAND, OCEAN) or max(areas, key=areas.get) not in (LAND, OCEAN)
+        submerged = value == OCEAN and region_heights(name, level, x, y)[row, column] < 0
+        return bool(touches_inland or submerged) and dominant(original, level, *node, None, value)
+
+    results.append(check_random_nodes(root, source, tiles, None, kept_original))
     report_places(root, sorted(tiles), source, REGION_PLACES.get(name, {}))
     results.append(check_low_land(name, root, tiles))
     if CLASSIFIED.exists():
@@ -232,11 +252,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Verifica as máscaras de água publicadas.")
     parser.add_argument("targets", nargs="*", help="global ou nome da região; vazio verifica tudo")
     parser.add_argument("--levels", type=int, nargs="*", default=list(GLOBAL_LEVELS), help="níveis globais")
+    parser.add_argument("--regions-output", type=Path, default=DATA / "regions", help="pasta das regiões verificadas")
     parser.add_argument("--skip-source", action="store_true", help="não compara o global com a fonte")
     options = parser.parse_args()
     with rasterio.Env(GDAL_CACHEMAX=128):
         results = [
-            verify_global(options.levels, not options.skip_source) if target == "global" else verify_region(target)
+            verify_global(options.levels, not options.skip_source) if target == "global" else verify_region(target, options.regions_output)
             for target in options.targets or ["global", *region_names()]
         ]
     if not all(results):

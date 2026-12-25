@@ -17,7 +17,8 @@ import rasterio
 from paths import DATA
 from sources import (
     LAKE, LAND, OCEAN, RIVER, TILE_CELLS, UNKNOWN, WORKERS,
-    Source, classified_source, copernicus_source, region_names, region_terrain,
+    Source, classified_source, copernicus_source, region_heights, region_names, region_terrain, shoreline_path,
+    shoreline_source,
 )
 
 GLOBAL_LEVELS = range(8)
@@ -43,6 +44,34 @@ REGION_METADATA = {
         "for any use of the Copernicus WorldDEM-30."
     ),
 }
+
+
+def region_metadata(name: str) -> dict:
+    path = shoreline_path(name)
+    if not path.exists():
+        return REGION_METADATA
+    with rasterio.open(path) as dataset:
+        tags = dataset.tags()
+    scenes = json.loads(tags["scenes"])
+    years = sorted({scene["taken"][:4] for scene in scenes})
+    return {
+        "source": (
+            f"{REGION_METADATA['source']}; the line between land and ocean was replaced by the median waterline of "
+            f"{len(scenes)} Sentinel-2 L2A dates (NDWI of bands B03 and B08 above 0.05 in at least half of the clear "
+            "observations); OpenStreetMap coastline confirms detached rocks and breakwaters; rivers and lakes are "
+            "unchanged"
+        ),
+        "attribution": (
+            f"{REGION_METADATA['attribution']} Contains modified Copernicus Sentinel data {years[0]}-{years[-1]}. "
+            "© OpenStreetMap contributors"
+        ),
+        "license": (
+            "Copernicus WorldDEM-30: free licence with the attribution above; Copernicus Sentinel data: free, full and "
+            "open access with attribution, https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice; "
+            "OpenStreetMap: ODbL 1.0, https://www.openstreetmap.org/copyright"
+        ),
+        "data_timestamp": {"sentinel_2": scenes, "openstreetmap": tags["openstreetmap"]},
+    }
 
 
 def overlap_weights(low: np.ndarray, high: np.ndarray, pixel_count: int) -> np.ndarray:
@@ -82,7 +111,7 @@ def publish_tile(output: Path, level: int, x: int, y: int, samples: np.ndarray) 
 
 def publish_metadata(output: Path, metadata: dict) -> None:
     write_atomically(output / "metadata.json", (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode())
-    print(f"{output.relative_to(DATA)}/metadata.json publicado", flush=True)
+    print(f"{output}/metadata.json publicado", flush=True)
 
 
 def build_global() -> None:
@@ -116,10 +145,11 @@ def build_global() -> None:
     publish_metadata(GLOBAL_OUTPUT, GLOBAL_METADATA | levels | FORMAT)
 
 
-def build_region(name: str) -> None:
+def build_region(name: str, regions: Path, dry_sea_floor: bool) -> None:
     terrain, tiles = region_terrain(name)
-    source, _ = copernicus_source(tiles)
-    output = DATA / "regions" / name / "water"
+    original, _ = copernicus_source(tiles)
+    corrected = shoreline_source(name, original) if shoreline_path(name).exists() else None
+    output = regions / name / "water"
 
     for level, group in tiles.items():
 
@@ -128,22 +158,37 @@ def build_region(name: str) -> None:
             row_nodes = np.arange(y * TILE_CELLS, (y + 1) * TILE_CELLS + 1)
             column_nodes = np.arange(x * TILE_CELLS, (x + 1) * TILE_CELLS + 1)
             (output / str(level) / str(x)).mkdir(parents=True, exist_ok=True)
-            return publish_tile(output, level, x, y, most_frequent(source, level, row_nodes, column_nodes, None))
+            samples = most_frequent(original, level, row_nodes, column_nodes, None)
+            if corrected:
+                before, samples = samples, most_frequent(corrected, level, row_nodes, column_nodes, None)
+                replaced = np.isin(before, (LAND, OCEAN)) & np.isin(samples, (LAND, OCEAN))
+                if not dry_sea_floor:
+                    replaced &= (samples == OCEAN) | (before == LAND) | (region_heights(name, level, x, y) >= 0)
+                samples = np.where(replaced, samples, before)
+            return publish_tile(output, level, x, y, samples)
 
         with ThreadPoolExecutor(WORKERS) as pool:
             size = sum(pool.map(publish, group))
         print(f"{name}, nível {level}: {len(group)} blocos, {size / 1e6:.2f} MB", flush=True)
     levels = {key: terrain[key] for key in ("min_level", "max_level")}
-    publish_metadata(output, REGION_METADATA | levels | FORMAT | {"bounds": terrain["bounds"]})
+    metadata = region_metadata(name)
+    if corrected:
+        metadata["sand_over_sea_floor"] = "land" if dry_sea_floor else "ocean where the published terrain is below 0 m"
+    publish_metadata(output, metadata | levels | FORMAT | {"bounds": terrain["bounds"]})
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera as máscaras de água globais e regionais.")
     parser.add_argument("targets", nargs="*", help="global ou nome da região; vazio gera tudo")
-    targets = parser.parse_args().targets or ["global", *region_names()]
+    parser.add_argument("--regions-output", type=Path, default=DATA / "regions", help="pasta onde gravar as regiões")
+    parser.add_argument(
+        "--dry-sea-floor", action="store_true", help="devolve à terra também a areia que o relevo publicado traz abaixo de 0 m"
+    )
+    options = parser.parse_args()
+    targets = options.targets or ["global", *region_names()]
     with rasterio.Env(GDAL_CACHEMAX=128):
         for target in targets:
-            build_global() if target == "global" else build_region(target)
+            build_global() if target == "global" else build_region(target, options.regions_output, options.dry_sea_floor)
 
 
 if __name__ == "__main__":

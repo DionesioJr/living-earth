@@ -2,6 +2,7 @@ import json
 import math
 import threading
 import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,8 @@ GEBCO_ROWS, GEBCO_COLUMNS = 43200, 86400
 GEBCO_FILE_CELLS = 21600
 GEBCO_CELLS_PER_DEGREE = 240
 WBM_PIXELS = 3600
+SHORELINE_REFINEMENT = 3
+SHORELINE_UNCHANGED = 254
 
 
 @dataclass(frozen=True)
@@ -127,3 +130,41 @@ def copernicus_source(tiles: dict[int, list[tuple[int, int]]]) -> tuple[Source, 
 
     source = Source(read, WBM_PIXELS, 0.5 - (90 - north) * WBM_PIXELS, 0.5 - (180 + west) * WBM_PIXELS)
     return source, absent
+
+
+def shoreline_path(name: str) -> Path:
+    return DATA / "regions" / name / "water" / "shoreline.tif"
+
+
+def shoreline_source(name: str, original: Source) -> Source:
+    scale = SHORELINE_REFINEMENT
+    row_offset, column_offset = original.row_offset * scale, original.column_offset * scale
+    pixels_per_degree = original.pixels_per_degree * scale
+    with rasterio.open(shoreline_path(name)) as dataset:
+        corrected = dataset.read(1)
+        west, north = dataset.transform * (0, 0)
+    first_row = round((90 - north) * pixels_per_degree + row_offset)
+    first_column = round((west + 180) * pixels_per_degree + column_offset)
+
+    def read(top: int, bottom: int, left: int, right: int) -> np.ndarray:
+        coarse_top, coarse_left = top // scale, left // scale
+        coarse = original.read(coarse_top, -(-bottom // scale), coarse_left, -(-right // scale))
+        fine = coarse.repeat(scale, axis=0).repeat(scale, axis=1)
+        inside = top - coarse_top * scale, left - coarse_left * scale
+        pixels = fine[inside[0] : inside[0] + bottom - top, inside[1] : inside[1] + right - left]
+        rows = slice(max(top, first_row), min(bottom, first_row + corrected.shape[0]))
+        columns = slice(max(left, first_column), min(right, first_column + corrected.shape[1]))
+        if rows.start < rows.stop and columns.start < columns.stop:
+            patch = corrected[
+                rows.start - first_row : rows.stop - first_row, columns.start - first_column : columns.stop - first_column
+            ]
+            target = pixels[rows.start - top : rows.stop - top, columns.start - left : columns.stop - left]
+            np.copyto(target, patch, where=patch != SHORELINE_UNCHANGED)
+        return pixels
+
+    return Source(read, pixels_per_degree, row_offset, column_offset)
+
+
+def region_heights(name: str, level: int, x: int, y: int) -> np.ndarray:
+    content = (DATA / "regions" / name / "terrain" / str(level) / str(x) / f"{y}.bin").read_bytes()
+    return np.frombuffer(zlib.decompress(content), "<i2").reshape(TILE_CELLS + 1, TILE_CELLS + 1)
