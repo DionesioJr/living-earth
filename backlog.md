@@ -15,6 +15,8 @@
 |---|---|---|---|---|
 | Árvores mais detalhadas (item 30) | Ubuntu | `Earth trees hd`, Sonnet médio | Iniciado | Folhas e troncos de fotos reais, copas com mais galhos, juntar |
 | Praças e parques do Recife (item 45) | Debian | `Earth recife squares`, Sonnet médio | Iniciado | Praças conhecidas primeiro, depois as 499 da Prefeitura, juntar |
+| Câmera sem atravessar prédios (item 49) | Debian | `Earth camera physics`, Sonnet médio | Iniciado | Colisão, testes e juntar |
+| Prédios em volta do Marco Zero (item 50) | Debian | `Earth marco buildings`, Sonnet médio | Iniciado | Regra do casario, prédio por prédio, e juntar |
 
 ## Na tela
 
