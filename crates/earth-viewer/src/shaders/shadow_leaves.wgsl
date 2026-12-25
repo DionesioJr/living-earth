@@ -1,8 +1,8 @@
+
 @fragment
 fn fragment_shadow(input: VertexOutput) {
-    let texel = textureSample(leaves, leaves_sampler, input.uv);
-    let material = input.traits.x;
-    if material != WOOD && material != MASS && texel.a < 0.5 {
+    let texel = textureSample(leaf_color, leaf_sampler, input.uv, i32(input.traits.y));
+    if input.traits.x == LEAF && texel.a < 0.5 {
         discard;
     }
 }

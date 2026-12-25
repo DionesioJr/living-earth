@@ -1,0 +1,11 @@
+Tree textures in assets/vegetation, composed from photographed and scanned sources.
+
+Poly Haven (https://polyhaven.com), CC0 1.0 Universal, https://polyhaven.com/license
+Leaf textures of the models jacaranda_tree and island_tree_01.
+Bark textures bark_brown_02, japanese_zelkova_bark, bark_platanus and palm_tree_bark.
+
+ambientCG (https://ambientcg.com), CC0 1.0 Universal, https://docs.ambientcg.com/license/
+LeafSet003, LeafSet013, LeafSet018 and LeafSet022.
+
+Changes: leaves cut out, rotated, scaled, recoloured and arranged on drawn twigs
+(one 1024 px cell per species, colour with alpha and normal map); bark resized to 1024 px.

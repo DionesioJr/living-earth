@@ -25,7 +25,7 @@ use crate::layers::stars::{StarFrame, StarLayer};
 use crate::layers::streets::{StreetLayer, StreetRibbons};
 use crate::layers::tiles::{TileGrids, TileMesh};
 use crate::layers::upscaling::Upscaling;
-use crate::layers::vegetation::{TreeCluster, VegetationLayer};
+use crate::layers::vegetation::{TreeCluster, TreeView, VegetationLayer};
 use crate::layers::water::{WaterLayer, Waves};
 use crate::layers::{PipelineFactory, SAMPLES, attachments};
 
@@ -608,8 +608,14 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
+            let trees = TreeView {
+                pose,
+                aspect,
+                render_scale: frame.render_scale,
+                exaggeration: frame.exaggeration,
+            };
             self.vegetation
-                .draw(gpu, &mut pass, pose, aspect, &frame.vegetation);
+                .draw(gpu, &mut pass, &trees, &frame.vegetation);
             self.bodies.draw_solids(gpu, &mut pass, &frame.bodies);
             if environment.sky > MIN_VISIBLE_AMOUNT {
                 self.sky.draw(&mut pass);

@@ -567,6 +567,7 @@ impl Viewer {
             }
         }
         if self.vegetation.drawn().next().is_some() {
+            credits.push(crate::layers::vegetation::CREDIT.to_owned());
             for metadata in self.vegetation.source().metadata() {
                 if metadata.contains(latitude, longitude) {
                     credits.push(metadata.attribution.to_string());
