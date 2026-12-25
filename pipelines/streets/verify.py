@@ -67,6 +67,11 @@ def is_in_tile(point: Point, x: int, y: int) -> bool:
     return -margin <= column <= 1 + margin and -margin <= row <= 1 + margin
 
 
+def without_start(marks: dict) -> dict:
+    kept = {key: value for key, value in marks.items() if key != "paint_from_m"}
+    return kept | {"painted": "paint_from_m" in marks}
+
+
 class Published:
     def __init__(self, output: Path, tracked_names: set[str]):
         self.lengths = defaultdict(float)
@@ -75,6 +80,7 @@ class Published:
         self.named_points = defaultdict(set)
         self.name_lengths = Counter()
         self.places = {}
+        self.marks = {}
         self.tiles = self.pieces = self.outside = self.empty = 0
         for path in output.glob("*/*.bin"):
             x, y = int(path.parent.name), int(path.stem)
@@ -91,6 +97,7 @@ class Published:
         points = [tuple(point) for point in street["points"]]
         length = sum(distance(*segment) for segment in pairwise(points))
         self.pieces += 1
+        self.marks[street["id"]] = without_start(street.get("marks", {}))
         self.outside += sum(not is_in_tile(point, x, y) for point in points)
         self.lengths[street["id"]] += length
         self.class_lengths[street["class"]] += length
@@ -137,7 +144,8 @@ def verify(region: str) -> bool:
     print(f"{region}: {published.tiles} blocos, {published.pieces} trechos, dados de {metadata['data_timestamp']}")
 
     source_lengths, source_counts, whole = Counter(), Counter(), 0.0
-    named = lost = loose = 0
+    named = lost = loose = wrong_marks = 0
+    tagged = Counter()
     source_places = []
     worst = 0.0
     for kind, feature in read_features(source_path(region)):
@@ -152,6 +160,10 @@ def verify(region: str) -> bool:
         source_lengths[feature["class"]] += length
         source_counts[feature["class"]] += 1
         named += feature["name"] is not None
+        tagged.update(without_start(feature["marks"]).keys() - {"painted"})
+        tagged.update(["painted"] if "paint_from_m" in feature["marks"] else [])
+        if feature["id"] in published.marks:
+            wrong_marks += published.marks[feature["id"]] != without_start(feature["marks"])
         difference = abs(length - published.lengths.get(feature["id"], 0.0))
         worst = max(worst, difference)
         lost += difference > LENGTH_TOLERANCE_METRES
@@ -169,10 +181,12 @@ def verify(region: str) -> bool:
     print(f"Diferença total {after - before:+.3f} m, maior diferença por via {worst * 1e3:.2f} mm")
     print(f"Comprimento das vias inteiras, com o que sai da região: {whole / 1e3:.3f} km")
     print(f"Vias com nome: {named} de {source_counts.total()}")
+    print(f"Vias com marcação de dados: {dict(tagged)}")
     print(f"Tipos de lugar: {dict(Counter(kind for kind, _ in published.places))}")
 
     checks = {
         "vias com comprimento perdido": lost,
+        "vias com marcação diferente da fonte": wrong_marks,
         "pontas soltas no recorte": loose,
         "pontos fora do bloco": published.outside,
         "blocos vazios": published.empty,

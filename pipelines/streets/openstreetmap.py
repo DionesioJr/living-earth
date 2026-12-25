@@ -9,6 +9,41 @@ from regions import SETTLEMENT_KINDS
 
 ONEWAY_JUNCTIONS = ("roundabout", "circular")
 METRES = re.compile(r"(\d+(?:[.,]\d+)?)\s*m?")
+PAINTED_CLASSES = (
+    "motorway",
+    "motorway_link",
+    "trunk",
+    "trunk_link",
+    "primary",
+    "primary_link",
+    "secondary",
+    "secondary_link",
+    "tertiary",
+    "tertiary_link",
+    "unclassified",
+    "residential",
+    "busway",
+    "road",
+)
+UNPAINTABLE_SURFACES = (
+    "unpaved",
+    "compacted",
+    "dirt",
+    "earth",
+    "ground",
+    "mud",
+    "sand",
+    "grass",
+    "gravel",
+    "fine_gravel",
+    "pebblestone",
+    "sett",
+    "cobblestone",
+    "unhewn_cobblestone",
+    "paving_stones",
+    "wood",
+)
+LANE_KEYS = {"lanes": "lanes", "lanes:forward": "lanes_forward", "lanes:backward": "lanes_backward"}
 
 
 def parse_width(value: str | None) -> float | None:
@@ -24,6 +59,45 @@ def is_oneway(tags: dict[str, str]) -> bool:
     if "oneway" in tags:
         return tags["oneway"] in ("yes", "true", "1", "-1")
     return tags.get("junction") in ONEWAY_JUNCTIONS or tags["highway"] == "motorway"
+
+
+def parse_sidewalk(tags: dict[str, str]) -> str | None:
+    value = tags.get("sidewalk")
+    left = value in ("both", "left") or "yes" in (tags.get("sidewalk:both"), tags.get("sidewalk:left"))
+    right = value in ("both", "right") or "yes" in (tags.get("sidewalk:both"), tags.get("sidewalk:right"))
+    if left and right:
+        return "both"
+    return "left" if left else "right" if right else None
+
+
+def is_paintable(tags: dict[str, str]) -> bool:
+    return (
+        tags["highway"] in PAINTED_CLASSES
+        and tags.get("tunnel", "no") == "no"
+        and tags.get("surface") not in UNPAINTABLE_SURFACES
+        and tags.get("lane_markings") != "no"
+        and tags.get("oneway") not in ("reversible", "alternating")
+    )
+
+
+def to_marks(tags: dict[str, str]) -> dict:
+    marks = {}
+    for key, name in LANE_KEYS.items():
+        value = tags.get(key, "")
+        if re.fullmatch(r"[1-9]", value):
+            marks[name] = int(value)
+    if "turn:lanes" in tags:
+        marks["turn_lanes"] = tags["turn:lanes"]
+    sidewalk = parse_sidewalk(tags)
+    if sidewalk:
+        marks["sidewalk"] = sidewalk
+    if tags.get("oneway") == "-1":
+        marks.pop("turn_lanes", None)
+        if sidewalk in ("left", "right"):
+            marks["sidewalk"] = "left" if sidewalk == "right" else "right"
+    if is_paintable(tags):
+        marks["paint_from_m"] = 0.0
+    return marks
 
 
 def to_point(element: ElementTree.Element) -> Point:
@@ -42,6 +116,7 @@ def to_street(way: ElementTree.Element, tags: dict[str, str]) -> dict:
         "layer": parse_layer(tags.get("layer")),
         "width": parse_width(tags.get("width")),
         "points": points[::-1] if tags.get("oneway") == "-1" else points,
+        "marks": to_marks(tags),
     }
 
 

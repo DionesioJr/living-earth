@@ -30,6 +30,17 @@ PLACE_PRIORITY = (
     "peak",
 )
 DUPLICATE_PLACE_METRES = 2_000.0
+EQUATORIAL_RADIUS = 6_378_137.0
+ECCENTRICITY_SQUARED = 0.00669437999014
+MARKING_DEFAULTS = {
+    "manual": "CONTRAN, Manual Brasileiro de Sinalização de Trânsito, volume IV",
+    "line_width_m": {"urban": 0.10, "motorway_and_trunk": 0.15},
+    "dash_and_gap_m": {"urban": [2, 4], "motorway_and_trunk": [3, 9]},
+    "arrow_length_m": {"urban": 5.0, "motorway_and_trunk": 7.5},
+    "arrow_spacing_m": {"urban": 30, "motorway_and_trunk": 50},
+    "narrowest_lane_m": 2.7,
+    "sidewalk_width_m": {"value": 1.2, "source": "ABNT NBR 9050, faixa livre mínima"},
+}
 
 Tile = tuple[int, int]
 Bounds = tuple[float, float, float, float]
@@ -75,9 +86,19 @@ def split_segment(start: Point, end: Point, bounds: Bounds) -> list[tuple[Point,
     return parts
 
 
-def clip(points: list[Point], bounds: Bounds) -> list[tuple[Tile, list[Point]]]:
+def ground_metres(start: Point, end: Point) -> float:
+    latitude = math.radians((start[1] + end[1]) / 2)
+    shrink = 1 - ECCENTRICITY_SQUARED * math.sin(latitude) ** 2
+    prime = EQUATORIAL_RADIUS / math.sqrt(shrink)
+    meridian = prime * (1 - ECCENTRICITY_SQUARED) / shrink
+    east = math.radians(end[0] - start[0]) * prime * math.cos(latitude)
+    return math.hypot(east, math.radians(end[1] - start[1]) * meridian)
+
+
+def clip(points: list[Point], bounds: Bounds) -> list[tuple[Tile, list[Point], float]]:
     pieces = []
     current = None
+    walked = 0.0
     for start, end in pairwise(points):
         for first, last, tile in split_segment(start, end, bounds):
             if first == last:
@@ -85,7 +106,8 @@ def clip(points: list[Point], bounds: Bounds) -> list[tuple[Tile, list[Point]]]:
             if tile is not None and tile == current:
                 pieces[-1][1].append(last)
             elif tile is not None:
-                pieces.append((tile, [first, last]))
+                pieces.append((tile, [first, last], walked))
+            walked += ground_metres(first, last)
             current = tile
     return pieces
 
@@ -118,8 +140,12 @@ def collect_tiles(source: Path, bounds: Bounds) -> tuple[dict[Tile, dict[str, li
             if is_inside(feature["point"], bounds):
                 places.append(feature)
             continue
-        for tile, points in clip(feature["points"], bounds):
-            tiles[tile]["streets"].append(encode(feature | {"points": points}))
+        for tile, points, start in clip(feature["points"], bounds):
+            marks = feature["marks"]
+            if "paint_from_m" in marks:
+                marks = marks | {"paint_from_m": round(start, 2)}
+            piece = {key: value for key, value in feature.items() if key != "marks"} | {"points": points}
+            tiles[tile]["streets"].append(encode(piece | ({"marks": marks} if marks else {})))
             classes.add(feature["class"])
     for place in remove_duplicate_places(places):
         tiles[tile_of(*place["point"])]["places"].append(encode(place))
@@ -164,6 +190,7 @@ def main() -> None:
         "encoding": "zlib-json",
         "bounds": bounds,
         "classes": sorted(classes),
+        "marking_defaults": MARKING_DEFAULTS,
     }
     write_atomically(output / "metadata.json", (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode())
     print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, dados de {metadata['data_timestamp']}", flush=True)
