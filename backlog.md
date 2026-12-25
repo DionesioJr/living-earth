@@ -14,7 +14,7 @@
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
 | Árvores mais detalhadas (item 30) | Ubuntu | `Earth trees hd`, Sonnet médio | Iniciado | Folhas e troncos de fotos reais, copas com mais galhos, juntar |
-| Praças e parques do Recife (item 45) | A de menor uso | `Earth recife squares`, Sonnet médio | Iniciado | Praças conhecidas primeiro, depois as 499 da Prefeitura, juntar |
+| Praças e parques do Recife (item 45) | Debian | `Earth recife squares`, Sonnet médio | Iniciado | Praças conhecidas primeiro, depois as 499 da Prefeitura, juntar |
 
 ## Na tela
 
