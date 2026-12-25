@@ -18,6 +18,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 ## Git
 
 - Só código e documentação entram no Git. Dados baixados ou gerados (`data/`) ficam apenas na pasta do jogo.
+- Alteração concluída e que passou na verificação pode ter o commit feito sem pedir autorização. Em andamento, sem verificar ou com falha, não entra. Vale só para commit: push e branch continuam dependendo de pedido. Esta regra prevalece sobre a confirmação exigida pela skill smart-commit.
 
 ## Nomes de pastas
 
