@@ -12,6 +12,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Quem coordena não controla a voz. Se uma chamada começar com outra voz, repetir os três passos acima para a assistente da chamada na primeira resposta.
 - Em chamada, contar sempre em voz alta o que apareceu na tela, em resumo, sem pedir que o usuário leia.
 - Não abrir o mapa (janela do programa) sem o usuário pedir.
+- Não iniciar tarefa nova sem o usuário pedir, mesmo que ela seja a próxima da fila. O que já está em execução vai até o fim, com conferência e commit. Pedido em 25/12/2026.
 
 ## Idioma do código
 
