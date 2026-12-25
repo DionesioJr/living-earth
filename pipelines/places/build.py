@@ -255,11 +255,7 @@ def remove_repeated(places: Iterable[dict], limit_km: float, same_country: bool 
     kept, identifiers, nearby = [], set(), defaultdict(NearbyIndex)
     for place in places:
         index = nearby[normalize(place["name"]), place["country"] if same_country else None]
-        if place["kind"] == "ocean":
-            repeated = any(other["name"] == place["name"] for other in kept)
-        else:
-            repeated = any(index.find(place["point"], limit_km))
-        if not repeated:
+        if not any(index.find(place["point"], limit_km)):
             place["id"] = -place["id"] if place["id"] in identifiers else place["id"]
             identifiers.add(place["id"])
             index.add(place["point"], place)

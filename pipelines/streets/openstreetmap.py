@@ -4,9 +4,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from xml.etree import ElementTree
 
+from geography import Point
 from regions import SETTLEMENT_KINDS
 
-Point = tuple[float, float]
 ONEWAY_JUNCTIONS = ("roundabout", "circular")
 METRES = re.compile(r"(\d+(?:[.,]\d+)?)\s*m?")
 

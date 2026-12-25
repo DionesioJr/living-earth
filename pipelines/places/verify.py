@@ -24,6 +24,9 @@ LANDMARKS = (
     ("Tóquio", SETTLEMENTS, "JP", (139.69, 35.69), 15),
     ("Moscou", SETTLEMENTS, "RU", (37.62, 55.75), 15),
     ("Oceano Atlântico", {"ocean"}, None, (-25.0, -15.0), 3000),
+    ("Oceano Atlântico", {"ocean"}, None, (-40.0, 40.0), 3000),
+    ("Oceano Pacífico", {"ocean"}, None, (-120.0, -30.0), 3000),
+    ("Oceano Pacífico", {"ocean"}, None, (-150.0, 35.0), 3000),
 )
 
 

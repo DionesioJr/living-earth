@@ -4,16 +4,16 @@
 # ///
 import argparse
 import json
-import math
 import zlib
 from collections import Counter, defaultdict
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 
-from openstreetmap import Point, read_features
+from build import DUPLICATE_PLACE_METRES, PLACE_PRIORITY
+from geography import Point, distance
+from openstreetmap import read_features
 from regions import REGIONS, output_path, source_path
 
-EARTH_RADIUS = 6_371_008.8
 TILE_DEGREES = 180 / 2**14
 ROUNDING_DEGREES = 1e-7
 LENGTH_TOLERANCE_METRES = 0.05
@@ -33,14 +33,6 @@ AIRPORTS = {
     "recife": ("Guararapes", (-34.9236, -8.1264)),
     "fernando_de_noronha": ("Noronha", (-32.4233, -3.8549)),
 }
-
-
-def distance(start: Point, end: Point) -> float:
-    west, south, east, north = map(math.radians, (*start, *end))
-    chord = (
-        math.sin((north - south) / 2) ** 2 + math.cos(south) * math.cos(north) * math.sin((east - west) / 2) ** 2
-    )
-    return 2 * EARTH_RADIUS * math.asin(math.sqrt(chord))
 
 
 def length_inside(start: Point, end: Point, bounds: tuple[float, float, float, float]) -> float:
@@ -108,6 +100,35 @@ class Published:
             self.name_lengths[street["name"]] += length
 
 
+def is_represented(place: dict, namesakes: list[dict]) -> bool:
+    return any(
+        distance(place["point"], other["point"]) < DUPLICATE_PLACE_METRES
+        and PLACE_PRIORITY.index(other["kind"]) <= PLACE_PRIORITY.index(place["kind"])
+        for other in namesakes
+    )
+
+
+def check_places(source: list[dict], published: dict[tuple[str, int], dict]) -> dict[str, int]:
+    by_name = defaultdict(list)
+    for place in published.values():
+        by_name[place["name"]].append(place)
+    sources = {(place["kind"], place["id"]): place for place in source}
+    removed = [place for key, place in sources.items() if key not in published]
+    print(f"Lugares: {len(published)} de {len(source)}, {len(removed)} repetidos retirados")
+    return {
+        "lugares perdidos": sum(not is_represented(place, by_name[place["name"]]) for place in removed),
+        "lugares diferentes da fonte": sum(
+            place["name"] != sources[key]["name"] or tuple(place["point"]) != sources[key]["point"]
+            for key, place in published.items()
+        ),
+        "lugares repetidos": sum(
+            distance(first["point"], second["point"]) < DUPLICATE_PLACE_METRES
+            for namesakes in by_name.values()
+            for first, second in combinations(namesakes, 2)
+        ),
+    }
+
+
 def verify(region: str) -> bool:
     bounds, output = REGIONS[region], output_path(region)
     metadata = json.loads((output / "metadata.json").read_text())
@@ -116,12 +137,14 @@ def verify(region: str) -> bool:
     print(f"{region}: {published.tiles} blocos, {published.pieces} trechos, dados de {metadata['data_timestamp']}")
 
     source_lengths, source_counts, whole = Counter(), Counter(), 0.0
-    named = lost = loose = source_places = 0
+    named = lost = loose = 0
+    source_places = []
     worst = 0.0
     for kind, feature in read_features(source_path(region)):
         if kind == "places":
             west, south, east, north = bounds
-            source_places += west <= feature["point"][0] <= east and south <= feature["point"][1] <= north
+            if west <= feature["point"][0] <= east and south <= feature["point"][1] <= north:
+                source_places.append(feature)
             continue
         points = feature["points"]
         length = sum(length_inside(*segment, bounds) for segment in pairwise(points))
@@ -146,14 +169,14 @@ def verify(region: str) -> bool:
     print(f"Diferença total {after - before:+.3f} m, maior diferença por via {worst * 1e3:.2f} mm")
     print(f"Comprimento das vias inteiras, com o que sai da região: {whole / 1e3:.3f} km")
     print(f"Vias com nome: {named} de {source_counts.total()}")
-    print(f"Lugares: {len(published.places)} de {source_places}, {dict(Counter(kind for kind, _ in published.places))}")
+    print(f"Tipos de lugar: {dict(Counter(kind for kind, _ in published.places))}")
 
     checks = {
         "vias com comprimento perdido": lost,
         "pontas soltas no recorte": loose,
         "pontos fora do bloco": published.outside,
         "blocos vazios": published.empty,
-        "lugares perdidos": source_places - len(published.places),
+        **check_places(source_places, published.places),
         "classes divergentes": len(set(metadata["classes"]) ^ set(published.class_lengths)),
     }
     for name in NAMED_STREETS[region]:

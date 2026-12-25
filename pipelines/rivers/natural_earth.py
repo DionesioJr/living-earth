@@ -1,6 +1,9 @@
 import zipfile
+from collections import Counter
 from collections.abc import Iterator
 from datetime import datetime
+from functools import cache
+from hashlib import blake2b
 
 import shapefile
 from shapely.geometry import shape
@@ -30,19 +33,36 @@ def read_timestamp() -> str:
     return datetime(*max(dates)).date().isoformat()
 
 
+@cache
+def shared_identifiers() -> set[int]:
+    counts = Counter()
+    for layer in NATURAL_EARTH_RIVERS + NATURAL_EARTH_LAKES:
+        with shapefile.Reader(str(natural_earth_path(layer)), encoding="utf-8") as reader:
+            counts.update(int(record["ne_id"]) for record in reader.iterRecords(fields=["ne_id"]))
+    return {identifier for identifier, count in counts.items() if count > 1}
+
+
+def unique_identifier(identifier: int, geometry: BaseGeometry) -> int:
+    if identifier not in shared_identifiers():
+        return identifier
+    digest = blake2b(str(identifier).encode() + geometry.wkb, digest_size=6).digest()
+    return 2**48 + int.from_bytes(digest)
+
+
 def read_layer(layer: str) -> Iterator[tuple[dict, BaseGeometry]]:
     with shapefile.Reader(str(natural_earth_path(layer)), encoding="utf-8") as reader:
         for item in reader.iterShapeRecords():
             if item.shape.shapeType == shapefile.NULL:
                 continue
             record = item.record.as_dict()
+            geometry = shape(item.shape.__geo_interface__)
             properties = {
-                "id": int(record["ne_id"]),
+                "id": unique_identifier(int(record["ne_id"]), geometry),
                 "name": record["name_pt"].strip() or record["name"].strip() or None,
                 "class": CLASSES[record["featurecla"]],
                 "rank": int(record["scalerank"]),
             }
-            yield properties, shape(item.shape.__geo_interface__)
+            yield properties, geometry
 
 
 def read_rivers() -> Iterator[tuple[dict, list[list[tuple[float, float]]]]]:

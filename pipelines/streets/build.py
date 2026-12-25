@@ -10,12 +10,26 @@ from collections import defaultdict
 from itertools import pairwise
 from pathlib import Path
 
-from openstreetmap import Point, read_features, read_timestamp
+from geography import Point, distance
+from openstreetmap import read_features, read_timestamp
 from regions import REGIONS, output_path, source_path
 
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
 DECIMALS = 7
+PLACE_PRIORITY = (
+    "city",
+    "town",
+    "village",
+    "suburb",
+    "quarter",
+    "neighbourhood",
+    "hamlet",
+    "aerodrome",
+    "beach",
+    "peak",
+)
+DUPLICATE_PLACE_METRES = 2_000.0
 
 Tile = tuple[int, int]
 Bounds = tuple[float, float, float, float]
@@ -86,17 +100,29 @@ def encode(feature: dict) -> str:
     return json.dumps(feature, ensure_ascii=False, separators=(",", ":"))
 
 
+def remove_duplicate_places(places: list[dict]) -> list[dict]:
+    kept = defaultdict(list)
+    for place in sorted(places, key=lambda place: (PLACE_PRIORITY.index(place["kind"]), place["id"])):
+        namesakes = kept[place["name"]]
+        if all(distance(place["point"], other["point"]) >= DUPLICATE_PLACE_METRES for other in namesakes):
+            namesakes.append(place)
+    identities = {(place["kind"], place["id"]) for namesakes in kept.values() for place in namesakes}
+    return [place for place in places if (place["kind"], place["id"]) in identities]
+
+
 def collect_tiles(source: Path, bounds: Bounds) -> tuple[dict[Tile, dict[str, list[str]]], set[str]]:
     tiles = defaultdict(lambda: {"streets": [], "places": []})
-    classes = set()
+    classes, places = set(), []
     for kind, feature in read_features(source):
         if kind == "places":
             if is_inside(feature["point"], bounds):
-                tiles[tile_of(*feature["point"])]["places"].append(encode(feature))
+                places.append(feature)
             continue
         for tile, points in clip(feature["points"], bounds):
             tiles[tile]["streets"].append(encode(feature | {"points": points}))
             classes.add(feature["class"])
+    for place in remove_duplicate_places(places):
+        tiles[tile_of(*place["point"])]["places"].append(encode(place))
     return tiles, classes
 
 

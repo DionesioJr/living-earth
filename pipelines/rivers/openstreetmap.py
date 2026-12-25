@@ -1,5 +1,6 @@
 import gzip
 import json
+import re
 from collections.abc import Iterator
 
 from shapely import MultiLineString, Polygon, build_area
@@ -10,6 +11,8 @@ from datasets import openstreetmap_path
 RANKS = {"river": 1, "canal": 2, "stream": 3}
 AREA_CLASSES = ("river", "stream", "canal", "lake", "lagoon", "pond", "reservoir")
 ARTIFICIAL_WATER = ("wastewater", "basin", "pool", "salt_pool", "fountain")
+COVER_TAGS = ("tunnel", "culvert", "covered")
+NEGATIVE_LAYER = re.compile(r"-\d+(?:\.\d+)?")
 
 Line = list[tuple[float, float]]
 
@@ -35,6 +38,14 @@ def is_area(element: dict) -> bool:
     return is_closed and (tags.get("waterway") not in RANKS or tags.get("natural") == "water")
 
 
+def is_underground(tags: dict[str, str]) -> bool:
+    return (
+        any(tags.get(key, "no") != "no" for key in COVER_TAGS)
+        or tags.get("location") == "underground"
+        or NEGATIVE_LAYER.fullmatch(tags.get("layer", "")) is not None
+    )
+
+
 def area_class(tags: dict[str, str]) -> str:
     if tags.get("waterway") == "riverbank":
         return "river"
@@ -52,8 +63,14 @@ def member_lines(relation: dict, *roles: str) -> list[Line]:
     return [to_line(member["geometry"]) for member in relation["members"] if member["role"] in roles]
 
 
-def read_rivers(region: str) -> Iterator[tuple[dict, list[Line]]]:
+def read_open_water(region: str) -> Iterator[dict]:
     for element in read_response(region)["elements"]:
+        if not is_underground(element["tags"]):
+            yield element
+
+
+def read_rivers(region: str) -> Iterator[tuple[dict, list[Line]]]:
+    for element in read_open_water(region):
         waterway = element["tags"].get("waterway")
         if not is_area(element) and waterway in RANKS:
             properties = {"class": waterway, "rank": RANKS[waterway]}
@@ -61,7 +78,7 @@ def read_rivers(region: str) -> Iterator[tuple[dict, list[Line]]]:
 
 
 def read_area_elements(region: str) -> Iterator[dict]:
-    for element in read_response(region)["elements"]:
+    for element in read_open_water(region):
         if is_area(element) and element["tags"].get("water") not in ARTIFICIAL_WATER:
             yield element
 

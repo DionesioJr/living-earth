@@ -132,6 +132,7 @@ class Published:
         self.line_ends = defaultdict(Counter)
         self.borders = defaultdict(lambda: ([], []))
         self.tracks = {name: [] for name in tracked_names}
+        self.identities = defaultdict(set)
         self.tiles = self.lines = self.polygons = self.holes = self.bytes = 0
         self.outside = self.empty = self.open_rings = self.invalid = 0
         for path in directory.glob("*/*.bin"):
@@ -156,6 +157,7 @@ class Published:
         self.lines += 1
         self.count_outside(points, limits)
         self.lengths[river["id"]] += length
+        self.identities[river["id"]].add((river["name"], river["class"]))
         self.class_lengths[river["class"]] += length
         self.line_ends[river["id"]].update((points[0], points[-1]))
         if river["name"] in self.tracks:
@@ -170,6 +172,7 @@ class Published:
         self.invalid += not polygon.is_valid
         size = area_of(polygon)
         self.areas[area["id"]] += size
+        self.identities[area["id"]].add((area["name"], area["class"]))
         self.class_areas[area["class"]] += size
         for ring in rings:
             self.count_outside(ring, limits)
@@ -244,6 +247,18 @@ def count_bad_relations(region: str) -> int:
     return failures
 
 
+def report_underground(region: str, published: Published) -> int:
+    hidden = [
+        element
+        for element in openstreetmap.read_response(region)["elements"]
+        if openstreetmap.is_underground(element["tags"])
+    ]
+    lines = [element for element in hidden if not openstreetmap.is_area(element)]
+    length = sum(length_inside(openstreetmap.to_line(element["geometry"]), REGIONS[region]) for element in lines)
+    print(f"Subterrâneos fora do mapa: {len(lines)} trechos, {length / 1e3:.3f} km, {len(hidden) - len(lines)} áreas")
+    return sum(element["id"] in published.identities for element in hidden)
+
+
 def verify(dataset: str, level: int) -> bool:
     if dataset == WORLD:
         grid = Grid(level, WORLD_DECIMALS, WORLD_BOUNDS)
@@ -260,11 +275,14 @@ def verify(dataset: str, level: int) -> bool:
     limits = box(*grid.bounds)
     lengths, class_lengths, areas_before, class_areas = Counter(), Counter(), Counter(), Counter()
     source_ends = defaultdict(set)
+    identifiers, identities = Counter(), defaultdict(set)
     area_tolerances = Counter()
     rounding_metres = math.radians(10**-grid.decimals / 2) * EARTH_RADIUS
     named_rivers = river_count = named_areas = area_count = holes = 0
     for properties, lines in rivers:
         river_count += 1
+        identifiers[properties["id"]] += 1
+        identities[properties["id"]].add((properties["name"], properties["class"]))
         named_rivers += properties["name"] is not None
         for line in lines:
             class_lengths[properties["class"]] += length_inside(line, grid.bounds)
@@ -272,6 +290,8 @@ def verify(dataset: str, level: int) -> bool:
             source_ends[properties["id"]].update((grid.snap(line[0]), grid.snap(line[-1])))
     for properties, geometry in areas:
         area_count += 1
+        identifiers[properties["id"]] += 1
+        identities[properties["id"]].add((properties["name"], properties["class"]))
         named_areas += properties["name"] is not None
         holes += sum(len(polygon.interiors) for polygon in polygons_of(geometry))
         snapped = repair(geometry, grid.decimals).intersection(limits)
@@ -297,9 +317,14 @@ def verify(dataset: str, level: int) -> bool:
         "polígonos inválidos": published.invalid,
         "pontos fora do bloco": published.outside,
         "blocos vazios": published.empty,
+        "identificadores repetidos": sum(count > 1 for count in identifiers.values()),
+        "nomes ou classes trocados": sum(
+            found != identities[identifier] for identifier, found in published.identities.items()
+        ),
     }
     if dataset != WORLD:
         checks["relações com área diferente dos anéis"] = count_bad_relations(dataset)
+        checks["subterrâneos publicados"] = report_underground(dataset, published)
     for name, cities in CITIES[dataset].items():
         tracks = published.tracks[name]
         print(f"{name}: {sum(map(length_of, tracks)) / 1e3:.1f} km")
