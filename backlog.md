@@ -6,32 +6,19 @@
 - A ordem da tabela é a ordem de execução. Pedido novo entra no mesmo dia, mesmo sem data para começar.
 - Item em andamento aparece também em "Em andamento agora", com a conta e a sessão que o executam.
 
-Última atualização: 25/12/2026, 5h20.
+Última atualização: 25/12/2026, 8h45.
 
 ## Em andamento agora
 
-| Item | Conta | Sessão | Feito | Falta |
-|---|---|---|---|---|
-| Cor real dos prédios (item 14) | Debian | Subagente de `conta-professor`, parado até 7h10 | Noronha pronta | Gerar o Recife e conferir |
-| Terra girando, neve e gelo (itens 9 e 19) | Debian | Subagente de `conta-professor`, parado até 7h10 | Código na pasta, testes passando | Terminar as medições e conferir na tela |
-| Céu com estrelas, nuvens e astros (itens 10 e 15) | Debian | `conta-professor` | Ligado no programa, testes passando | Conferir na tela e fazer o commit |
-| Vegetação (item 12) | Debian | `conta-professor` | Ligada no programa, testes passando | Conferir na tela e fazer o commit |
-| Maré medida | Debian | `conta-professor` | Ligada no programa, testes passando | Conferir na tela e fazer o commit |
-| Relevo do Recife sem a altura dos prédios | Debian | `conta-professor` | Dados gerados e validados em `terrain_ground` | Trocar pela pasta `terrain`, junto com as outras entregas, e conferir na tela |
+Nada em andamento.
 
 ## Na tela
 
 | # | Item | Status |
 |---|---|---|
-| 9 | Terra girando vista do espaço, com a câmera fixa nas estrelas | **Em andamento** |
-| 10 | Nuvens atuais | **Em andamento** |
-| 12 | Vegetação | **Em andamento** |
-| 13 | Medir a fluidez da versão final com a placa de vídeo livre. A água nova parece custar uns 7 ms por quadro, a confirmar | **Aguardando** o fim das tarefas em andamento |
-| 24 | Conferir na janela o mouse, as setas, o Backspace e as ondas em movimento | **Pronto para começar** |
+| 13 | Medir a fluidez da versão final com a tela do Windows desbloqueada. Com a tela bloqueada, até a versão antiga cai para cerca de 25 a 30 FPS | **Aguardando** o usuário no computador |
+| 24 | Conferir na janela o mouse, as setas, o Backspace, as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
-| 14 | Cor real dos prédios, onde houver fonte pública. Pedido em 24/12/2026 | **Em andamento** |
-| 15 | Céu com estrelas, Sol, Lua e planetas nas posições reais. Pedido em 24/12/2026 | **Em andamento** |
-| 19 | Neve e gelo atuais | **Em andamento** |
 | 21 | Pista de pouso, pistas de táxi e pátio dos aeroportos do Recife e de Noronha. Pedido em 25/12/2026 | **Pronto para começar** |
 | 22 | Faixas pintadas, número de faixas e calçadas nas ruas. Sem informação na fonte, fica sem desenho ou marcado como estimativa. Pedido em 25/12/2026 | **Aguardando** o item 21 |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
@@ -41,7 +28,6 @@
 | Item | Status |
 |---|---|
 | Relevo do planeta na resolução completa da fonte, cerca de 460 m | **Aguardando** espaço em disco |
-| Maré medida, com atlas de marés, no lugar da teórica | **Em andamento** |
 | Arquivo original do GEBCO na pasta do jogo, com uma cópia só | **Aguardando** espaço em disco |
 
 ## Projeto
@@ -56,20 +42,23 @@
 
 | Item | Onde | I | C | F | Score |
 |---|---|---|---|---|---|
-| Crédito do gelo marinho não cita o GFS, usado onde falta satélite | `earth-core`, leitura do clima | 6 | 9 | 8 | 432 |
+| Créditos das fontes cobrem boa parte da tela. Proposta: uma linha e a tecla F1 para a lista | `crates/earth-viewer/src/viewer/hud.rs` | 6 | 9 | 6 | 324 |
 | Qualidade escolhida não fica salva ao fechar | `crates/earth-viewer/src/quality.rs` | 5 | 9 | 7 | 315 |
+| Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
 | Servidor público de ruas não serve para produto comercial | `pipelines/streets/download.py` | 8 | 9 | 4 | 288 |
 | Alturas de prédios suspeitas na fonte, como 26 andares com 2,87 m | `pipelines/buildings/build.py` | 6 | 8 | 6 | 288 |
-| Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
+| Sul e interior do Recife sem cor de telhado, por falta de duas datas de imagem | `pipelines/building_colors/scenes.py` | 6 | 8 | 6 | 288 |
 | Emenda entre o relevo regional e o global | `crates/earth-viewer` | 8 | 8 | 4 | 256 |
 | Cache do relevo com pouca folga: ao ir longe e voltar, blocos recarregam | `crates/earth-viewer/src/viewer.rs`, `RING_TILES` | 7 | 6 | 6 | 252 |
-| Areia com altura negativa no relevo continua como mar (6.506 pontos no Recife, 1.319 em Noronha) | `crates/earth-core/src/terrain.rs` | 6 | 9 | 4 | 216 |
+| Areia da praia aparece verde, na cor do terreno | `crates/earth-viewer/src/shaders/terrain.wgsl` | 5 | 9 | 5 | 225 |
+| Tábua de marés do Recife usada nos testes veio de transcrição, falta conferir no PDF da Marinha | `crates/earth-core/src/tide_atlas.rs` | 4 | 8 | 7 | 224 |
 | Degraus de 1 m em áreas planas | formato dos blocos de relevo | 6 | 8 | 4 | 192 |
 | Noronha e parte de Olinda sem nenhuma altura de prédio | `data/regions` | 7 | 9 | 3 | 189 |
 | Casas menores somem a partir de 5 km, para manter a fluidez | `crates/earth-viewer/src/buildings.rs` | 4 | 9 | 5 | 180 |
 | Everest com 8.737 m, e o real tem 8.849 m. Falta registrar o erro nos dados | `data/regions/everest` | 6 | 10 | 3 | 180 |
 | Morro do Pico com 210 m, e o real tem 323 m. Mantido por decisão do usuário | `data/regions/fernando_de_noronha` | 9 | 10 | 2 | 180 |
+| Terra abaixo de zero longe do mar, até -23 m (4.271 pontos) | `data/regions/recife/terrain` | 5 | 8 | 4 | 160 |
 | Engasgo isolado ao carregar em voo | `crates/earth-viewer/src/tile_stream.rs` | 6 | 5 | 5 | 150 |
-| Relevo já inclui parte da altura dos prédios, que podem ficar altos demais | `data/regions/recife/terrain` | 7 | 7 | 3 | 147 |
 | Nomes visíveis através dos prédios | `crates/earth-viewer/src/viewer/labels.rs` | 4 | 9 | 4 | 144 |
+| Leitura e texto de data repetidos entre neve e nuvens | `layers/snow.rs`, `layers/clouds.rs` | 2 | 9 | 7 | 126 |
 | Detalhe menor perto dos polos, mantido para poupar desempenho | `crates/earth-core/src/lod.rs` | 2 | 9 | 6 | 108 |

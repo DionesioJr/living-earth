@@ -10,18 +10,17 @@
 - O que ainda não tem commit fica só na seção "Sem commit, com status", no topo, e desce para a data quando o commit for feito. A lista completa do que falta fica em [`backlog.md`](./backlog.md).
 
 ## Sem commit, com status
-Atualizado em 25/12/2026, 5h20. O código abaixo está na pasta, junto, e os 201 testes passam.
-
-**Pronto no programa, aguardando a cor dos prédios e a neve para o commit**
-- Céu: 8.920 estrelas nas posições reais, nuvens da previsão, pôr do sol e Lua. Tecla Z para as nuvens.
-- Maré medida, com o atlas EOT20, no lugar da teórica.
-- Árvores e mangue no Recife e em Noronha. Tecla Y.
-
-**Em andamento, parado até a conta do Debian renovar às 7h10**
-- Cor real dos prédios: pronta em Noronha, falta o Recife.
-- Terra girando vista do espaço, neve e gelo.
+Atualizado em 25/12/2026, 8h45. Nada pendente: tudo o que está pronto tem commit.
 
 ## 25/12/2026
+- Maré medida, com o atlas EOT20, no lugar da teórica: no Recife ela varia mais de 2 m, com erro típico de 3,6 cm contra a tábua de 2026. A areia fica no mínimo a 2 m, altura adotada para a maré alta não cobrir a praia (`earth-core::tide_atlas`, `earth-core::terrain`).
+- Céu: 8.920 estrelas nas posições reais, brilho do Sol e da Lua, e nuvens com a cobertura da previsão da NOAA. A forma das nuvens é ilustrativa, e elas somem a mais de 3 h da previsão. Tecla Z (`layers/stars.rs`, `layers/clouds.rs`).
+- Árvores e mangue no Recife e em Noronha, onde o satélite vê copa. A posição de cada árvore é gerada, e a altura é estimada ou desconhecida, com aviso na tela. Tecla Y (`earth-core::vegetation`, `layers/vegetation.rs`).
+- Cor real dos telhados de 150 m² ou mais, onde as datas de satélite concordam: 101.209 prédios no Recife e 33 em Noronha. Fachadas continuam neutras, salvo 139 informadas no OpenStreetMap (`pipelines/building_colors`, `earth-core::buildings`).
+- Vista do espaço, acima de 6.000 km, a câmera fica parada entre as estrelas e a Terra gira. Pode ser desligado no menu (`camera.rs`).
+- Neve e gelo atuais, com fonte e data na tela. Tecla H (`layers/snow.rs`).
+- Relevo do Recife sem a altura dos prédios passa a ser o usado no programa. O anterior fica em `terrain_surface` (`pipelines/terrain/ground`).
+- Areia que faltava devolvida à terra no Recife e em Noronha, também onde o relevo tem fundo de mar (`pipelines/water`).
 - Mover o mapa não redesenha mais o que já estava pronto: o relevo só troca um bloco quando os quatro pedaços novos chegaram, prédios e ruas mantêm o detalhe carregado e o alcance da qualidade automática não oscila (`earth-core::lod`, `tile_stream.rs`, `quality.rs`).
 - Galerias subterrâneas fora do mapa de rios (89,6 km no Recife), lugares repetidos removidos, nome dos oceanos também no hemisfério norte e um código por rio (`pipelines/rivers`, `pipelines/places`, `pipelines/streets`).
 - Margem da praia corrigida com 10 datas de satélite: a mediana do erro no Recife caiu de 41 m para 10 m, e em Noronha de 21 m para 13 m (`pipelines/water/shoreline.py`).
@@ -36,7 +35,7 @@ Atualizado em 25/12/2026, 5h20. O código abaixo está na pasta, junto, e os 201
 - Mouse no estilo agarrar e puxar, com opção de inverter. Setas viram a câmera, J e K mudam a hora e Backspace reinicia. Abrir direto em um lugar funciona em todos os modos (`camera.rs`, `window.rs`).
 - Aviso na tela das falhas conhecidas da fonte, como o Morro do Pico (`viewer/hud.rs`).
 - Gerador dos prédios do Recife, arredores e Noronha, a partir do levantamento 3D da Prefeitura e do Overture, com altura só quando a fonte informa: 518.953 de 1.748.224 no Recife e nenhuma em Noronha (`pipelines/buildings`).
-- Gerador do relevo do Recife sem a altura dos prédios, com a cota oficial da Prefeitura. O erro mediano nos marcos do IBGE caiu de 1,37 m para 1,03 m. Ainda não usado no programa (`pipelines/terrain/ground`).
+- Gerador do relevo do Recife sem a altura dos prédios, com a cota oficial da Prefeitura. O erro mediano nos marcos do IBGE caiu de 1,37 m para 1,03 m. (`pipelines/terrain/ground`).
 
 ## 24/12/2026
 - Prédios em 3D sobre o relevo do Recife, arredores e Fernando de Noronha, com a altura da fonte. Sem altura na fonte, aparecem em cinza com 3 m, e a tela avisa. Carregam conforme a distância, e a tecla B liga e desliga (`earth-core::buildings`, `earth-viewer/src/buildings.rs`).
