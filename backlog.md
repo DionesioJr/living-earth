@@ -16,6 +16,12 @@
 | Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Rio de Janeiro: ruas, rios e prédios gerados | Terminar o Rio, estimar as outras e seguir uma por vez |
 | Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Visual aprovado pelo usuário em 25/12/2026: manter o detalhe | Testes, relatório e commit. O que o agente já conseguir aliviar entra junto |
 | Busca de cidades, bairros e lugares (item 38) | Debian | `Earth search`, Sonnet médio | Iniciado | Índice offline, busca ao digitar e voo até o lugar |
+| Fluidez com o FSR da AMD (item 39) | Debian | `Earth fx fsr`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
+| Sombras do Sol real (item 34) | Debian | `Earth fx shadows`, Sonnet médio | Iniciado | Adaptar do Bevy, medir e juntar |
+| Oclusão de ambiente (item 40) | Debian | `Earth fx ao`, Sonnet médio | Iniciado | Adaptar do XeGTAO, medir e juntar |
+| Fachadas realistas (item 32) | Ubuntu | `Earth fx facades`, Sonnet médio | Iniciado | Adaptar do three.js, medir e juntar |
+| Céu físico (item 41) | Ubuntu | `Earth fx sky`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
+| Oceano natural (item 42) | Windows | `Earth fx ocean`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
 
 ## Na tela
 
@@ -31,7 +37,11 @@
 | 35 | Separar os 4 arquivos que ainda passam de 500 linhas: `viewer.rs` (1.299), `clouds.rs` (867), `hud.rs` e `renderer.rs`. Pedido em 25/12/2026 | **Aguardando** a areia e as árvores, que mexem neles |
 | 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 Nas fotos, os prédios da orla são quase todos brancos, com varandas e vidro. No mapa são todos bege com listras. | **Pronto para começar** |
 | 33 | Texturas do asfalto, das calçadas e do chão, com a cor real no lugar do verde liso entre prédios e no aeroporto. Pedido em 25/12/2026 Nas fotos, o chão entre prédios é claro (areia, concreto, terra). No mapa é verde. | **Aguardando** o item 27 |
-| 34 | Sombras projetadas pelo Sol real, que mudam com a hora: prédios, relevo e uma sombra para cada árvore. Compridas de manhã e no fim da tarde, curtas ao meio-dia, sumindo à noite, com sombra fraca da Lua cheia. Pedido em 25/12/2026 | **Aguardando** as capitais em andamento (item 28), por decisão do usuário. Antes dela vem aliviar as árvores |
+| 34 | Sombras projetadas pelo Sol real, que mudam com a hora: prédios, relevo e uma sombra para cada árvore. Compridas de manhã e no fim da tarde, curtas ao meio-dia, sumindo à noite, com sombra fraca da Lua cheia. Pedido em 25/12/2026 | **Em andamento** |
+| 39 | Fluidez: desenhar em resolução menor e ampliar com nitidez, com o FSR 1 da AMD (MIT). Pedido em 25/12/2026 | **Em andamento** |
+| 40 | Oclusão de ambiente: cantos e pé dos prédios mais escuros, com o XeGTAO da Intel (MIT). Pedido em 25/12/2026 | **Em andamento** |
+| 41 | Céu físico: amanhecer, entardecer e neblina calculados pela atmosfera. Pedido em 25/12/2026 | **Em andamento** |
+| 42 | Oceano com ondas naturais, espuma e reflexo, sem as ondinhas artificiais na margem. Pedido em 25/12/2026 | **Em andamento** |
 | 37 | Nomes de comércios, serviços e pontos turísticos ao se aproximar, com o Overture Places, livre e offline, em todas as cidades. Dados do Google Maps não entram, por causa dos termos de uso. Pedido em 25/12/2026 | **Aguardando** o item 32 |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
 | 38 | Cor real dos rios e do estuário: na foto o Capibaribe é marrom escuro (76, 71, 60), e no mapa é azul (89, 128, 144). Incluir os bancos de areia da maré baixa. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
