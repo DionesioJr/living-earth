@@ -231,10 +231,6 @@ impl TileBatch<'_> {
         });
     }
 
-    pub fn has_ocean(&self) -> bool {
-        self.tiles.iter().any(|(tile, _)| tile.has_ocean)
-    }
-
     pub fn draw_ocean(&self, pass: &mut wgpu::RenderPass) {
         self.draw(pass, |tile, drawn| {
             let count = TerrainMesh::surface_index_count(drawn.sea_stride) as u32;

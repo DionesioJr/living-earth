@@ -23,7 +23,6 @@ use crate::layers::sky::{AirInput, AirUniform, SkyLayer, SkyLuts, air};
 use crate::layers::snow::{SnowFrame, SnowTexture};
 use crate::layers::stars::{StarFrame, StarLayer};
 use crate::layers::streets::{StreetLayer, StreetRibbons};
-use crate::layers::terrain::TerrainLayer;
 use crate::layers::tiles::{TileGrids, TileMesh};
 use crate::layers::upscaling::Upscaling;
 use crate::layers::vegetation::{TreeCluster, VegetationLayer};
@@ -145,7 +144,6 @@ pub struct Renderer {
     sky: SkyLayer,
     stars: StarLayer,
     clouds: CloudLayer,
-    terrain: TerrainLayer,
     water: WaterLayer,
     airports: AirportLayer,
     streets: StreetLayer,
@@ -378,7 +376,6 @@ impl Renderer {
             sky,
             stars: StarLayer::new(&factory),
             clouds: CloudLayer::new(&factory),
-            terrain: TerrainLayer::new(&factory),
             water: WaterLayer::new(&factory, gpu, &layout),
             airports: AirportLayer::new(&factory),
             streets: StreetLayer::new(&factory),
@@ -540,7 +537,7 @@ impl Renderer {
             frame.shadows.as_ref(),
         );
         let tiles = self.grids.batch(gpu, pose.eye, &frame.tiles);
-        if environment.sea > MIN_VISIBLE_AMOUNT && tiles.has_ocean() {
+        if environment.sea > MIN_VISIBLE_AMOUNT {
             self.water.prepare(gpu, &mut encoder, &environment.waves);
         }
         {
@@ -571,7 +568,7 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
-            self.terrain.draw(&mut pass, &tiles);
+            self.water.draw_ground(&mut pass, &tiles);
             self.airports
                 .draw(gpu, &mut pass, pose.eye, &frame.airports);
             self.streets.draw(gpu, &mut pass, pose.eye, &frame.streets);

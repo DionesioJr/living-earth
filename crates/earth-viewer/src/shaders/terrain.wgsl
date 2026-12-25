@@ -64,6 +64,9 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let east = toward_east / max(length(toward_east), 0.00001);
     let gradient = east * surface.x + cross(up, east) * surface.y;
     let water = water_at(input.texel);
+    let ripples = ocean_place(input.view_position);
+    let ripples_dx = dpdx(ripples);
+    let ripples_dy = dpdy(ripples);
     let sand = textureSample(cover_texture, surface_sampler, cell_fraction(input.texel));
     let ground = ground_surface(input.view_position);
     let is_land = water.y < 0.25;
@@ -114,7 +117,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     var color = tint * light;
     if wet > 0.0 {
         let body = mix(RIVER_COLOR, SHALLOW_SEA_COLOR, painted);
-        color = mix(color, water_color(body, up, up, input.view_position), wet);
+        color = mix(color, inland_water(body, up, input.view_position, ripples_dx, ripples_dy), wet);
     }
     color *= cast_shadow(input.view_position, normal);
     return vec4<f32>(with_haze(color, distance), 1.0);

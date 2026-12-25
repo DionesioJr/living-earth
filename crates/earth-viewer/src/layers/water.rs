@@ -16,6 +16,7 @@ use glam::{DVec3, Vec4};
 
 use self::ocean::{Ocean, SeaSurface};
 
+use super::terrain::TerrainLayer;
 use super::tiles::{TileBatch, tile_pipeline};
 use super::weather::WeatherData;
 use super::{PipelineFactory, SurfaceKind};
@@ -212,6 +213,7 @@ impl Gpu {
 
 pub struct WaterLayer {
     pipeline: wgpu::RenderPipeline,
+    terrain: TerrainLayer,
     ocean: Ocean,
 }
 
@@ -220,6 +222,7 @@ impl WaterLayer {
         let source = concat!(
             include_str!("../shaders/tile.wgsl"),
             include_str!("../shaders/water_surface.wgsl"),
+            include_str!("../shaders/ocean_surface.wgsl"),
             include_str!("../shaders/sea.wgsl")
         );
         let ocean = Ocean::new(gpu);
@@ -241,12 +244,18 @@ impl WaterLayer {
         };
         Self {
             pipeline: tile_pipeline(&with_ocean, source, SurfaceKind::Overlay),
+            terrain: TerrainLayer::new(&with_ocean),
             ocean,
         }
     }
 
     pub fn prepare(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, waves: &Waves) {
         self.ocean.prepare(gpu, encoder, waves);
+    }
+
+    pub fn draw_ground(&self, pass: &mut wgpu::RenderPass, batch: &TileBatch) {
+        pass.set_bind_group(2, &self.ocean.group, &[]);
+        self.terrain.draw(pass, batch);
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass, batch: &TileBatch) {

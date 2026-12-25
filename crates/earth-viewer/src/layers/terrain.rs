@@ -10,6 +10,8 @@ impl TerrainLayer {
         let source = concat!(
             include_str!("../shaders/tile.wgsl"),
             include_str!("../shaders/water_surface.wgsl"),
+            include_str!("../shaders/ocean_surface.wgsl"),
+            include_str!("../shaders/inland_water.wgsl"),
             include_str!("../shaders/ground.wgsl"),
             include_str!("../shaders/terrain.wgsl")
         );
