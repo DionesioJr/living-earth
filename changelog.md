@@ -19,7 +19,6 @@ Atualizado em 25/12/2026, 2h50.
 - Vegetação.
 - Correção das galerias que aparecem como rio, dos nomes repetidos e dos nomes dos oceanos. Dados já trocados, falta o relatório final.
 - Areia da praia que hoje conta como mar.
-- Gerador dos prédios do Recife e de Noronha: Noronha verificada, Recife em verificação.
 
 ## 25/12/2026
 - Ruas, avenidas e pontes sobre o relevo, no Recife, arredores e Noronha. Tecla U (`earth-core::streets`, `earth-viewer/src/streets.rs`).
@@ -31,6 +30,7 @@ Atualizado em 25/12/2026, 2h50.
 - Qualidade automática, com meta mínima de 24 FPS, ou fixa em quatro níveis. Tecla Q. Girar parado não processa de novo o que já apareceu (`quality.rs`, `tile_stream.rs`).
 - Mouse no estilo agarrar e puxar, com opção de inverter. Setas viram a câmera, J e K mudam a hora e Backspace reinicia. Abrir direto em um lugar funciona em todos os modos (`camera.rs`, `window.rs`).
 - Aviso na tela das falhas conhecidas da fonte, como o Morro do Pico (`viewer/hud.rs`).
+- Gerador dos prédios do Recife, arredores e Noronha, a partir do levantamento 3D da Prefeitura e do Overture, com altura só quando a fonte informa: 518.953 de 1.748.224 no Recife e nenhuma em Noronha (`pipelines/buildings`).
 - Gerador do relevo do Recife sem a altura dos prédios, com a cota oficial da Prefeitura. O erro mediano nos marcos do IBGE caiu de 1,37 m para 1,03 m. Ainda não usado no programa (`pipelines/terrain/ground`).
 
 ## 24/12/2026

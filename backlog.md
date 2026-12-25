@@ -12,6 +12,7 @@
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
+| Mapa que redesenha partes já prontas (item 20) | Ubuntu | `Earth redraw`, Sonnet médio | Iniciado | Provar a causa com teste, corrigir e conferir na tela |
 | Cor real dos prédios (item 14) | Debian | Subagente de `conta-professor` | Iniciado | Escolher a fonte, gerar e desenhar |
 | Céu com estrelas, nuvens e astros (itens 10 e 15) | Debian | Subagente de `conta-professor` | Iniciado | Dados, desenho e ligação na tela |
 | Vegetação (item 12) | Debian | Subagente de `conta-professor` | Iniciado | Dados, desenho e ligação na tela |
@@ -19,13 +20,12 @@
 | Débitos de rios, ruas e nomes | Debian | Subagente de `conta-professor` | Iniciado | Corrigir, conferir e trocar os dados |
 | Areia da praia contada como mar | Debian | Subagente de `conta-professor` | Iniciado | Corrigir a máscara e medir |
 | Relevo do Recife sem a altura dos prédios | Debian | `conta-professor` | Dados gerados e validados em `terrain_ground` | Trocar pela pasta `terrain`, junto com as outras entregas, e conferir na tela |
-| Prédios de Recife e Fernando de Noronha: gerador dos dados | Windows | Subagente com Sonnet | Dados em uso na tela. Noronha verificada | Terminar a verificação do Recife e fazer o commit de `pipelines/buildings` |
 
 ## Na tela
 
 | # | Item | Status |
 |---|---|---|
-| 20 | Em voo livre, mover o mapa para cima e para baixo redesenha partes que já estavam prontas. Pedido em 25/12/2026 | **Pronto para começar**. Causa provável: a qualidade automática encolhe e aumenta o alcance (`quality.rs`), e o relevo volta ao bloco grosseiro quando falta um pedaço (`lod.rs`) |
+| 20 | Em voo livre, mover o mapa para cima e para baixo redesenha partes que já estavam prontas. Pedido em 25/12/2026 | **Em andamento**. Causa provável: a qualidade automática encolhe e aumenta o alcance (`quality.rs`), e o relevo volta ao bloco grosseiro quando falta um pedaço (`lod.rs`) |
 | 9 | Terra girando vista do espaço, com a câmera fixa nas estrelas | **Pronto para começar** |
 | 10 | Nuvens atuais | **Em andamento** |
 | 12 | Vegetação | **Em andamento** |
@@ -42,7 +42,6 @@
 
 | Item | Status |
 |---|---|
-| Prédios de Recife e Fernando de Noronha, com altura só quando a fonte informar | **Aguardando** a verificação do gerador |
 | Vegetação: escolher a fonte e gerar | **Em andamento** |
 | Relevo do planeta na resolução completa da fonte, cerca de 460 m | **Aguardando** espaço em disco |
 | Maré medida, com atlas de marés, no lugar da teórica | **Em andamento** |
