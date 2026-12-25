@@ -13,7 +13,6 @@
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
-| Areia da praia com a cor real (item 27) | Ubuntu | `Earth sand`, Sonnet médio | Iniciado | Escolher a fonte, gerar, desenhar e conferir |
 | Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Rio de Janeiro: ruas, rios e prédios gerados | Terminar o Rio, estimar as outras e seguir uma por vez |
 | Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Iniciado | Proporção, formas, distância, luz e palmeiras registradas |
 
@@ -24,7 +23,6 @@
 | 13 | Medir a fluidez da versão final com a tela do Windows desbloqueada. Com a tela bloqueada, até a versão antiga cai para cerca de 25 a 30 FPS | **Aguardando** o usuário no computador |
 | 24 | Conferir na janela os controles novos (arrastar, roda, duplo clique, setas, + e -), as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
-| 27 | Areia da praia com a cor real, no lugar do verde. Pedido em 25/12/2026 | **Em andamento** |
 | 30 | Árvores realistas, com volume, folhas, tronco e luz, tendo GTA 6 como referência visual. Pedido em 25/12/2026 | **Em andamento** |
 | 28 | Outras capitais do Brasil. Pedido em 25/12/2026 | **Em andamento**. Uma por vez, conforme o disco |
 | 36 | Usar o que já existe pronto antes de construir, principalmente nas cidades novas. Primeiro passo: altura de prédios do Google Open Buildings 2.5D (CC BY 4.0), que cobre a América Latina. Pedido em 25/12/2026 | **Pronto para começar**, conferindo a precisão no Recife, que tem altura medida |
@@ -70,6 +68,9 @@
 | Sul e interior do Recife sem cor de telhado, por falta de duas datas de imagem | `pipelines/building_colors/scenes.py` | 6 | 8 | 6 | 288 |
 | Objeto cinza sobre a pista do Recife, provavelmente um avião que a fonte contou como prédio | `pipelines/buildings/build.py` | 5 | 8 | 7 | 280 |
 | Emenda entre o relevo regional e o global | `crates/earth-viewer` | 8 | 8 | 4 | 256 |
+| Limite de memória dos blocos não conta a textura da areia | `crates/earth-viewer/src/layers/tiles.rs` | 3 | 9 | 8 | 216 |
+| Píeres e navios atracados em Suape aparecem como areia | `pipelines/ground_cover/build.py` | 5 | 8 | 5 | 200 |
+| Praias estreitas falham: Paulista (21% achada) e trechos de Olinda | `pipelines/ground_cover`, fonte de 10 m | 7 | 9 | 2 | 126 |
 | Cache do relevo com pouca folga: ao ir longe e voltar, blocos recarregam | `crates/earth-viewer/src/viewer.rs`, `RING_TILES` | 7 | 6 | 6 | 252 |
 | Tábua de marés do Recife usada nos testes veio de transcrição, falta conferir no PDF da Marinha | `crates/earth-core/src/tide_atlas.rs` | 4 | 8 | 7 | 224 |
 | Degraus de 1 m em áreas planas | formato dos blocos de relevo | 6 | 8 | 4 | 192 |

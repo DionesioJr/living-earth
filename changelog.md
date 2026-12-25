@@ -13,7 +13,6 @@
 Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
-- Areia da praia com a cor real. Noronha pronta, falta o Recife.
 - Capitais do Brasil, começando pelo Rio de Janeiro.
 - Árvores realistas.
 
@@ -24,6 +23,7 @@ Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 4. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Praias na cor real da areia, medida por satélite, no Recife, arredores e Noronha. Acha 72% da areia em Boa Viagem e 80% em Noronha; praias estreitas, como as de Paulista, ainda falham (`earth-core::ground_cover`, `pipelines/ground_cover`).
 - Comparação do mapa com seis fotos aéreas reais do Recife, de licença livre. Posições e proporções conferem, e as diferenças de aparência viraram itens do backlog. Imagens e créditos em `data/reference/recife_photos`.
 - Dez arquivos com mais de 500 linhas separados por responsabilidade, sem mudar o comportamento e com os mesmos testes, como `camera`, `lod`, `terrain` e `tide_atlas`.
 - Pistas de pouso, pistas de táxi e pátios dos aeroportos do Recife e de Noronha, assentados no relevo, com cabeceira e número. As dimensões das pistas vêm do OpenStreetMap e do OurAirports. A pintura e a largura do táxi seguem o padrão da aviação, e a tela avisa. Aparecem junto com as ruas, tecla U (`pipelines/airports`, `earth-core::airports`, `layers/airports.rs`).
