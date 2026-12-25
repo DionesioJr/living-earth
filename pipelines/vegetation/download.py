@@ -13,13 +13,14 @@ from urllib.error import HTTPError
 
 from sources import (
     CANOPY_NODATA, CANOPY_URL, COARSE_CANOPY_URL, LAND_COVER_URL, SENTINEL_BAD_CLASSES,
-    dry_season_scenes, fetch, overpass, quadkeys,
+    dry_season_scenes, fetch, map_tiles, overpass, quadkeys,
 )
-from regions import REGIONS, TILE_DEGREES, source_path, tile_bounds, tile_range
+from regions import NDVI_REGIONS, REGIONS, TILE_DEGREES, source_path, tile_bounds, tile_range
 
 import numpy as np
 import rasterio
 from rasterio.enums import Resampling
+from rasterio.merge import merge
 from rasterio.transform import from_bounds as transform_from_bounds
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import transform_bounds
@@ -45,10 +46,13 @@ def write_raster(path: Path, pixels: np.ndarray, bounds: tuple, nodata: int) -> 
 
 
 def download_window(region: str, name: str, url: str, nodata: int) -> None:
-    with rasterio.open(url) as source:
-        window = from_bounds(*REGIONS[region], source.transform).round_offsets().round_lengths()
-        pixels = source.read(1, window=window)
-        write_raster(source_path(region, name), pixels, source.window_bounds(window), nodata)
+    sources = [rasterio.open(url.format(tile=tile)) for tile in map_tiles(REGIONS[region])]
+    pixels, transform = merge(sources, bounds=REGIONS[region], nodata=nodata)
+    west, north = transform.c, transform.f
+    bounds = west, north + transform.e * pixels.shape[1], west + transform.a * pixels.shape[2], north
+    write_raster(source_path(region, name), pixels[0], bounds, nodata)
+    for source in sources:
+        source.close()
 
 
 def download_canopy(region: str) -> None:
@@ -164,7 +168,7 @@ def download_openstreetmap(region: str) -> None:
     west, south, east, north = REGIONS[region]
     box = f"[bbox:{south},{west},{north},{east}]"
     query = f'[out:json][timeout:150]{box};nwr["natural"~"^(wood|scrub|heath|grassland)$"];out geom;'
-    if region == "recife":
+    if region not in NDVI_REGIONS:
         query = f'[out:json][timeout:150]{box};node["natural"="tree"];out skel;'
     source_path(region, "openstreetmap.json").write_text(json.dumps(overpass(query)))
 
@@ -175,7 +179,7 @@ def main() -> None:
     parser.add_argument("--refresh", action="store_true", help="baixa de novo mesmo que o arquivo já exista")
     options = parser.parse_args()
     region = options.region
-    if region == "recife":
+    if region not in NDVI_REGIONS:
         steps = {
             "land_cover.tif": lambda name: download_window(name, "land_cover.tif", LAND_COVER_URL, 0),
             "coarse_canopy.tif": lambda name: download_window(name, "coarse_canopy.tif", COARSE_CANOPY_URL, 255),

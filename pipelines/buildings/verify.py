@@ -70,8 +70,8 @@ class Published:
         self.ids = set()
         self.heights = {}
         self.city = []
-        self.near = {name: [] for name in LANDMARKS[region]}
-        self.around = {name: [0, 0, 0.0] for name in AREAS[region]}
+        self.near = {name: [] for name in LANDMARKS.get(region, {})}
+        self.around = {name: [0, 0, 0.0] for name in AREAS.get(region, {})}
         self.tallest = []
         self.tiles = self.size = 0
         for path in output.glob("*/*.bin"):
@@ -104,11 +104,11 @@ class Published:
             self.heights[identifier] = building["height_source"]
             if height > 90:
                 self.tallest.append((height, building["name"], round(center.x, 4), round(center.y, 4)))
-        for name, target in LANDMARKS[region].items():
+        for name, target in LANDMARKS.get(region, {}).items():
             distance = metres(center, target)
             if distance < 250:
                 self.near[name].append((distance, area, height, building["name"], building["floors"]))
-        for name, target in AREAS[region].items():
+        for name, target in AREAS.get(region, {}).items():
             if metres(center, target) < RADIUS_METRES:
                 totals = self.around[name]
                 totals[0] += 1

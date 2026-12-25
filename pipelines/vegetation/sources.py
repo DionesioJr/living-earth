@@ -18,11 +18,11 @@ CANOPY_URL = "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/din
 CANOPY_LEVEL = 10
 CANOPY_NODATA = 255
 LAND_COVER_URL = (
-    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_S09W036_Map.tif"
+    "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{tile}_Map.tif"
 )
 COARSE_CANOPY_URL = (
     "https://libdrive.ethz.ch/public.php/dav/files/cO8or7iOe5dT2Rt/3deg_cogs/"
-    "ETH_GlobalCanopyHeight_10m_2020_S09W036_Map.tif"
+    "ETH_GlobalCanopyHeight_10m_2020_{tile}_Map.tif"
 )
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 SENTINEL_CATALOG = "https://earth-search.aws.element84.com/v1/search"
@@ -46,12 +46,26 @@ def overpass(query: str) -> dict:
             if getattr(problem, "code", 504) not in BUSY_STATUSES or attempt == ATTEMPTS:
                 raise
             print(f"Overpass ocupado ({problem}), nova tentativa em {RETRY_SECONDS} s", flush=True)
-            time.sleep(RETRY_SECONDS)
+            headers = getattr(problem, "headers", None)
+            time.sleep(max(int(headers and headers.get("Retry-After") or 0), RETRY_SECONDS))
             continue
         if "remark" in answer:
             raise SystemExit(f"Resposta incompleta do Overpass: {answer['remark']}")
         return answer
     raise SystemExit("Overpass sem resposta.")
+
+
+def map_tiles(bounds: tuple[float, float, float, float]) -> list[str]:
+    west, south, east, north = bounds
+
+    def starts(low: float, high: float) -> range:
+        return range(math.floor(low / 3) * 3, math.ceil(high / 3) * 3, 3)
+
+    return [
+        f"{'S' if latitude < 0 else 'N'}{abs(latitude):02}{'W' if longitude < 0 else 'E'}{abs(longitude):03}"
+        for latitude in starts(south, north)
+        for longitude in starts(west, east)
+    ]
 
 
 def quadkeys(bounds: tuple[float, float, float, float]) -> list[str]:

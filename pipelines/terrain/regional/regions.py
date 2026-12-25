@@ -1,8 +1,15 @@
 import argparse
+import json
+import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[3] / "data"
+REGIONS_DIR = Path(os.environ.get("EARTH_REGIONS", DATA / "regions"))
+CAPITALS = json.loads((Path(__file__).resolve().parents[2] / "capitals.json").read_text())
+TILE_DEGREES = 180 / 2**8
+CELL_MARGIN = 1 / 60
 
 
 @dataclass(frozen=True)
@@ -118,6 +125,32 @@ REGIONS = {
         inland=True,
         summits=(Summit("Aconcágua", -32.6531487, -70.0119607, 6960.8),),
     ),
+}
+
+
+def capital_region(name: str, bounds: tuple[float, float, float, float], ocean_cells: list[str]) -> Region:
+    west, south, east, north = bounds
+    first = math.floor((west + 180) / TILE_DEGREES) * TILE_DEGREES - 180 - CELL_MARGIN
+    last = math.ceil((east + 180) / TILE_DEGREES) * TILE_DEGREES - 180 + CELL_MARGIN
+    top = 90 - math.floor((90 - north) / TILE_DEGREES) * TILE_DEGREES + CELL_MARGIN
+    bottom = 90 - math.ceil((90 - south) / TILE_DEGREES) * TILE_DEGREES - CELL_MARGIN
+    return Region(
+        bounds=bounds,
+        north=math.ceil(top),
+        west=math.floor(first),
+        cell_rows=math.ceil(top) - math.floor(bottom),
+        cell_columns=math.ceil(last) - math.floor(first),
+        output=REGIONS_DIR / name / "terrain",
+        places={},
+        ocean_cells=frozenset(ocean_cells),
+        inland=False,
+    )
+
+
+REGIONS |= {
+    name: capital_region(name, tuple(capital["bounds"]), capital.get("ocean_cells", []))
+    for name, capital in CAPITALS.items()
+    if name not in REGIONS
 }
 
 

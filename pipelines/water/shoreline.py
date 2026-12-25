@@ -5,10 +5,13 @@
 import argparse
 import json
 import os
+import statistics
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -32,6 +35,14 @@ SCENES_URL = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-c
 CATALOG_URL = "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 CLIENT = "earth-water-pipeline/1.0"
+CAPITALS = json.loads((Path(__file__).resolve().parents[1] / "capitals.json").read_text())
+SEARCH_URL = "https://earth-search.aws.element84.com/v1/search"
+SEARCH_PERIOD = "2024-08-01T00:00:00Z/2026-12-20T00:00:00Z"
+CLEAREST_CLOUD_PERCENT = 20
+SCENE_DATES = 10
+RAREST_REQUIRED_TILE = 0.25
+OVERPASS_ATTEMPTS = 4
+BUSY_STATUSES = (429, 502, 503, 504)
 PIXELS_PER_DEGREE = WBM_PIXELS * SHORELINE_REFINEMENT
 PIXEL_METRES = 111_320 / PIXELS_PER_DEGREE
 CHUNK_ROWS = 512
@@ -81,6 +92,49 @@ REGIONS = {
 }
 
 
+REGIONS |= {name: {"bounds": tuple(capital["bounds"])} for name, capital in CAPITALS.items()}
+
+
+def search_scenes(bounds: tuple[float, float, float, float]) -> list[dict]:
+    body = {
+        "collections": ["sentinel-2-l2a"],
+        "bbox": list(bounds),
+        "datetime": SEARCH_PERIOD,
+        "query": {"eo:cloud_cover": {"lt": CLEAREST_CLOUD_PERCENT}},
+        "limit": 200,
+    }
+    found = []
+    while body:
+        request = urllib.request.Request(
+            SEARCH_URL, json.dumps(body).encode(), {"User-Agent": CLIENT, "Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(request, timeout=90) as response:
+            page = json.load(response)
+        found += page["features"]
+        body = next((link["body"] for link in page["links"] if link["rel"] == "next" and page["features"]), None)
+    return [item for item in found if item["properties"].get("earthsearch:boa_offset_applied")]
+
+
+def choose_scenes(name: str, folder: Path) -> None:
+    path = folder / "scenes.json"
+    if not path.exists():
+        dates = {}
+        for item in search_scenes(REGIONS[name]["bounds"]):
+            _, tile, date, _, _ = item["id"].split("_")
+            dates.setdefault(date, {})[tile] = item
+        counts = Counter(tile for tiles in dates.values() for tile in tiles)
+        required = {tile for tile, count in counts.items() if count >= max(counts.values()) * RAREST_REQUIRED_TILE}
+        complete = [tiles for tiles in dates.values() if required <= tiles.keys()]
+        clearest = sorted(complete, key=lambda tiles: statistics.mean(item["properties"]["eo:cloud_cover"] for item in tiles.values()))
+        chosen = [tuple(sorted(item["id"] for item in tiles.values())) for tiles in clearest[: SCENE_DATES + 1]]
+        if len(chosen) <= FEWEST_OBSERVATIONS:
+            raise SystemExit(f"{name}: só {len(chosen)} datas com pouca nuvem.")
+        path.write_text(json.dumps({"scenes": sorted(chosen[1:]), "reference": chosen[0]}, indent=2))
+    stored = json.loads(path.read_text())
+    REGIONS[name]["scenes"] = [tuple(scenes) for scenes in stored["scenes"]]
+    REGIONS[name]["reference"] = tuple(stored["reference"])
+
+
 def grid(name: str) -> tuple[Affine, tuple[int, int]]:
     west, south, east, north = REGIONS[name]["bounds"]
     half_pixel = 0.5 / WBM_PIXELS
@@ -117,8 +171,15 @@ def fetch_openstreetmap(name: str, folder: Path) -> dict:
         request = urllib.request.Request(
             OVERPASS_URL, urllib.parse.urlencode({"data": query}).encode(), {"User-Agent": CLIENT}
         )
-        with urllib.request.urlopen(request, timeout=90) as response:
-            content = response.read()
+        for attempt in range(1, OVERPASS_ATTEMPTS + 1):
+            try:
+                with urllib.request.urlopen(request, timeout=90) as response:
+                    content = response.read()
+                break
+            except urllib.error.HTTPError as error:
+                if error.code not in BUSY_STATUSES or attempt == OVERPASS_ATTEMPTS:
+                    raise
+                time.sleep(max(int(error.headers.get("Retry-After") or 0), 30 * attempt))
         if "remark" in json.loads(content):
             raise SystemExit("Resposta incompleta do Overpass.")
         path.write_bytes(content)
@@ -244,6 +305,7 @@ def prepare(name: str, work: Path) -> None:
     corrected = correct(classes, seen, water, coastline_pixels(name, openstreetmap))
     transform, (rows, columns) = grid(name)
     path = shoreline_path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name("partial_" + path.name)
     profile = {
         "driver": "GTiff", "height": rows, "width": columns, "count": 1, "dtype": "uint8", "crs": "EPSG:4326",
@@ -321,6 +383,9 @@ def main() -> None:
     settings = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_CACHEMAX": 256, "GDAL_HTTP_MAX_RETRY": 4, "GDAL_HTTP_TIMEOUT": 180}
     with rasterio.Env(**settings):
         for name in options.regions:
+            if "scenes" not in REGIONS[name]:
+                (options.work / name).mkdir(parents=True, exist_ok=True)
+                choose_scenes(name, options.work / name)
             compare(name, options.work, options.compare) if options.compare else prepare(name, options.work)
 
 

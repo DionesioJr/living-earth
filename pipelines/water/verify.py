@@ -13,7 +13,7 @@ import numpy as np
 import rasterio
 
 from build import CLASSES, GLOBAL_LEVELS, GLOBAL_OUTPUT
-from paths import CLASSIFIED, COPERNICUS, DATA
+from paths import CLASSIFIED, COPERNICUS, REGIONS_DIR
 from sources import (
     GEBCO_ROWS, LAND, OCEAN, TILE_CELLS, WBM_PIXELS, WORKERS,
     Source, cell_name, classified_source, copernicus_source, region_heights, region_names, region_terrain, shoreline_path,
@@ -173,7 +173,7 @@ def check_low_land(name: str, root: Path, tiles: dict[int, list[tuple[int, int]]
     below = below_not_ocean = 0
     lowest = []
     for x, y in tiles[level]:
-        content = zlib.decompress(tile_path(DATA / "regions" / name / "terrain", level, x, y).read_bytes())
+        content = zlib.decompress(tile_path(REGIONS_DIR / name / "terrain", level, x, y).read_bytes())
         heights = np.frombuffer(content, "<i2").reshape(SAMPLES, SAMPLES)[:-1, :-1]
         classes = read_tile(root, level, x, y)[:-1, :-1]
         below += int((heights < 0).sum())
@@ -252,7 +252,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Verifica as máscaras de água publicadas.")
     parser.add_argument("targets", nargs="*", help="global ou nome da região; vazio verifica tudo")
     parser.add_argument("--levels", type=int, nargs="*", default=list(GLOBAL_LEVELS), help="níveis globais")
-    parser.add_argument("--regions-output", type=Path, default=DATA / "regions", help="pasta das regiões verificadas")
+    parser.add_argument("--regions-output", type=Path, default=REGIONS_DIR, help="pasta das regiões verificadas")
     parser.add_argument("--skip-source", action="store_true", help="não compara o global com a fonte")
     options = parser.parse_args()
     with rasterio.Env(GDAL_CACHEMAX=128):

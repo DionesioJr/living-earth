@@ -20,7 +20,7 @@ from rasterio.windows import from_bounds
 from shapely import LineString, Polygon
 
 from obstacles import obstacle_mask, water_mask
-from regions import LEVEL, REGIONS, TILE_DEGREES, output_path, source_path, tile_bounds, tile_range
+from regions import LEVEL, NDVI_REGIONS, REGIONS, TILE_DEGREES, output_path, source_path, tile_bounds, tile_range
 from sources import CANOPY_NODATA, COVER_GRASS, COVER_MANGROVE, COVER_TREE
 
 CELLS = 256
@@ -136,7 +136,7 @@ def build_block(region: str, block: tuple[int, int, int, int], output: Path) -> 
 
 
 def describe(region: str) -> dict:
-    if region == "recife":
+    if region not in NDVI_REGIONS:
         dates = json.loads(source_path(region, "canopy_dates.json").read_text())
         return {
             "source": (

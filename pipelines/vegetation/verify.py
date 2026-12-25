@@ -14,7 +14,7 @@ import numpy as np
 
 from build import BLOCK_TILES, CELLS, HEIGHT_SOURCES, KINDS, OBSTACLE_SAMPLES, TALLEST_TREE_M, UNKNOWN_HEIGHT, WORKERS
 from obstacles import obstacle_mask, water_mask
-from regions import LEVEL, REGIONS, TILE_DEGREES, output_path, source_path, tile_bounds
+from regions import LEVEL, NDVI_REGIONS, REGIONS, TILE_DEGREES, output_path, source_path, tile_bounds
 
 RAW_BYTES = CELLS * CELLS * 3
 TREE_KINDS = (KINDS["tree"], KINDS["mangrove"])
@@ -105,9 +105,11 @@ def describe_area(grid: Grid, longitude: float, latitude: float, radius: float) 
 
 def compare_with_mapped_trees(grid: Grid) -> None:
     path = source_path(grid.region, "openstreetmap.json")
-    if grid.region != "recife" or not path.exists():
+    if grid.region in NDVI_REGIONS or not path.exists():
         return
     trees = np.array([(node["lon"], node["lat"]) for node in json.loads(path.read_text())["elements"]])
+    if not len(trees):
+        return
     shifted = trees + np.random.default_rng(1).uniform(-SHIFT_DEGREES, SHIFT_DEGREES, trees.shape)
 
     def share(points: np.ndarray) -> float:
@@ -171,7 +173,7 @@ def verify(region: str) -> bool:
     for name in ("árvores sobre água", "árvores sobre prédio, rua ou rio"):
         failures[name] += checked[name]
     grid = Grid(region)
-    for name, area in AREAS[region].items():
+    for name, area in AREAS.get(region, {}).items():
         print(f"{name}, raio {area[2]} m: {describe_area(grid, *area)}")
     compare_with_mapped_trees(grid)
     failures = {name: count for name, count in failures.items() if count}

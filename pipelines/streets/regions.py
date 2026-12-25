@@ -1,10 +1,15 @@
+import json
+import os
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[2] / "data"
+REGIONS_DIR = Path(os.environ.get("EARTH_REGIONS", DATA / "regions"))
 REGIONS = {
     "recife": (-35.4, -8.6, -34.7, -7.5),
     "fernando_de_noronha": (-32.70, -4.05, -32.15, -3.65),
 }
+CAPITALS = json.loads((Path(__file__).resolve().parents[1] / "capitals.json").read_text())
+REGIONS |= {name: tuple(capital["bounds"]) for name, capital in CAPITALS.items()}
 STREET_CLASSES = (
     "motorway",
     "motorway_link",
@@ -35,4 +40,4 @@ def source_path(region: str) -> Path:
 
 
 def output_path(region: str) -> Path:
-    return DATA / f"regions/{region}/streets"
+    return REGIONS_DIR / region / "streets"

@@ -20,6 +20,7 @@ LENGTH_TOLERANCE_METRES = 0.05
 NAMED_STREETS = {
     "recife": ("Avenida Boa Viagem", "Avenida Conde da Boa Vista", "Avenida Governador Agamenon Magalhães"),
     "fernando_de_noronha": ("BR-363", "Rodovia Miguel Arraes de Alencar"),
+    "rio_de_janeiro": ("Avenida Atlântica", "Avenida Rio Branco", "Avenida Presidente Vargas"),
 }
 CROSSINGS = {
     "recife": (
@@ -32,6 +33,7 @@ CROSSINGS = {
 AIRPORTS = {
     "recife": ("Guararapes", (-34.9236, -8.1264)),
     "fernando_de_noronha": ("Noronha", (-32.4233, -3.8549)),
+    "rio_de_janeiro": ("Santos Dumont", (-43.1631, -22.9105)),
 }
 
 
@@ -139,7 +141,8 @@ def check_places(source: list[dict], published: dict[tuple[str, int], dict]) -> 
 def verify(region: str) -> bool:
     bounds, output = REGIONS[region], output_path(region)
     metadata = json.loads((output / "metadata.json").read_text())
-    tracked = {*NAMED_STREETS[region], *(name for first, second, _ in CROSSINGS[region] for name in (first, second))}
+    expected_names, crossings = NAMED_STREETS.get(region, ()), CROSSINGS.get(region, ())
+    tracked = {*expected_names, *(name for first, second, _ in crossings for name in (first, second))}
     published = Published(output, tracked)
     print(f"{region}: {published.tiles} blocos, {published.pieces} trechos, dados de {metadata['data_timestamp']}")
 
@@ -193,18 +196,21 @@ def verify(region: str) -> bool:
         **check_places(source_places, published.places),
         "classes divergentes": len(set(metadata["classes"]) ^ set(published.class_lengths)),
     }
-    for name in NAMED_STREETS[region]:
+    for name in NAMED_STREETS.get(region, ()):
         print(f"{name}: {published.name_lengths[name] / 1e3:.2f} km")
         checks[f"{name} ausente"] = int(not published.name_lengths[name])
-    for first, second, expected in CROSSINGS[region]:
+    for first, second, expected in crossings:
         shared = published.named_points[first] & published.named_points[second]
         checks[f"{first} x {second} ausente"] = int(not shared)
         if shared:
             nearest = min(shared, key=lambda point: distance(point, expected))
             print(f"{first} x {second}: {nearest}, a {distance(nearest, expected):.0f} m do esperado")
-    airport, expected = AIRPORTS[region]
-    found = [place for (kind, _), place in published.places.items() if kind == "aerodrome" and airport in place["name"]]
-    checks["aeroporto ausente"] = int(not found)
+    airport, expected = AIRPORTS.get(region, (None, None))
+    found = [
+        place for (kind, _), place in published.places.items()
+        if airport and kind == "aerodrome" and airport in place["name"]
+    ]
+    checks["aeroporto ausente"] = int(bool(airport) and not found)
     for place in found:
         print(f"{place['name']}: {place['point']}, a {distance(place['point'], expected):.0f} m do esperado")
     failures = {name: count for name, count in checks.items() if count}

@@ -14,7 +14,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np
 import rasterio
 
-from paths import DATA
+from paths import DATA, REGIONS_DIR
 from sources import (
     LAKE, LAND, OCEAN, RIVER, TILE_CELLS, UNKNOWN, WORKERS,
     Source, classified_source, copernicus_source, region_heights, region_names, region_terrain, shoreline_path,
@@ -180,7 +180,7 @@ def build_region(name: str, regions: Path, dry_sea_floor: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera as máscaras de água globais e regionais.")
     parser.add_argument("targets", nargs="*", help="global ou nome da região; vazio gera tudo")
-    parser.add_argument("--regions-output", type=Path, default=DATA / "regions", help="pasta onde gravar as regiões")
+    parser.add_argument("--regions-output", type=Path, default=REGIONS_DIR, help="pasta onde gravar as regiões")
     parser.add_argument(
         "--dry-sea-floor", action="store_true", help="devolve à terra também a areia que o relevo publicado traz abaixo de 0 m"
     )

@@ -1,6 +1,8 @@
+import os
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[2] / "data"
+REGIONS_DIR = Path(os.environ.get("EARTH_REGIONS", DATA / "regions"))
 WORK = Path.home() / "earth-water-work"
 TYPE_IDENTIFIER = WORK / "gebco_2026_tid_geotiff.zip"
 CLASSIFIED = WORK / "gebco_classes.tif"

@@ -9,7 +9,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_bounds
 from shapely import LineString, Polygon
 
-from regions import DATA, LEVEL, tile_bounds
+from regions import LEVEL, REGIONS_DIR, tile_bounds
 
 METRES_PER_DEGREE = 111_195
 WATER_LEVEL = 12
@@ -41,7 +41,7 @@ def street_area(street: dict) -> shapely.Geometry | None:
 
 
 def obstacle_shapes(region: str, x: int, y: int, columns: int, rows: int) -> list[shapely.Geometry]:
-    regional = DATA / "regions" / region
+    regional = REGIONS_DIR / region
     west, south, east, north = tile_bounds(x, y, columns, rows)
     area = shapely.box(west - MARGIN_DEGREES, south - MARGIN_DEGREES, east + MARGIN_DEGREES, north + MARGIN_DEGREES)
     shapes = []
@@ -72,7 +72,7 @@ def obstacle_mask(region: str, x: int, y: int, columns: int, rows: int, samples:
 
 
 def water_mask(region: str, x: int, y: int, columns: int, rows: int, samples: int) -> np.ndarray:
-    folder = DATA / "regions" / region / "water" / str(WATER_LEVEL)
+    folder = REGIONS_DIR / region / "water" / str(WATER_LEVEL)
     scale = 2 ** (LEVEL - WATER_LEVEL)
     column_positions = (x + (np.arange(columns * samples) + 0.5) / samples) / scale
     row_positions = (y + (np.arange(rows * samples) + 0.5) / samples) / scale

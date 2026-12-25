@@ -11,7 +11,7 @@ import numpy as np
 import rasterio
 from rasterio.windows import Window
 
-from paths import CLASSIFIED, COPERNICUS, DATA
+from paths import CLASSIFIED, COPERNICUS, REGIONS_DIR
 
 LAND, OCEAN, LAKE, RIVER, UNKNOWN = 0, 1, 2, 3, 255
 TILE_CELLS = 256
@@ -76,11 +76,11 @@ def classified_source() -> Source:
 
 
 def region_names() -> list[str]:
-    return sorted(path.parents[1].name for path in (DATA / "regions").glob("*/terrain/metadata.json"))
+    return sorted(path.parents[1].name for path in REGIONS_DIR.glob("*/terrain/metadata.json"))
 
 
 def region_terrain(name: str) -> tuple[dict, dict[int, list[tuple[int, int]]]]:
-    folder = DATA / "regions" / name / "terrain"
+    folder = REGIONS_DIR / name / "terrain"
     metadata = json.loads((folder / "metadata.json").read_text())
     levels = range(metadata["min_level"], metadata["max_level"] + 1)
     tiles = {
@@ -133,7 +133,7 @@ def copernicus_source(tiles: dict[int, list[tuple[int, int]]]) -> tuple[Source, 
 
 
 def shoreline_path(name: str) -> Path:
-    return DATA / "regions" / name / "water" / "shoreline.tif"
+    return REGIONS_DIR / name / "water" / "shoreline.tif"
 
 
 def shoreline_source(name: str, original: Source) -> Source:
@@ -166,5 +166,5 @@ def shoreline_source(name: str, original: Source) -> Source:
 
 
 def region_heights(name: str, level: int, x: int, y: int) -> np.ndarray:
-    content = (DATA / "regions" / name / "terrain" / str(level) / str(x) / f"{y}.bin").read_bytes()
+    content = (REGIONS_DIR / name / "terrain" / str(level) / str(x) / f"{y}.bin").read_bytes()
     return np.frombuffer(zlib.decompress(content), "<i2").reshape(TILE_CELLS + 1, TILE_CELLS + 1)

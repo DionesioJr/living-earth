@@ -85,7 +85,7 @@ def download(url: str, path: Path, query: str | None = None) -> None:
                 if error.code not in BUSY_STATUSES or attempt == ATTEMPTS:
                     raise SystemExit(f"O servidor respondeu HTTP {error.code}. Tente mais tarde.")
                 print(f"Servidor ocupado (HTTP {error.code}), nova tentativa em instantes", flush=True)
-                time.sleep(RETRY_SECONDS * attempt)
+                time.sleep(max(int(error.headers.get("Retry-After") or 0), RETRY_SECONDS * attempt))
         check_complete(temporary)
         temporary.replace(path)
     finally:

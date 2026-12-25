@@ -167,11 +167,12 @@ def to_building(row: dict) -> dict:
     }
 
 
-def add_overture(region: str, city: City, tiles: Tiles) -> Counter:
+def add_overture(region: str, city: City, tiles: Tiles, datasets: set[str]) -> Counter:
     statistics = Counter()
     for rows in read_overture(overture_path(region)):
         polygons, buildings = [], []
         for row in rows:
+            datasets.update(entry["dataset"] for entry in row["sources"] if entry)
             parts = polygons_of(shapely.from_wkb(row["geometry"]))
             statistics["sem polígono válido"] += not parts
             for index, polygon in enumerate(parts):
@@ -211,14 +212,14 @@ def publish(tiles: Tiles, output: Path) -> int:
     return size
 
 
-def describe(region: str) -> dict:
+def describe(region: str, datasets: set[str]) -> dict:
     sources = [f"Overture Maps {OVERTURE_RELEASE}, tema buildings"]
     attribution = [
         "© colaboradores do OpenStreetMap",
         "Overture Maps Foundation",
         "Google Open Buildings (CC BY 4.0)",
     ]
-    if region == "recife":
+    if "Microsoft ML Buildings" in datasets:
         attribution.append("Microsoft Global ML Building Footprints (ODbL)")
     if region in CITY_SURVEYS:
         sources.append(f"Prefeitura do Recife, Dados Abertos, Edificações 3D (arquivo de {CITY_SURVEY_DATE})")
@@ -239,7 +240,8 @@ def main() -> None:
 
     tiles = Tiles(bounds)
     city = City(city_path(region) if region in CITY_SURVEYS else None)
-    statistics = add_overture(region, city, tiles)
+    datasets = set()
+    statistics = add_overture(region, city, tiles, datasets)
     published = city.publish_into(tiles)
     print(f"Prefeitura: {dict(city.statistics)}, publicadas {published}")
     print(f"Overture: {dict(statistics)}")
@@ -248,7 +250,7 @@ def main() -> None:
     output.mkdir(parents=True, exist_ok=True)
     (output / "metadata.json").unlink(missing_ok=True)
     size = publish(tiles, output)
-    metadata = describe(region) | {"level": LEVEL, "encoding": "zlib-json", "bounds": bounds, "count": tiles.count}
+    metadata = describe(region, datasets) | {"level": LEVEL, "encoding": "zlib-json", "bounds": bounds, "count": tiles.count}
     write_atomically(output / "metadata.json", (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode())
     print(f"{region}: {tiles.count} edificações, {len(tiles.packed)} blocos, {size / 1e6:.2f} MB", flush=True)
 

@@ -266,7 +266,7 @@ def verify(dataset: str, level: int) -> bool:
     else:
         grid = Grid(level, REGION_DECIMALS, REGIONS[dataset])
         rivers, areas = openstreetmap.read_rivers(dataset), openstreetmap.read_areas(dataset)
-    published = Published(output_path(dataset) / str(level), grid, CITIES[dataset])
+    published = Published(output_path(dataset) / str(level), grid, CITIES.get(dataset, {}))
     print(
         f"\n{dataset}, nível {level}: {published.tiles} blocos, {published.bytes / 1e6:.2f} MB, "
         f"{published.lines} trechos, {published.polygons} polígonos, {published.holes} furos"
@@ -301,7 +301,7 @@ def verify(dataset: str, level: int) -> bool:
 
     print_table("rios", "km", class_lengths, published.class_lengths, 1e3)
     print_table("áreas", "km²", class_areas, published.class_areas, 1e6)
-    length_tolerances = dict.fromkeys(lengths, LENGTH_TOLERANCE_METRES[dataset])
+    length_tolerances = dict.fromkeys(lengths, LENGTH_TOLERANCE_METRES.get(dataset, 0.05))
     lost_lengths, worst_length = count_differences(lengths, published.lengths, length_tolerances)
     lost_areas, worst_area = count_differences(areas_before, published.areas, area_tolerances)
     print(f"Maior diferença por rio {worst_length:.4f} m, por área {worst_area:.4f} m²")
@@ -325,14 +325,14 @@ def verify(dataset: str, level: int) -> bool:
     if dataset != WORLD:
         checks["relações com área diferente dos anéis"] = count_bad_relations(dataset)
         checks["subterrâneos publicados"] = report_underground(dataset, published)
-    for name, cities in CITIES[dataset].items():
+    for name, cities in CITIES.get(dataset, {}).items():
         tracks = published.tracks[name]
         print(f"{name}: {sum(map(length_of, tracks)) / 1e3:.1f} km")
         for city, point in cities.items():
             segments = (segment for track in tracks for segment in pairwise(track))
             nearest = min((distance_to_segment(point, *segment) for segment in segments), default=math.inf)
             print(f"  a {nearest / 1e3:.1f} km de {city}")
-            checks[f"{name} longe de {city}"] = int(nearest > CITY_DISTANCE_METRES[dataset])
+            checks[f"{name} longe de {city}"] = int(nearest > CITY_DISTANCE_METRES.get(dataset, 2_000))
     failures = {name: count for name, count in checks.items() if count}
     print(f"Falhas: {failures or 'nenhuma'}", flush=True)
     return not failures
