@@ -3,7 +3,7 @@
 ## Regras deste arquivo
 - Lista o que falta fazer e o status. Ao concluir um item, com commit, ele sai daqui e entra no [`changelog.md`](./changelog.md).
 - Status: **Em andamento**, **Pronto para começar**, **Aguardando** (com o motivo) ou **Decidido não fazer agora**.
-- Estar na fila não autoriza começar: cada item espera o usuário pedir.
+- Estar na fila não autoriza começar: cada item espera o usuário pedir. Exceção: os itens do Recife seguem sozinhos.
 - A ordem da tabela é a ordem de execução. Pedido novo entra no mesmo dia, mesmo sem data para começar.
 - Item em andamento aparece também em "Em andamento agora", com a conta e a sessão que o executam.
 
