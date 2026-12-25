@@ -168,7 +168,7 @@ def report_places(root: Path, levels: list[int], source: Source, places: dict[st
         print(f"{name}: fonte {NAMES[value]} | níveis {levels[0]} a {levels[-1]}: {', '.join(published)}", flush=True)
 
 
-def check_low_land(name: str, root: Path, tiles: dict[int, list[tuple[int, int]]]) -> bool:
+def check_low_land(name: str, root: Path, tiles: dict[int, list[tuple[int, int]]], sand_is_land: bool) -> bool:
     level = max(tiles)
     below = below_not_ocean = 0
     lowest = []
@@ -192,7 +192,7 @@ def check_low_land(name: str, root: Path, tiles: dict[int, list[tuple[int, int]]
         with rasterio.open(COPERNICUS / f"{cell_name(south, west)}_WBM.tif") as dataset:
             row, column = round((south + 1 - latitude) * WBM_PIXELS), round((longitude - west) * WBM_PIXELS)
             value = int(dataset.read(1)[min(row, WBM_PIXELS - 1), min(column, WBM_PIXELS - 1)])
-        correct &= value == LAND
+        correct &= value == LAND or (sand_is_land and value == OCEAN)
         print(f"  {height} m em {latitude:.4f}, {longitude:.4f}: máscara terra, WBM {NAMES[value]}", flush=True)
     return correct
 
@@ -242,7 +242,7 @@ def verify_region(name: str, regions: Path) -> bool:
 
     results.append(check_random_nodes(root, source, tiles, None, kept_original))
     report_places(root, sorted(tiles), source, REGION_PLACES.get(name, {}))
-    results.append(check_low_land(name, root, tiles))
+    results.append(check_low_land(name, root, tiles, metadata.get("sand_over_sea_floor") == "land"))
     if CLASSIFIED.exists():
         results.append(check_absent_cells(absent))
     return all(results)
