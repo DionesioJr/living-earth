@@ -1,5 +1,6 @@
 mod hud;
 mod labels;
+mod navigation;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,7 +21,9 @@ use earth_core::vegetation::VegetationStore;
 use glam::{DVec3, Vec3};
 
 use crate::body_style::{self, SATURN_RING_OUTER_M};
-use crate::camera::{Camera, CameraMode, LOW_ORBIT_TOP_M, MIN_CLEARANCE_M, Pose, VERTICAL_FOV};
+use crate::camera::{
+    Camera, CameraMode, LOW_ORBIT_TOP_M, MIN_CLEARANCE_M, Pose, VERTICAL_FOV, Viewport,
+};
 use crate::clock::Clock;
 use crate::format;
 use crate::layers::bodies::{
@@ -104,6 +107,7 @@ pub struct Keys {
     pub turn_right: bool,
     pub turn_up: bool,
     pub turn_down: bool,
+    pub control: bool,
 }
 
 pub struct Viewer {
@@ -116,6 +120,8 @@ pub struct Viewer {
     pub notice: Option<String>,
     pub clock: Clock,
     pub keys: Keys,
+    viewport: Viewport,
+    drag: Option<navigation::Drag>,
     uses_real_sun: bool,
     pub inverts_mouse: bool,
     shows_sea: bool,
@@ -218,11 +224,6 @@ impl Target {
     }
 }
 
-struct GroundPoint {
-    latitude: f64,
-    longitude: f64,
-}
-
 impl Viewer {
     pub fn new(
         folders: TerrainFolders,
@@ -254,6 +255,8 @@ impl Viewer {
             notice: None,
             clock,
             keys: Keys::default(),
+            viewport: Viewport::default(),
+            drag: None,
             uses_real_sun: true,
             inverts_mouse: false,
             shows_sea: true,
@@ -563,11 +566,10 @@ impl Viewer {
                 self.surface_below(latitude, longitude),
             )
         });
-        let (right, up) = self.keys.turning();
-        if right != 0.0 || up != 0.0 {
-            let step = TURN_DEGREES_PER_SECOND * seconds;
-            self.camera.turn(right * step, up * step);
-        }
+        let (width, height) = renderer.size();
+        self.viewport = Viewport { width, height };
+        self.steer_with_arrows(seconds);
+        self.change_camera(|camera, scene| camera.animate(seconds, scene));
         if let Some(mut walker) = self.camera.flying_walker() {
             walker.fly_helicopter(seconds, self.keys.motion(), |latitude, longitude| {
                 self.surface_below(latitude, longitude)
@@ -581,6 +583,7 @@ impl Viewer {
             self.floor_below(latitude, longitude)
         });
         self.is_moving = self.keys != Keys::default()
+            || self.camera.is_animating()
             || self.last_pose.is_none_or(|last| {
                 last.eye.distance(pose.eye) > clock_drift_tolerance(&pose)
                     || last.forward.distance(pose.forward) > 1.0e-7
@@ -598,7 +601,6 @@ impl Viewer {
         let clearance = (eye.height_m - floor).max(MIN_CLEARANCE_M);
 
         let environment = self.environment(&system, &pose);
-        let (width, height) = renderer.size();
         let pixels_per_radian = renderer.pixels_per_radian();
         let earth_radius_pixels =
             Body::Earth.mean_radius_m() / pose.eye.length() * pixels_per_radian;
@@ -632,11 +634,13 @@ impl Viewer {
             }
         }
 
-        let cursor_point = on_earth.then(|| self.pick(&pose, width, height)).flatten();
+        let cursor_point = on_earth
+            .then(|| self.pick(&pose, self.cursor, f64::NEG_INFINITY))
+            .flatten();
         let mut jobs = Vec::new();
         for (latitude, longitude) in focus
             .into_iter()
-            .chain(cursor_point.as_ref().map(|p| (p.latitude, p.longitude)))
+            .chain(cursor_point.map(|p| (p.latitude_deg, p.longitude_deg)))
         {
             let level = self.finest_level(latitude, longitude);
             let tile = TileId::containing(level, latitude, longitude);
@@ -983,11 +987,8 @@ impl Viewer {
         Some(sample(id, &data.heights, latitude, longitude))
     }
 
-    fn pick(&self, pose: &Pose, width: f64, height: f64) -> Option<GroundPoint> {
-        let slope = (VERTICAL_FOV / 2.0).tan();
-        let x = (self.cursor.0 / width * 2.0 - 1.0) * slope * width / height;
-        let y = (1.0 - self.cursor.1 / height * 2.0) * slope;
-        let direction = (pose.forward + pose.right * x + pose.up * y).normalize();
+    fn pick(&self, pose: &Pose, pixel: (f64, f64), sea_level: f64) -> Option<Geodetic> {
+        let direction = pose.ray(pixel, self.viewport);
         let top = HIGHEST_ELEVATION_M * self.exaggeration;
         let bottom = LOWEST_ELEVATION_M * self.exaggeration;
         let (enter, exit) = intersect_ellipsoid(pose.eye, direction, top)?;
@@ -1002,7 +1003,7 @@ impl Viewer {
             let ground = self
                 .elevation(point.latitude_deg, point.longitude_deg)
                 .unwrap_or(0.0);
-            point.height_m <= ground * self.exaggeration
+            point.height_m <= (ground * self.exaggeration).max(sea_level)
         };
         let step = (end - start) / PICK_STEPS as f64;
         let hit = (1..=PICK_STEPS)
@@ -1017,11 +1018,7 @@ impl Viewer {
                 above = middle;
             }
         }
-        let point = at(below);
-        Some(GroundPoint {
-            latitude: point.latitude_deg,
-            longitude: point.longitude_deg,
-        })
+        Some(at(below))
     }
 }
 

@@ -1,5 +1,6 @@
 const ZOOM_WEIGHT: f64 = 1.4;
 
+#[derive(Clone)]
 pub struct ZoomPath {
     distance: f64,
     start_width: f64,

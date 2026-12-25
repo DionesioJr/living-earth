@@ -29,6 +29,8 @@ const RATE_WINDOW_SECONDS: f64 = 0.5;
 const HOUR_SECONDS: f64 = 3_600.0;
 const CLICK_TOLERANCE_PIXELS: f64 = 5.0;
 const PIXELS_PER_NOTCH: f64 = 60.0;
+const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(400);
+const GLIDE_AFTER_PAUSE_UNDER: Duration = Duration::from_millis(80);
 
 fn time_step(by_day: bool) -> f64 {
     if by_day {
@@ -51,6 +53,8 @@ struct App {
     display: Option<Display>,
     dragging: Option<MouseButton>,
     drag_distance: f64,
+    moved_at: Instant,
+    clicked: Option<(Instant, MouseButton, (f64, f64))>,
     last_frame: Instant,
     rate_started: Instant,
     rate_frames: u32,
@@ -66,6 +70,8 @@ pub fn run(viewer: Viewer) -> Result<(), String> {
         display: None,
         dragging: None,
         drag_distance: 0.0,
+        moved_at: Instant::now(),
+        clicked: None,
         last_frame: Instant::now(),
         rate_started: Instant::now(),
         rate_frames: 0,
@@ -165,21 +171,52 @@ impl App {
         let (dx, dy) = (position.x - previous_x, position.y - previous_y);
         self.viewer.cursor = (position.x, position.y);
         self.drag_distance += dx.hypot(dy);
-        let height = self.display.as_ref().map_or(1.0, |d| d.renderer.size().1);
-        let sign = if self.viewer.inverts_mouse { -1.0 } else { 1.0 };
-        let (dx, dy) = (dx * sign, dy * sign);
-        match self.dragging {
-            Some(MouseButton::Left) => self.viewer.camera.drag(dx, dy, height),
-            Some(_) => self.viewer.camera.rotate(dx, dy),
-            None => {}
+        if self.dragging.is_some() {
+            self.moved_at = Instant::now();
+            self.viewer.drag_by(dx, dy);
+        }
+    }
+
+    fn press_button(&mut self, button: MouseButton) {
+        if self.viewer.start_drag(button) {
+            self.dragging = Some(button);
+            self.drag_distance = 0.0;
+        }
+    }
+
+    fn release_button(&mut self, button: MouseButton) {
+        self.dragging = None;
+        let is_click = self.drag_distance < CLICK_TOLERANCE_PIXELS;
+        let glides = !is_click && self.moved_at.elapsed() < GLIDE_AFTER_PAUSE_UNDER;
+        self.viewer.end_drag(glides);
+        if !is_click {
+            self.clicked = None;
+            return;
+        }
+        if self.viewer.menu.is_some() {
+            self.clicked = None;
+            if button == MouseButton::Left {
+                self.viewer.click_menu();
+            }
+            return;
+        }
+        let (x, y) = self.viewer.cursor;
+        let is_second = self.clicked.take().is_some_and(|(at, previous, (px, py))| {
+            previous == button
+                && at.elapsed() < DOUBLE_CLICK_TIME
+                && (x - px).hypot(y - py) < CLICK_TOLERANCE_PIXELS
+        });
+        if is_second {
+            self.viewer.double_click(button);
+            return;
+        }
+        self.clicked = Some((Instant::now(), button, (x, y)));
+        if button == MouseButton::Left {
+            self.click();
         }
     }
 
     fn click(&mut self) {
-        if self.viewer.menu.is_some() {
-            self.viewer.click_menu();
-            return;
-        }
         if let Some(body) = self.viewer.body_under_cursor()
             && body != self.viewer.camera.body()
         {
@@ -221,6 +258,16 @@ impl App {
             return;
         }
         self.viewer.notice = None;
+        let keeps_motion = matches!(
+            event.physical_key,
+            PhysicalKey::Code(KeyCode::ControlLeft | KeyCode::ControlRight)
+        ) || matches!(
+            event.logical_key.as_ref(),
+            Key::Character("+" | "=" | "-" | "_")
+        );
+        if !keeps_motion {
+            self.viewer.camera.stop_motion();
+        }
         let viewer = &mut self.viewer;
         match event.logical_key.as_ref() {
             Key::Named(NamedKey::Tab) => viewer.menu = Some(Menu::open(MenuKind::Main)),
@@ -247,6 +294,8 @@ impl App {
                 "u" => viewer.perform(Action::ToggleStreets),
                 "y" => viewer.perform(Action::ToggleVegetation),
                 "v" => viewer.show_system(),
+                "+" | "=" => viewer.zoom_at_centre(1.0),
+                "-" | "_" => viewer.zoom_at_centre(-1.0),
                 "." => viewer.clock.faster(),
                 "," => viewer.clock.slower(),
                 digit => {
@@ -274,6 +323,9 @@ impl App {
             PhysicalKey::Code(KeyCode::ArrowUp) => keys.turn_up = is_down,
             PhysicalKey::Code(KeyCode::ArrowDown) => keys.turn_down = is_down,
             PhysicalKey::Code(KeyCode::ShiftLeft | KeyCode::ShiftRight) => keys.fast = is_down,
+            PhysicalKey::Code(KeyCode::ControlLeft | KeyCode::ControlRight) => {
+                keys.control = is_down;
+            }
             _ => {}
         }
     }
@@ -336,27 +388,23 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => self.move_cursor(position),
             WindowEvent::MouseInput { state, button, .. } => match state {
-                ElementState::Pressed
-                    if matches!(button, MouseButton::Left | MouseButton::Right) =>
-                {
-                    self.dragging = Some(button);
-                    self.drag_distance = 0.0;
-                }
+                ElementState::Pressed if self.dragging.is_none() => self.press_button(button),
                 ElementState::Released if self.dragging == Some(button) => {
-                    self.dragging = None;
-                    if button == MouseButton::Left && self.drag_distance < CLICK_TOLERANCE_PIXELS {
-                        self.click();
-                    }
+                    self.release_button(button);
                 }
                 _ => {}
             },
             WindowEvent::MouseWheel { delta, .. } => {
-                self.viewer.camera.zoom(match delta {
+                self.viewer.wheel(match delta {
                     MouseScrollDelta::LineDelta(_, lines) => f64::from(lines),
                     MouseScrollDelta::PixelDelta(position) => position.y / PIXELS_PER_NOTCH,
                 });
             }
-            WindowEvent::Focused(false) => self.viewer.keys = Keys::default(),
+            WindowEvent::Focused(false) => {
+                self.viewer.keys = Keys::default();
+                self.viewer.end_drag(false);
+                self.dragging = None;
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 self.track_movement(&event);
                 if event.state.is_pressed() {

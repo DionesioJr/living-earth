@@ -3,7 +3,7 @@ use earth_core::solar::{Body, MoonPhase, SolarSystem};
 use earth_core::tide::TideCycle;
 use earth_core::vegetation::{HeightOrigin, UNKNOWN_TREE_HEIGHT_M};
 
-use super::{GroundPoint, LABEL_SIZE, Rect, Viewer};
+use super::{LABEL_SIZE, Rect, Viewer};
 use crate::body_style;
 use crate::camera::{CameraMode, Pose, stillness_among_stars};
 use crate::format;
@@ -26,6 +26,10 @@ const STATUS_INTERVAL_SECONDS: f64 = 0.1;
 const LINE_HEIGHT: f64 = 1.35;
 const STATUS_TEXT_SIZE: f64 = 16.0;
 const CHARACTER_WIDTH: f64 = 0.41;
+const MAP_MOUSE_HINT: &str =
+    "Arrastar: mover o mapa   Roda e + -: zoom   Duplo clique: aproximar (direito: afastar)";
+const MAP_KEYS_HINT: &str =
+    "Ctrl + arrastar ou botão direito: girar e inclinar   Setas: mover (Shift: girar e inclinar)";
 
 pub(super) type Line = (String, [f32; 4]);
 
@@ -37,7 +41,7 @@ pub struct Hud {
 impl Viewer {
     pub(super) fn hud(
         &mut self,
-        cursor: Option<GroundPoint>,
+        cursor: Option<Geodetic>,
         pose: &Pose,
         system: &SolarSystem,
         (width, height): (f64, f64),
@@ -67,7 +71,7 @@ impl Viewer {
 
     fn status_lines(
         &self,
-        cursor: Option<&GroundPoint>,
+        cursor: Option<&Geodetic>,
         pose: &Pose,
         system: &SolarSystem,
     ) -> Vec<Line> {
@@ -226,7 +230,7 @@ impl Viewer {
 
     fn earth_lines(
         &self,
-        cursor: Option<&GroundPoint>,
+        cursor: Option<&Geodetic>,
         pose: &Pose,
         system: &SolarSystem,
     ) -> Vec<Line> {
@@ -237,7 +241,7 @@ impl Viewer {
             TEXT_COLOR,
         )];
         if let Some(point) = cursor {
-            let place = format::coordinates(point.latitude, point.longitude);
+            let place = format::coordinates(point.latitude_deg, point.longitude_deg);
             lines.push((format!("Cursor: {place}"), TEXT_COLOR));
             lines.push((self.elevation_text(point), TEXT_COLOR));
         }
@@ -255,10 +259,12 @@ impl Viewer {
         let surface = self.surface_below(eye.latitude_deg, eye.longitude_deg);
         if let Some(speed) = self.camera.walking_speed(surface) {
             let speed = format::number(speed * 3.6, 0);
-            lines.push((
-                format!("Velocidade: {speed} km/h (roda ajusta)"),
-                TEXT_COLOR,
-            ));
+            let hint = if mode == CameraMode::Free {
+                ""
+            } else {
+                " (roda ajusta)"
+            };
+            lines.push((format!("Velocidade: {speed} km/h{hint}"), TEXT_COLOR));
         }
         if let Some(helicopter) = self.camera.helicopter() {
             let height = format::number(eye.height_m - surface, 0);
@@ -289,10 +295,10 @@ impl Viewer {
         ));
         let ocean = cursor
             .filter(|point| {
-                self.elevation(point.latitude, point.longitude)
+                self.elevation(point.latitude_deg, point.longitude_deg)
                     .is_some_and(|h| h < 0.0)
             })
-            .map(|point| (point.latitude, point.longitude));
+            .map(|point| (point.latitude_deg, point.longitude_deg));
         if let Some((latitude, longitude)) = ocean {
             lines.push((self.tide_text(latitude, longitude, system), TEXT_COLOR));
         }
@@ -357,16 +363,16 @@ impl Viewer {
         format!("{label}: {sign}{height} m do nível médio do mar, {trend}, {cycle}")
     }
 
-    fn elevation_text(&self, point: &GroundPoint) -> String {
-        let Some((id, data)) = self.best_heights(point.latitude, point.longitude) else {
+    fn elevation_text(&self, point: &Geodetic) -> String {
+        let Some((id, data)) = self.best_heights(point.latitude_deg, point.longitude_deg) else {
             return "Elevação: carregando".to_owned();
         };
         let Some(source_level) = data.source_level else {
             return "Elevação: sem dados neste ponto".to_owned();
         };
-        let elevation = super::sample(id, &data.heights, point.latitude, point.longitude);
+        let elevation = super::sample(id, &data.heights, point.latitude_deg, point.longitude_deg);
         let text = format::elevation(elevation);
-        if source_level < self.finest_level(point.latitude, point.longitude) {
+        if source_level < self.finest_level(point.latitude_deg, point.longitude_deg) {
             format!("{text} (aproximada)")
         } else {
             text
@@ -417,21 +423,29 @@ impl Viewer {
         let margin = 14.0 * self.text_scale;
         let row_height = size * 1.5;
         let (latitude, longitude) = self.camera.focus();
-        let movement = match self.camera.mode() {
-            _ if self.camera.body() != Body::Earth => "Arrastar: girar   Roda: zoom",
-            CameraMode::Orbit => "Arrastar: girar   Botão direito: inclinar   Roda: zoom",
-            CameraMode::Free => {
-                "W A S D: voar   R e F: subir e descer   Shift: rápido   Arrastar: olhar"
+        let movement: &[&str] = match self.camera.mode() {
+            _ if self.camera.body() != Body::Earth => {
+                &["Arrastar: girar   Roda e + -: zoom   Setas: mover (Shift: girar e inclinar)"]
             }
-            CameraMode::Ground => "W A S D: andar   Shift: correr   Arrastar: olhar",
-            CameraMode::Helicopter => {
-                "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Arrastar: olhar"
+            CameraMode::Orbit => &[MAP_MOUSE_HINT, MAP_KEYS_HINT],
+            CameraMode::Free => &[
+                MAP_MOUSE_HINT,
+                MAP_KEYS_HINT,
+                "W A S D: voar   R e F: subir e descer   Shift: rápido",
+            ],
+            CameraMode::Ground => {
+                &["W A S D: andar   Shift: correr   Arrastar: olhar   Setas: virar"]
             }
+            CameraMode::Helicopter => &[
+                "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Arrastar: olhar   Setas: virar",
+            ],
         };
-        let hints = [
-            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Setas: virar   Backspace: reiniciar",
-            movement,
-        ];
+        let hints = std::iter::once(
+            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Backspace: reiniciar",
+        )
+        .chain(movement.iter().copied())
+        .map(str::to_owned)
+        .collect();
         let credits = if self.shows_credits {
             wrapped(&self.credits(latitude, longitude), CREDIT_COLUMNS)
         } else {
@@ -453,11 +467,7 @@ impl Viewer {
             }
         };
         place(credits, margin, Anchor::BottomLeft);
-        place(
-            hints.map(str::to_owned).to_vec(),
-            width - margin,
-            Anchor::BottomRight,
-        );
+        place(hints, width - margin, Anchor::BottomRight);
         if let Some(notice) = &self.notice {
             hud.labels.push(Label {
                 text: notice.clone(),

@@ -1,3 +1,5 @@
+mod map;
+
 use std::f64::consts::PI;
 
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
@@ -8,6 +10,7 @@ use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, Helicopter, STARTI
 use crate::places::{EyeHeight, Place};
 use crate::walker::{Motion, Walker};
 use crate::zoom_path::ZoomPath;
+pub use map::{Scene, Viewport};
 
 pub const VERTICAL_FOV: f64 = PI / 4.0;
 pub const MIN_CLEARANCE_M: f64 = 1.8;
@@ -51,6 +54,7 @@ pub enum CameraMode {
     Helicopter,
 }
 
+#[derive(Clone)]
 pub struct Camera {
     walker: Option<Walker>,
     view: View,
@@ -59,8 +63,10 @@ pub struct Camera {
     held_altitude: Option<f64>,
     earth_focus: (f64, f64),
     flight: Option<Flight>,
+    map: map::State,
 }
 
+#[derive(Clone)]
 struct Flight {
     from: View,
     from_offset: DVec3,
@@ -125,6 +131,7 @@ impl Camera {
             held_altitude: Some(altitude),
             earth_focus: (latitude, longitude),
             flight: None,
+            map: map::State::default(),
         };
         camera.hold(altitude);
         camera
@@ -224,6 +231,7 @@ impl Camera {
 
     fn enter_free(&mut self, pose: &Pose) {
         self.flight = None;
+        self.map = map::State::default();
         self.walker = Some(Walker::from_pose(pose));
     }
 
@@ -231,6 +239,7 @@ impl Camera {
         if self.walker.take().is_none() {
             return;
         }
+        self.map = map::State::default();
         self.held_altitude = None;
         self.ground = Some(ground);
         let hit = intersect_ellipsoid(pose.eye, pose.forward, ground)
@@ -277,7 +286,10 @@ impl Camera {
             return;
         }
         let previous = self.ground.unwrap_or(ground);
-        self.ground = Some(ground + (previous - ground) * (-GROUND_RESPONSE * seconds).exp());
+        if !self.map.pins_ground {
+            let blend = (-GROUND_RESPONSE * seconds).exp();
+            self.ground = Some(ground + (previous - ground) * blend);
+        }
 
         if let Some(mut flight) = self.flight.take() {
             flight.progress = (flight.progress + seconds / flight.seconds).min(1.0);
@@ -307,7 +319,7 @@ impl Camera {
             .flight
             .as_ref()
             .is_some_and(|flight| flight.to.body == Body::Earth);
-        if self.walker.is_some() || is_heading_to_earth {
+        if self.walker.is_some() || is_heading_to_earth || self.map.is_grabbing() {
             return 0.0;
         }
         let turn = earth_turn_deg * stillness_among_stars(altitude_m);
@@ -396,6 +408,7 @@ impl Camera {
         let mut walker = Walker::new(eye, place.heading(), place.pitch);
         walker.height_above_surface = offset;
         self.flight = None;
+        self.map = map::State::default();
         self.follow(walker);
     }
 
@@ -549,6 +562,7 @@ impl Camera {
         };
         let path = ZoomPath::new(distance, from.range, to.range);
         self.held_altitude = None;
+        self.map = map::State::default();
         self.flight = Some(Flight {
             from,
             from_offset: if self.is_travelling() || from.body != to.body {
