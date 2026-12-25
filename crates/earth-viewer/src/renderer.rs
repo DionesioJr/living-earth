@@ -116,6 +116,7 @@ pub struct Gpu {
     pub adapter_name: String,
     pub tile_layout: wgpu::BindGroupLayout,
     pub tile_sampler: wgpu::Sampler,
+    pub bare_cover: wgpu::TextureView,
 }
 
 pub struct Renderer {
@@ -193,6 +194,16 @@ impl Gpu {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let tile_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -202,7 +213,25 @@ impl Gpu {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
+        let bare_cover = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("bare ground cover"),
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                texture_binding_view_dimension: None,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
         let gpu = Self {
+            bare_cover,
             tile_layout,
             tile_sampler,
             device,

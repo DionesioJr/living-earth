@@ -3,12 +3,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use earth_core::lod::TileDetail;
-use earth_core::mesh::{GroundGrid, TerrainMesh};
+use earth_core::mesh::GroundGrid;
 use earth_core::tile::TileId;
-use earth_core::water_layer::WaterImage;
 
 use crate::layers::tiles::{GroundBuffer, TileMesh};
-use crate::loader::LoadedTile;
+use crate::loader::{LoadedTile, TileContent};
 use crate::renderer::Gpu;
 
 const KEPT_GROUND_ROWS: usize = 96;
@@ -17,7 +16,7 @@ struct Request {
     gpu: Gpu,
     id: TileId,
     tile: LoadedTile,
-    mesh: Box<(TerrainMesh, WaterImage)>,
+    mesh: Box<TileContent>,
 }
 
 pub struct UploadedTile {
@@ -48,12 +47,16 @@ impl Uploader {
                     .entry(row)
                     .or_insert_with(|| request.gpu.upload_ground(&GroundGrid::build(request.id)));
                 let has_relief = request.tile.source_level.is_some();
-                let (mesh, water) = *request.mesh;
+                let (mesh, water, cover) = *request.mesh;
                 let uploaded = UploadedTile {
                     id: request.id,
-                    mesh: request
-                        .gpu
-                        .upload(&mesh, &water, ground.clone(), has_relief),
+                    mesh: request.gpu.upload(
+                        &mesh,
+                        &water,
+                        cover.as_ref(),
+                        ground.clone(),
+                        has_relief,
+                    ),
                     detail: mesh.detail,
                     tile: request.tile,
                 };
@@ -69,13 +72,7 @@ impl Uploader {
         }
     }
 
-    pub fn upload(
-        &mut self,
-        gpu: &Gpu,
-        id: TileId,
-        tile: LoadedTile,
-        mesh: Box<(TerrainMesh, WaterImage)>,
-    ) {
+    pub fn upload(&mut self, gpu: &Gpu, id: TileId, tile: LoadedTile, mesh: Box<TileContent>) {
         let request = Request {
             gpu: gpu.clone(),
             id,

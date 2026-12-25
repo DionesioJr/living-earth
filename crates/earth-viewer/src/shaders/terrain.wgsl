@@ -63,6 +63,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let east = toward_east / max(length(toward_east), 0.00001);
     let gradient = east * surface.x + cross(up, east) * surface.y;
     let water = water_at(input.texel);
+    let sand = textureSample(cover_texture, surface_sampler, cell_fraction(input.texel));
     let is_land = water.y < 0.25;
     let is_seabed = height < 0.0 && !is_land;
     let frozen = snow_and_sea_ice(up);
@@ -79,7 +80,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if is_seabed {
         tint = mix(tint, SEA_ICE_COLOR, sea_ice);
     } else {
-        tint = mix(tint, SNOW_COLOR, frozen.x);
+        tint = mix(tint * (1.0 - sand.a) + sand.rgb, SNOW_COLOR, frozen.x);
     }
     if input.has_relief < 0.5 {
         tint = vec3<f32>(0.22, 0.24, 0.27);

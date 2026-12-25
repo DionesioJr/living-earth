@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
+use earth_core::ground_cover::GroundCoverImage;
 use earth_core::lod::DrawTile;
 use earth_core::mesh::{
     GridStride, GroundGrid, GroundVertex, SurfaceTexel, TerrainMesh, VERTEX_COUNT,
@@ -70,13 +71,14 @@ impl Gpu {
         &self,
         mesh: &TerrainMesh,
         water: &WaterImage,
+        cover: Option<&GroundCoverImage>,
         ground: GroundBuffer,
         has_relief: bool,
     ) -> TileMesh {
         let [east, north, up] = mesh.axes;
         let reach = ground.reach;
         TileMesh {
-            surface: self.surface_textures(&mesh.surface, water),
+            surface: self.surface_textures(&mesh.surface, water, cover),
             center: mesh.center,
             axes: [east * reach.x, north * reach.y, up * reach.z].map(|axis| axis.as_vec3()),
             ground,
@@ -86,7 +88,37 @@ impl Gpu {
         }
     }
 
-    fn surface_textures(&self, texels: &[SurfaceTexel], water: &WaterImage) -> wgpu::BindGroup {
+    fn cover_texture(&self, image: &GroundCoverImage) -> wgpu::TextureView {
+        let side = image.size as u32;
+        let texture = self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("tile ground cover"),
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: image.mip_count,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                texture_binding_view_dimension: None,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &image.mips,
+        );
+        texture.create_view(&Default::default())
+    }
+
+    fn surface_textures(
+        &self,
+        texels: &[SurfaceTexel],
+        water: &WaterImage,
+        cover: Option<&GroundCoverImage>,
+    ) -> wgpu::BindGroup {
         let side = TILE_SAMPLES as u32;
         let texture = self.device.create_texture_with_data(
             &self.queue,
@@ -110,6 +142,10 @@ impl Gpu {
         );
         let view = texture.create_view(&Default::default());
         let water_view = self.water_texture(water);
+        let cover_view = cover.map_or_else(
+            || self.bare_cover.clone(),
+            |image| self.cover_texture(image),
+        );
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("tile"),
             layout: &self.tile_layout,
@@ -125,6 +161,10 @@ impl Gpu {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(&water_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&cover_view),
                 },
             ],
         })

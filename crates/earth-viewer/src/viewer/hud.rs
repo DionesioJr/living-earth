@@ -514,6 +514,12 @@ impl Viewer {
             if let Some(sea) = self.sea_state() {
                 credits.push(sea.attribution.to_string());
             }
+            credits.extend(
+                self.loader
+                    .ground_cover()
+                    .credits(latitude, longitude)
+                    .map(str::to_owned),
+            );
         }
         if self.buildings.drawn().next().is_some() {
             for metadata in self.buildings.source().metadata() {

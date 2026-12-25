@@ -5,12 +5,15 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use earth_core::ground_cover::{GroundCoverImage, GroundCoverStore};
 use earth_core::mesh::{Surroundings, TerrainMesh};
 use earth_core::terrain::{Heightfield, TerrainCatalog, TerrainError, TerrainStore};
 use earth_core::tile::TileId;
 use earth_core::water_layer::{WaterAtlas, WaterImage};
 
 const WORKERS: usize = 3;
+
+pub type TileContent = (TerrainMesh, WaterImage, Option<GroundCoverImage>);
 const METADATA_POLL: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,7 +32,7 @@ pub enum LoaderEvent {
     Loaded {
         job: Job,
         tile: LoadedTile,
-        mesh: Option<Box<(TerrainMesh, WaterImage)>>,
+        mesh: Option<Box<TileContent>>,
     },
     SourceChanged {
         generation: u64,
@@ -64,6 +67,7 @@ struct Shared {
 pub struct Loader {
     shared: Arc<Shared>,
     events: Receiver<LoaderEvent>,
+    ground_cover: Arc<GroundCoverStore>,
 }
 
 impl Shared {
@@ -85,14 +89,28 @@ impl Loader {
             }),
             wake: Condvar::new(),
         });
+        let ground_cover = Arc::new(GroundCoverStore::open(&folders.regions).unwrap_or_else(
+            |error| {
+                let _ = sender.send(LoaderEvent::Problem(error.to_string()));
+                GroundCoverStore::default()
+            },
+        ));
         for _ in 0..WORKERS {
             let (shared, sender) = (shared.clone(), sender.clone());
-            let water = water.clone();
-            thread::spawn(move || work(&shared, &sender, &water));
+            let (water, ground_cover) = (water.clone(), ground_cover.clone());
+            thread::spawn(move || work(&shared, &sender, &water, &ground_cover));
         }
         let watched = shared.clone();
         thread::spawn(move || watch(&watched, &sender, &folders, known));
-        Self { shared, events }
+        Self {
+            shared,
+            events,
+            ground_cover,
+        }
+    }
+
+    pub fn ground_cover(&self) -> &GroundCoverStore {
+        &self.ground_cover
     }
 
     pub fn request(&self, jobs: Vec<Job>) {
@@ -115,7 +133,12 @@ impl Loader {
     }
 }
 
-fn work(shared: &Shared, sender: &Sender<LoaderEvent>, water: &WaterAtlas) {
+fn work(
+    shared: &Shared,
+    sender: &Sender<LoaderEvent>,
+    water: &WaterAtlas,
+    ground_cover: &GroundCoverStore,
+) {
     loop {
         let (job, store, generation) = {
             let mut state = shared.lock();
@@ -149,7 +172,11 @@ fn work(shared: &Shared, sender: &Sender<LoaderEvent>, water: &WaterAtlas) {
                 let _ = sender.send(LoaderEvent::Problem(error.to_string()));
             }
             let mesh = TerrainMesh::build(id, &loaded.heightfield, &around);
-            Box::new((mesh, painted.image))
+            let cover = ground_cover.paint(id).unwrap_or_else(|error| {
+                let _ = sender.send(LoaderEvent::Problem(error.to_string()));
+                None
+            });
+            Box::new((mesh, painted.image, cover))
         });
         let event = LoaderEvent::Loaded {
             job,

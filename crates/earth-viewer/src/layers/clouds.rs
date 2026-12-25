@@ -545,6 +545,10 @@ fn textures(
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(image),
             },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(&gpu.bare_cover),
+            },
         ],
     })
 }
