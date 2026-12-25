@@ -1,5 +1,6 @@
 const SURFACE_BIAS_PIXELS: f32 = 1.5;
 const WAVES_STOP_AT_ICE: f32 = 0.9;
+const BANK_CLEARANCE_M: f32 = 0.4;
 const SCATTER_PER_M: f32 = 0.33;
 const FOAM_COLOR: vec3<f32> = vec3<f32>(0.62, 0.66, 0.68);
 
@@ -49,11 +50,19 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let terrain = textureSample(surface_texture, surface_sampler, input.texel);
     let coast = coast_mask(input.texel);
     let water = water_at(input.texel);
+    let place = ocean_place(input.view_position);
+    let place_dx = dpdx(place);
+    let place_dy = dpdy(place);
     let up = normalize(input.up);
     let ice = snow_and_sea_ice(up).y;
-    let place = ocean_place(input.view_position);
-    var surface = surface_of(place, dpdx(place), dpdy(place), 0);
+    var surface = surface_of(place, place_dx, place_dy, 0);
     let depth = globals.sea_level - terrain.z * globals.exaggeration;
+    let bank = textureSampleLevel(water_texture, surface_sampler, cell_fraction(input.texel), 4.0).r;
+    let is_behind_bank = water.x + water.y <= 0.5 && depth < -BANK_CLEARANCE_M && bank > 0.02 && terrain.z < TIDAL_TOP_M;
+    if is_tidal_water(water, terrain.z) || (is_behind_bank && globals.sea > 0.99) {
+        let color = inland_water(RIVER_COLOR, up, input.view_position, place_dx, place_dy);
+        return vec4<f32>(with_haze(color, length(input.view_position)), 1.0);
+    }
     let sea = smoothstep(0.25, 0.6, water.y);
     if depth <= 0.0 || sea <= 0.0 {
         discard;

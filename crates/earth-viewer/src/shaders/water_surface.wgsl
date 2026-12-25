@@ -19,3 +19,11 @@ fn coast_mask(texel: vec2<f32>) -> f32 {
     }
     return sum / 13.0 / select(1.0, 0.5, most < 0.6);
 }
+
+const TIDAL_TOP_M: f32 = 4.0;
+const TIDAL_BOTTOM_M: f32 = -12.0;
+
+fn is_tidal_water(water: vec2<f32>, height: f32) -> bool {
+    return globals.sea > 0.99 && water.x > 0.5
+        && height > TIDAL_BOTTOM_M && height < TIDAL_TOP_M;
+}

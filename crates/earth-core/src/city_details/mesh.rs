@@ -7,7 +7,7 @@ use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::LongitudeLatitude;
 
-const LOWEST_GROUND_M: f64 = 0.6;
+const LOWEST_GROUND_M: f64 = 1.7;
 const OBJECT_LIFT_M: f64 = 0.45;
 
 pub struct Site<'a> {

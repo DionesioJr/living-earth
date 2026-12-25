@@ -14,6 +14,8 @@ use wgpu::util::DeviceExt;
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
 
+const TIDAL_TOP_M: f64 = 4.0;
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct TileInstance {
@@ -93,7 +95,7 @@ impl Gpu {
             ground,
             skirt_m: mesh.skirt_m,
             has_relief,
-            has_ocean: mesh.detail.elevations.lowest_m < 0.0,
+            has_ocean: mesh.detail.elevations.lowest_m < TIDAL_TOP_M,
         }
     }
 

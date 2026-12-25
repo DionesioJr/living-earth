@@ -223,6 +223,7 @@ impl WaterLayer {
             include_str!("../shaders/tile.wgsl"),
             include_str!("../shaders/water_surface.wgsl"),
             include_str!("../shaders/ocean_surface.wgsl"),
+            include_str!("../shaders/inland_water.wgsl"),
             include_str!("../shaders/sea.wgsl")
         );
         let ocean = Ocean::new(gpu);

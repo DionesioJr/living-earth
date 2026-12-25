@@ -7,6 +7,7 @@ struct VertexOutput {
 }
 
 const MAX_SKIRT_M: f32 = 500000.0;
+const SHADOW_LOST_ON_WATER: f32 = 0.8;
 
 @vertex
 fn vertex_main(input: VertexInput) -> VertexOutput {
@@ -69,6 +70,9 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let ripples_dy = dpdy(ripples);
     let sand = textureSample(cover_texture, surface_sampler, cell_fraction(input.texel));
     let ground = ground_surface(input.view_position);
+    if is_tidal_water(water, height) {
+        discard;
+    }
     let is_land = water.y < 0.25;
     let is_seabed = height < 0.0 && !is_land;
     let frozen = snow_and_sea_ice(up);
@@ -119,6 +123,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let body = mix(RIVER_COLOR, SHALLOW_SEA_COLOR, painted);
         color = mix(color, inland_water(body, up, input.view_position, ripples_dx, ripples_dy), wet);
     }
-    color *= cast_shadow(input.view_position, normal);
+    let shaded = color * cast_shadow(input.view_position, normal);
+    color = mix(shaded, color, wet * SHADOW_LOST_ON_WATER);
     return vec4<f32>(with_haze(color, distance), 1.0);
 }
