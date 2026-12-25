@@ -10,17 +10,22 @@
 - O que ainda não tem commit fica só na seção "Sem commit, com status", no topo, e desce para a data quando o commit for feito. A lista completa do que falta fica em [`backlog.md`](./backlog.md).
 
 ## Sem commit, com status
-Atualizado em 25/12/2026, 2h50.
+Atualizado em 25/12/2026, 5h20. O código abaixo está na pasta, junto, e os 201 testes passam.
 
-**Em andamento**
-- Céu: estrelas nas posições reais, nuvens da previsão e astros.
-- Maré medida, no lugar da teórica.
-- Cor real dos prédios, onde houver fonte.
-- Vegetação.
-- Correção das galerias que aparecem como rio, dos nomes repetidos e dos nomes dos oceanos. Dados já trocados, falta o relatório final.
-- Areia da praia que hoje conta como mar.
+**Pronto no programa, aguardando a cor dos prédios e a neve para o commit**
+- Céu: 8.920 estrelas nas posições reais, nuvens da previsão, pôr do sol e Lua. Tecla Z para as nuvens.
+- Maré medida, com o atlas EOT20, no lugar da teórica.
+- Árvores e mangue no Recife e em Noronha. Tecla Y.
+
+**Em andamento, parado até a conta do Debian renovar às 7h10**
+- Cor real dos prédios: pronta em Noronha, falta o Recife.
+- Terra girando vista do espaço, neve e gelo.
 
 ## 25/12/2026
+- Mover o mapa não redesenha mais o que já estava pronto: o relevo só troca um bloco quando os quatro pedaços novos chegaram, prédios e ruas mantêm o detalhe carregado e o alcance da qualidade automática não oscila (`earth-core::lod`, `tile_stream.rs`, `quality.rs`).
+- Galerias subterrâneas fora do mapa de rios (89,6 km no Recife), lugares repetidos removidos, nome dos oceanos também no hemisfério norte e um código por rio (`pipelines/rivers`, `pipelines/places`, `pipelines/streets`).
+- Margem da praia corrigida com 10 datas de satélite: a mediana do erro no Recife caiu de 41 m para 10 m, e em Noronha de 21 m para 13 m (`pipelines/water/shoreline.py`).
+- Geradores do atlas de marés, das estrelas e da vegetação (`pipelines/tides`, `pipelines/stars`, `pipelines/vegetation`).
 - Ruas, avenidas e pontes sobre o relevo, no Recife, arredores e Noronha. Tecla U (`earth-core::streets`, `earth-viewer/src/streets.rs`).
 - Nomes de países, estados, cidades, bairros, praias, ruas e rios, conforme a distância e sem se sobrepor. Tecla I (`names.rs`, `viewer/labels.rs`).
 - Rios e lagos visíveis em qualquer maré e hora, desenhados pelos dados de água, e não mais pelo nível do mar (`earth-core::water_layer`, `layers/water.rs`).
