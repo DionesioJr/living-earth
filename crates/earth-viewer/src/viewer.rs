@@ -620,16 +620,24 @@ impl Viewer {
         self.drawn = selection.draw;
         let normals = frustum_normals(&pose, width / height);
         let reach = self.quality.reach();
+        let reductions = self.quality.reductions();
         self.buildings.update(
             gpu,
             pose.eye,
             &normals,
             reach,
+            reductions,
             self.shows_buildings && on_earth,
         );
         let needs_streets = self.shows_streets || self.shows_names;
-        self.streets
-            .update(gpu, pose.eye, &normals, reach, needs_streets && on_earth);
+        self.streets.update(
+            gpu,
+            pose.eye,
+            &normals,
+            reach,
+            reductions,
+            needs_streets && on_earth,
+        );
         self.world_names.receive();
         self.pending = jobs.len()
             + uploading

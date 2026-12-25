@@ -176,40 +176,39 @@ fn visit<D: Borrow<TileDetail>>(
         }
         return;
     }
-    let children: Vec<(TileId, Option<D>)> = tile
+    let children: Vec<(TileId, Option<D>, bool)> = tile
         .children()
         .into_iter()
         .zip(&detail.children)
-        .filter_map(|(child, shape)| {
+        .map(|(child, shape)| {
             let loaded = (tiles.detail)(child);
             let elevations = loaded.as_ref().map_or_else(
                 || detail.elevations.widened(),
                 |loaded| loaded.borrow().elevations,
             );
-            shape
-                .is_in_sight(view, elevations)
-                .then_some((child, loaded))
+            let is_in_sight = shape.is_in_sight(view, elevations);
+            (child, loaded, is_in_sight)
         })
         .collect();
-    let before = missing.len();
-    missing.extend(
-        children
-            .iter()
-            .filter(|(_, loaded)| loaded.is_none())
-            .map(|(child, _)| (pixels, *child)),
-    );
-    if missing.len() > before {
-        selection.draw.push(drawn);
-        selection.kept.extend(
-            children
-                .into_iter()
-                .filter_map(|(child, loaded)| loaded.map(|_| child)),
-        );
+    if !children.iter().any(|(_, _, is_in_sight)| *is_in_sight) {
         return;
     }
-    for (child, loaded) in children {
-        if let Some(loaded) = loaded {
-            visit(view, eye, tiles, child, loaded.borrow(), selection, missing);
+    if children.iter().any(|(_, loaded, _)| loaded.is_none()) {
+        selection.draw.push(drawn);
+        for (child, loaded, _) in children {
+            match loaded {
+                Some(_) => selection.kept.push(child),
+                None => missing.push((pixels, child)),
+            }
+        }
+        return;
+    }
+    for (child, loaded, is_in_sight) in children {
+        match loaded {
+            Some(loaded) if is_in_sight => {
+                visit(view, eye, tiles, child, loaded.borrow(), selection, missing);
+            }
+            _ => selection.kept.push(child),
         }
     }
 }
@@ -504,6 +503,80 @@ mod tests {
         assert!(selection.draw.iter().all(|tile| tile.id.level == 0));
         assert!(selection.missing.iter().all(|tile| tile.level == 1));
         assert!(!selection.missing.is_empty());
+    }
+
+    fn is_within(tile: TileId, ancestor: TileId) -> bool {
+        std::iter::successors(Some(tile), |tile| tile.parent()).any(|tile| tile == ancestor)
+    }
+
+    fn assert_detail_holds(path: &[(f64, f64, f64)]) {
+        const LOADS_PER_FRAME: usize = 3;
+        let can_refine = |tile: TileId| tile.level < 12;
+        let mut loaded: HashSet<TileId> = HashSet::new();
+        let first = path[0];
+        let start = looking(first.0, -34.9, first.1, first.2);
+        let mut drawn: Vec<TileId> = loop {
+            let selection = select(
+                &start,
+                |tile| flat(tile).filter(|_| loaded.contains(&tile)),
+                can_refine,
+            );
+            if selection.missing.is_empty() {
+                break selection.draw.iter().map(|tile| tile.id).collect();
+            }
+            loaded.extend(selection.missing);
+        };
+        for (frame, &(latitude, height, tilt)) in path.iter().enumerate() {
+            let view = looking(latitude, -34.9, height, tilt);
+            let selection = select(
+                &view,
+                |tile| flat(tile).filter(|_| loaded.contains(&tile)),
+                can_refine,
+            );
+            let ideal = select(&view, flat, can_refine);
+            for wanted in &ideal.draw {
+                let was_drawn = drawn.iter().any(|tile| is_within(*tile, wanted.id));
+                let is_coarser = selection
+                    .draw
+                    .iter()
+                    .any(|tile| tile.id != wanted.id && is_within(wanted.id, tile.id));
+                assert!(
+                    !(was_drawn && is_coarser),
+                    "frame {frame}: {:?} fell back",
+                    wanted.id
+                );
+            }
+            for tile in &selection.draw {
+                assert!(
+                    !selection
+                        .draw
+                        .iter()
+                        .any(|other| other.id != tile.id && is_within(other.id, tile.id))
+                );
+            }
+            drawn = selection.draw.iter().map(|tile| tile.id).collect();
+            loaded.extend(selection.missing.iter().take(LOADS_PER_FRAME));
+        }
+    }
+
+    fn there_and_back(steps: usize, pose: impl Fn(f64) -> (f64, f64, f64)) -> Vec<(f64, f64, f64)> {
+        let out = (0..=steps).map(|step| step as f64 / steps as f64);
+        out.clone().chain(out.rev()).map(pose).collect()
+    }
+
+    #[test]
+    fn detail_holds_while_tilting_up_and_down() {
+        assert_detail_holds(&there_and_back(60, |t| (-8.05, 2_000.0, 20.0 + 65.0 * t)));
+    }
+
+    #[test]
+    fn detail_holds_while_moving_forward_and_back() {
+        assert_detail_holds(&there_and_back(60, |t| (-8.05 + 0.3 * t, 2_000.0, 50.0)));
+    }
+
+    #[test]
+    fn detail_holds_while_going_up_and_down() {
+        assert_detail_holds(&there_and_back(60, |t| (-8.05, 500.0 + 8_000.0 * t, 60.0)));
     }
 
     #[test]

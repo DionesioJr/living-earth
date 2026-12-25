@@ -30,6 +30,7 @@ pub struct Quality {
     ceiling_place: DVec3,
     slow_windows: u32,
     fast_windows: u32,
+    reductions: u32,
 }
 
 impl QualityMode {
@@ -87,6 +88,7 @@ impl Quality {
             ceiling_place: DVec3::ZERO,
             slow_windows: 0,
             fast_windows: 0,
+            reductions: 0,
         }
     }
 
@@ -98,9 +100,17 @@ impl Quality {
         self.reach
     }
 
+    pub fn reductions(&self) -> u32 {
+        self.reductions
+    }
+
     pub fn change_mode(&mut self, mode: QualityMode) {
         self.mode = mode;
-        self.reach = mode.fixed_reach().unwrap_or(self.reach);
+        let reach = mode.fixed_reach().unwrap_or(self.reach);
+        if reach < self.reach {
+            self.reductions += 1;
+        }
+        self.reach = reach;
         self.ceiling = FARTHEST_REACH;
         self.slow_windows = 0;
     }
@@ -108,9 +118,6 @@ impl Quality {
     pub fn observe(&mut self, frames_per_second: f64, is_loading: bool, eye: DVec3) {
         if self.mode != QualityMode::Automatic {
             return;
-        }
-        if eye.distance(self.ceiling_place) > SAME_PLACE_M {
-            self.ceiling = FARTHEST_REACH;
         }
         if frames_per_second < RATE_TO_REDUCE {
             self.slow_windows += 1;
@@ -124,6 +131,7 @@ impl Quality {
                 self.reach = (self.reach * reduction).max(NEAREST_REACH);
                 (self.ceiling, self.ceiling_place) = (self.reach, eye);
                 self.slow_windows = 0;
+                self.reductions += 1;
             }
             return;
         }
@@ -133,7 +141,11 @@ impl Quality {
         } else if !is_loading {
             self.fast_windows += 1;
             if self.fast_windows >= FAST_WINDOWS_TO_RETRY {
-                self.ceiling = (self.ceiling * IMPROVEMENT).min(FARTHEST_REACH);
+                self.ceiling = if eye.distance(self.ceiling_place) > SAME_PLACE_M {
+                    FARTHEST_REACH
+                } else {
+                    (self.ceiling * IMPROVEMENT).min(FARTHEST_REACH)
+                };
                 self.fast_windows = 0;
             }
             self.reach = (self.reach * IMPROVEMENT).min(self.ceiling);
@@ -188,6 +200,31 @@ mod tests {
     }
 
     #[test]
+    fn reach_holds_still_while_moving_between_light_and_heavy_views() {
+        let mut quality = Quality::new(QualityMode::Automatic);
+        let toward_sea = |_: f64| 60.0;
+        let toward_city = |reach: f64| 1000.0 / (12.0 + 18.0 * reach * reach);
+        let mut travelled = 0.0;
+        let mut observe = |quality: &mut Quality, window: usize| {
+            travelled += 500.0;
+            let rate = if (window / 8).is_multiple_of(2) {
+                toward_sea(quality.reach())
+            } else {
+                toward_city(quality.reach())
+            };
+            quality.observe(rate, false, HERE + DVec3::Y * travelled);
+        };
+        for window in 0..80 {
+            observe(&mut quality, window);
+        }
+        let settled = quality.reach();
+        for window in 80..400 {
+            observe(&mut quality, window);
+            assert_eq!(quality.reach(), settled, "window {window}");
+        }
+    }
+
+    #[test]
     fn recovers_in_place_after_the_computer_was_busy() {
         let mut quality = Quality::new(QualityMode::Automatic);
         settle(&mut quality, |_| 5.0);
@@ -196,6 +233,17 @@ mod tests {
             quality.observe(60.0, false, HERE);
         }
         assert_eq!(quality.reach(), FARTHEST_REACH);
+    }
+
+    #[test]
+    fn every_reduction_is_counted_even_at_the_nearest_reach() {
+        let mut quality = Quality::new(QualityMode::Automatic);
+        settle(&mut quality, |_| 5.0);
+        assert_eq!(quality.reductions(), 100);
+        quality.change_mode(QualityMode::High);
+        assert_eq!(quality.reductions(), 100);
+        quality.change_mode(QualityMode::Low);
+        assert_eq!(quality.reductions(), 101);
     }
 
     #[test]

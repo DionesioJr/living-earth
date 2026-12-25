@@ -59,6 +59,7 @@ struct Version<B> {
     block: Option<B>,
     bytes: u64,
     last_used: u64,
+    is_held: bool,
 }
 
 pub struct TileStream<S: TileSource> {
@@ -68,6 +69,7 @@ pub struct TileStream<S: TileSource> {
     versions: HashMap<Job, Version<S::Block>>,
     drawn: Vec<Job>,
     frame: u64,
+    reductions: u32,
     loaded_count: usize,
     pending: usize,
     problem: Option<String>,
@@ -96,6 +98,7 @@ impl<S: TileSource> TileStream<S> {
             versions: HashMap::new(),
             drawn: Vec::new(),
             frame: 0,
+            reductions: 0,
             loaded_count: 0,
             pending: 0,
             problem: None,
@@ -108,6 +111,7 @@ impl<S: TileSource> TileStream<S> {
         eye: DVec3,
         frustum_normals: &[DVec3; 5],
         reach_scale: f64,
+        reductions: u32,
         shows: bool,
     ) {
         self.frame += 1;
@@ -122,8 +126,13 @@ impl<S: TileSource> TileStream<S> {
                 bytes: block.as_ref().map_or(0, S::bytes),
                 block,
                 last_used: self.frame,
+                is_held: false,
             };
             self.versions.insert(finished.job, version);
+        }
+        if reductions != self.reductions {
+            self.reductions = reductions;
+            release(&mut self.versions);
         }
         let reaches: Vec<f64> = self
             .source
@@ -136,22 +145,10 @@ impl<S: TileSource> TileStream<S> {
         } else {
             Vec::new()
         };
-        let mut jobs: Vec<Job> = Vec::new();
+        let Plan { jobs, chosen } = plan(&nearby, &reaches, &mut self.versions, CACHE_BYTES);
         self.drawn.clear();
-        for (tile, distance) in nearby {
-            let is_loaded = |detail: usize| self.versions.contains_key(&(tile, detail));
-            let wanted = detail_at(&reaches, distance);
-            if let Some(wanted) = wanted
-                && !is_loaded(wanted)
-                && !(0..wanted)
-                    .any(|finer| is_loaded(finer) && distance <= reaches[finer] * KEPT_BEYOND)
-            {
-                jobs.push((tile, wanted));
-            }
-            let Some(chosen) = best_version(wanted, reaches.len(), is_loaded) else {
-                continue;
-            };
-            let Some(version) = self.versions.get_mut(&(tile, chosen)) else {
+        for (tile, detail) in chosen {
+            let Some(version) = self.versions.get_mut(&(tile, detail)) else {
                 continue;
             };
             version.last_used = self.frame;
@@ -160,7 +157,7 @@ impl<S: TileSource> TileStream<S> {
                 .iter()
                 .all(|normal| normal.dot(offset) > -TILE_RADIUS_M);
             if is_in_view && version.block.is_some() {
-                self.drawn.push((tile, chosen));
+                self.drawn.push((tile, detail));
             }
         }
         self.pending = jobs.len();
@@ -229,6 +226,81 @@ impl<S: TileSource> TileStream<S> {
 
     pub fn source(&self) -> &S {
         &self.source
+    }
+}
+
+struct Plan {
+    jobs: Vec<Job>,
+    chosen: Vec<Job>,
+}
+
+fn plan<B>(
+    nearby: &[(TileId, f64)],
+    reaches: &[f64],
+    versions: &mut HashMap<Job, Version<B>>,
+    budget_bytes: u64,
+) -> Plan {
+    let bytes = |versions: &HashMap<Job, Version<B>>, tile, detail| {
+        versions
+            .get(&(tile, detail))
+            .map_or(0, |version| version.bytes)
+    };
+    let usual: Vec<Option<usize>> = nearby
+        .iter()
+        .map(|&(tile, distance)| {
+            best_version(detail_at(reaches, distance), reaches.len(), |detail| {
+                versions.contains_key(&(tile, detail))
+            })
+        })
+        .collect();
+    let usual_bytes: u64 = nearby
+        .iter()
+        .zip(&usual)
+        .filter_map(|(&(tile, _), detail)| Some(bytes(versions, tile, (*detail)?)))
+        .sum();
+    let mut spare_bytes = budget_bytes.saturating_sub(usual_bytes);
+    let mut jobs = Vec::new();
+    let mut chosen = Vec::new();
+    for (&(tile, distance), usual) in nearby.iter().zip(usual) {
+        let Some(mut detail) = usual else {
+            jobs.extend(detail_at(reaches, distance).map(|wanted| (tile, wanted)));
+            continue;
+        };
+        let held = (0..detail).find(|finer| {
+            versions
+                .get(&(tile, *finer))
+                .is_some_and(|version| version.is_held)
+        });
+        let mut holds_finer = false;
+        if let Some(held) = held {
+            let extra = bytes(versions, tile, held).saturating_sub(bytes(versions, tile, detail));
+            if extra <= spare_bytes {
+                spare_bytes -= extra;
+                detail = held;
+                holds_finer = true;
+            }
+        }
+        let is_loaded = |detail: usize| versions.contains_key(&(tile, detail));
+        let wanted = detail_at(reaches, distance);
+        if let Some(wanted) = wanted
+            && !holds_finer
+            && !is_loaded(wanted)
+            && !(0..wanted)
+                .any(|finer| is_loaded(finer) && distance <= reaches[finer] * KEPT_BEYOND)
+        {
+            jobs.push((tile, wanted));
+        }
+        if let Some(version) = versions.get_mut(&(tile, detail)) {
+            version.is_held = true;
+        }
+        chosen.push((tile, detail));
+    }
+    Plan { jobs, chosen }
+}
+
+fn release<B>(versions: &mut HashMap<Job, Version<B>>) {
+    for version in versions.values_mut() {
+        version.is_held = false;
     }
 }
 
@@ -349,6 +421,74 @@ mod tests {
         assert_eq!(choose(Some(0), &[2, 3]), Some(2));
         assert_eq!(choose(None, &[0, 3]), Some(3));
         assert_eq!(choose(Some(1), &[]), None);
+    }
+
+    type Loaded = HashMap<Job, Version<()>>;
+
+    fn a_tile() -> TileId {
+        TileId::containing(LEVEL, -8.12, -34.899)
+    }
+
+    fn version(bytes: u64) -> Version<()> {
+        Version {
+            block: Some(()),
+            bytes,
+            last_used: 0,
+            is_held: false,
+        }
+    }
+
+    fn frame(versions: &mut Loaded, nearby: &[(TileId, f64)], scale: f64) -> Plan {
+        let reaches = REACHES_M.map(|reach| reach * scale);
+        plan(nearby, &reaches, versions, 1_000)
+    }
+
+    #[test]
+    fn detail_never_gets_worse_while_the_eye_goes_back_and_forth() {
+        let mut versions = Loaded::new();
+        let mut waiting = None;
+        let mut finest = usize::MAX;
+        let distances = [3_000.0, 3_000.0, 1_900.0, 1_900.0, 1_900.0, 2_100.0];
+        let climbing = [9_000.0, 2_100.0, 1_900.0, 3_000.0, 1_500.0, 15_000.0];
+        for distance in distances.into_iter().chain(climbing) {
+            if let Some(job) = waiting {
+                versions.insert(job, version(1));
+            }
+            let planned = frame(&mut versions, &[(a_tile(), distance)], 1.0);
+            waiting = planned.jobs.first().copied();
+            if let Some(&(_, detail)) = planned.chosen.first() {
+                assert!(detail <= finest, "{distance}: {detail} after {finest}");
+                finest = detail;
+            }
+        }
+        assert_eq!(finest, 0);
+    }
+
+    #[test]
+    fn a_quality_reduction_releases_the_held_detail() {
+        let mut versions = Loaded::new();
+        versions.insert((a_tile(), 0), version(1));
+        versions.insert((a_tile(), 1), version(1));
+        let nearby = [(a_tile(), 1_900.0)];
+        assert_eq!(frame(&mut versions, &nearby, 1.0).chosen, [(a_tile(), 0)]);
+        assert_eq!(frame(&mut versions, &nearby, 0.7).chosen, [(a_tile(), 0)]);
+        release(&mut versions);
+        assert_eq!(frame(&mut versions, &nearby, 0.7).chosen, [(a_tile(), 1)]);
+        assert_eq!(frame(&mut versions, &nearby, 0.7).chosen, [(a_tile(), 1)]);
+    }
+
+    #[test]
+    fn held_detail_never_exceeds_the_cache() {
+        let other = a_tile().neighbor(1, 0).unwrap();
+        let mut versions = Loaded::new();
+        for tile in [a_tile(), other] {
+            versions.insert((tile, 0), version(600));
+            versions.insert((tile, 1), version(100));
+        }
+        frame(&mut versions, &[(a_tile(), 1_000.0)], 1.0);
+        frame(&mut versions, &[(other, 1_000.0)], 1.0);
+        let planned = frame(&mut versions, &[(a_tile(), 5_000.0), (other, 6_000.0)], 1.0);
+        assert_eq!(planned.chosen, [(a_tile(), 0), (other, 1)]);
     }
 
     #[test]
