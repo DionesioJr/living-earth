@@ -1,9 +1,12 @@
 mod facade;
+mod heritage;
 mod mesh;
 mod outline;
+mod roofs;
 mod store;
 
 pub use facade::{Facade, FacadeKind};
+pub use heritage::Heritage;
 pub use mesh::{BuildingDetail, BuildingMesh, BuildingVertex};
 pub use store::{
     Building, BuildingMetadata, BuildingStore, BuildingTile, ColorMetadata, SurfaceColor,

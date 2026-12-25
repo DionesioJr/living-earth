@@ -131,6 +131,10 @@ impl Viewer {
             lines.push((format!("FPS: {}", format::number(rate, 0)), MUTED_COLOR));
             lines.push((self.quality_text(), MUTED_COLOR));
         }
+        if self.city_details.drawn().next().is_some() {
+            let text = "Centro: alturas, telhados, pontes, cais e monumentos ilustrativos";
+            lines.push((text.to_owned(), MUTED_COLOR));
+        }
         if self.airports.drawn().next().is_some() {
             let text = "Aeroporto: pintura e largura do táxi no padrão da aviação, não medidas";
             lines.push((text.to_owned(), MUTED_COLOR));
@@ -224,6 +228,7 @@ impl Viewer {
         self.problem
             .as_ref()
             .or(self.buildings.problem())
+            .or(self.city_details.problem())
             .or(self.airports.problem())
             .or(self.known_places.problem.as_ref())
             .or(self.streets.problem())
@@ -553,6 +558,13 @@ impl Viewer {
         if self.shows_facades && self.buildings.drawn().next().is_some() {
             credits.push("Fachadas: interior adaptado de three.js (MIT)".to_owned());
             credits.push("Materiais das fachadas: ambientCG (CC0)".to_owned());
+        }
+        if self.city_details.drawn().next().is_some() {
+            for metadata in self.city_details.source().metadata() {
+                if metadata.contains(latitude, longitude) {
+                    credits.push(metadata.attribution.to_string());
+                }
+            }
         }
         if self.vegetation.drawn().next().is_some() {
             for metadata in self.vegetation.source().metadata() {

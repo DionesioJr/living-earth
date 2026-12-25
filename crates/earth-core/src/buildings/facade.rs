@@ -23,6 +23,7 @@ pub enum FacadeKind {
     House,
     Shed,
     RibbonTower,
+    Historic,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,7 +50,12 @@ impl Facade {
             .filter(|floors| *floors > 0)
             .unwrap_or_else(|| (height / FLOOR_HEIGHT_M).round().max(1.0) as u32);
         Self {
-            kind: kind(building.kind.as_deref(), height, footprint_m2, seed),
+            kind: match kind(building.kind.as_deref(), height, footprint_m2, seed) {
+                FacadeKind::House | FacadeKind::OldLowRise if building.is_historic => {
+                    FacadeKind::Historic
+                }
+                found => found,
+            },
             floors: floors.min(MOST_FLOORS),
             height_dm: (height * 10.0).round().clamp(0.0, f64::from(u16::MAX)) as u16,
             seed,

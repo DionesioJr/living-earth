@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use super::Heritage;
 use crate::data_file::{DataError, open_layers, region_folders};
 use crate::tile::TileId;
 use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
@@ -23,6 +24,8 @@ pub struct Building {
     pub roof: Option<SurfaceColor>,
     #[serde(skip)]
     pub facade: Option<SurfaceColor>,
+    #[serde(skip)]
+    pub is_historic: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -65,6 +68,7 @@ pub struct BuildingMetadata {
 pub struct BuildingStore {
     layers: Vec<(PathBuf, BuildingMetadata)>,
     colors: Vec<(PathBuf, ColorMetadata)>,
+    heritage: Heritage,
 }
 
 impl TryFrom<String> for SurfaceColor {
@@ -111,7 +115,13 @@ impl BuildingStore {
                 region_folders(regions, "building_colors")?,
                 |metadata: &ColorMetadata| encoding_problem(&metadata.area.encoding),
             )?,
+            heritage: Heritage::default(),
         })
+    }
+
+    pub fn with_heritage(mut self, heritage: Heritage) -> Self {
+        self.heritage = heritage;
+        self
     }
 
     pub fn metadata(&self) -> impl Iterator<Item = &BuildingMetadata> {
@@ -136,6 +146,7 @@ impl BuildingStore {
             }
         }
         self.paint(tile, &mut merged.buildings)?;
+        self.heritage.apply(&mut merged.buildings);
         Ok(merged)
     }
 

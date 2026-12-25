@@ -3,6 +3,7 @@ use earcut::Earcut;
 use glam::{DVec2, DVec3};
 
 use super::outline::{enclosing_rectangle, simplified};
+use super::roofs::{self, CLAY, RoofShape, SLATE};
 use super::{Building, FOUNDATION_M, Facade, SurfaceColor, UNKNOWN_HEIGHT_M};
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
@@ -10,6 +11,10 @@ use crate::vector_tiles::LongitudeLatitude;
 
 const SHORTEST_WALL_M: f64 = 0.01;
 const OVERLAP_STEP_M: f64 = 0.012;
+const DOME_STEPS: u32 = 4;
+const DOME_SIDES: u32 = 12;
+const DOME_SHARE: f64 = 0.95;
+const DOME_HEIGHT: f64 = 1.3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct BuildingDetail {
@@ -167,10 +172,62 @@ impl MeshBuilder {
             color,
         };
         let shape = spread(shape, f64::from(facade.seed % 8) * OVERLAP_STEP_M);
-        for ring in &shape {
-            self.add_walls(ring, [bottom, top], look(building.facade));
+        let turret = (building.is_historic && building.clearance_m.is_none() && shape.len() == 1)
+            .then(|| roofs::turret(&shape[0], height))
+            .flatten();
+        if let Some((centre, radius)) = turret {
+            self.add_walls(&shape[0], [bottom, top], look(building.facade));
+            let slate = building.roof.unwrap_or(SurfaceColor(SLATE));
+            self.add_roof(&shape, top, look(Some(slate)));
+            self.add_dome(centre, radius, top, look(Some(slate)));
+            return;
         }
-        self.add_roof(&shape, top, look(building.roof));
+        let pitched = (building.is_historic
+            && building.clearance_m.is_none()
+            && roofs::suits(area(outline), height, shape.len()))
+        .then(|| roofs::shape(&shape[0], facade.seed.is_multiple_of(3)))
+        .flatten();
+        let Some(pitched) = pitched else {
+            for ring in &shape {
+                self.add_walls(ring, [bottom, top], look(building.facade));
+            }
+            self.add_roof(&shape, top, look(building.roof));
+            return;
+        };
+        let clay = building
+            .roof
+            .unwrap_or(SurfaceColor(CLAY[(facade.seed >> 4) as usize % CLAY.len()]));
+        match pitched {
+            RoofShape::Pitched {
+                corners,
+                ridge,
+                rise_m,
+            } => {
+                self.add_walls(&corners, [bottom, top], look(building.facade));
+                self.add_pitched(
+                    corners,
+                    ridge,
+                    [top, top + rise_m],
+                    look(building.facade),
+                    look(Some(clay)),
+                );
+            }
+            RoofShape::Inset { inner, rise_m } => {
+                self.add_walls(&shape[0], [bottom, top], look(building.facade));
+                let count = inner.len();
+                for index in 0..count {
+                    let next = (index + 1) % count;
+                    let slope = [
+                        shape[0][index].extend(top),
+                        shape[0][next].extend(top),
+                        inner[next].extend(top + rise_m),
+                        inner[index].extend(top + rise_m),
+                    ];
+                    self.add_face(&slope, slope[0], look(Some(clay)), [0; 4]);
+                }
+                self.add_roof(&[inner], top + rise_m, look(Some(clay)));
+            }
+        }
     }
 
     fn flatten(&self, ring: &[LongitudeLatitude]) -> Vec<DVec2> {
@@ -214,6 +271,97 @@ impl MeshBuilder {
             }
             self.indices
                 .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
+        }
+    }
+
+    fn add_dome(&mut self, centre: DVec2, radius: f64, base: f64, look: Look) {
+        let level = |step: u32| {
+            let angle = f64::from(step) / f64::from(DOME_STEPS) * std::f64::consts::FRAC_PI_2;
+            let narrowed = radius * DOME_SHARE * angle.cos();
+            (
+                narrowed,
+                base + radius * DOME_SHARE * DOME_HEIGHT * angle.sin(),
+            )
+        };
+        let inside = centre.extend(base);
+        for step in 0..DOME_STEPS {
+            let [(low, floor), (high, ceiling)] = [level(step), level(step + 1)];
+            for side in 0..DOME_SIDES {
+                let around = |side: u32| {
+                    DVec2::from_angle(
+                        f64::from(side) / f64::from(DOME_SIDES) * std::f64::consts::TAU,
+                    )
+                };
+                let [from, to] = [around(side), around(side + 1)];
+                let face = [
+                    (centre + from * low).extend(floor),
+                    (centre + to * low).extend(floor),
+                    (centre + to * high).extend(ceiling),
+                    (centre + from * high).extend(ceiling),
+                ];
+                self.add_face(&face, inside, look, [0; 4]);
+            }
+        }
+    }
+
+    fn add_pitched(
+        &mut self,
+        [a, b, c, d]: [DVec2; 4],
+        [near, far]: [DVec2; 2],
+        [eave, crest]: [f64; 2],
+        wall: Look,
+        roof: Look,
+    ) {
+        let [low_a, low_b, low_c, low_d] = [a, b, c, d].map(|point| point.extend(eave));
+        let [near_top, far_top] = [near, far].map(|point| point.extend(crest));
+        let inside = ((near + far) / 2.0).extend(eave);
+        let is_hipped = near.distance((a + d) / 2.0) > SHORTEST_WALL_M;
+        let (end_look, facade) = if is_hipped {
+            (roof, [0; 4])
+        } else {
+            let height = wall.facade.height_dm;
+            (
+                wall,
+                [0, decimetres(a.distance(d)), height, wall.facade.packed()],
+            )
+        };
+        self.add_face(&[low_a, low_b, far_top, near_top], inside, roof, [0; 4]);
+        self.add_face(&[low_c, low_d, near_top, far_top], inside, roof, [0; 4]);
+        self.add_face(&[low_b, low_c, far_top], inside, end_look, facade);
+        self.add_face(&[low_d, low_a, near_top], inside, end_look, facade);
+    }
+
+    fn add_face(&mut self, points: &[DVec3], inside: DVec3, look: Look, facade: [u16; 4]) {
+        let mut normal = (points[1] - points[0])
+            .cross(points[2] - points[0])
+            .normalize_or_zero();
+        let centre = points.iter().sum::<DVec3>() / points.len() as f64;
+        let is_reversed = if normal.z.abs() > 1e-6 {
+            normal.z < 0.0
+        } else {
+            normal.dot(centre - inside) < 0.0
+        };
+        if is_reversed {
+            normal = -normal;
+        }
+        let first = self.corners.len() as u32;
+        for point in points {
+            self.corners.push(Corner {
+                position: *point,
+                above_ground: point.z - look.ground,
+                normal,
+                has_known_height: look.has_known_height,
+                color: look.color,
+                facade,
+            });
+        }
+        for index in 1..points.len() as u32 - 1 {
+            let order = if is_reversed {
+                [0, index + 1, index]
+            } else {
+                [0, index, index + 1]
+            };
+            self.indices.extend(order.map(|corner| first + corner));
         }
     }
 

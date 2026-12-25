@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use earth_core::airports::AirportStore;
-use earth_core::buildings::BuildingStore;
+use earth_core::buildings::{BuildingStore, Heritage};
+use earth_core::city_details::CityDetailsStore;
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::lod::{self, DrawTile, LodView, TileDetail};
 use earth_core::mesh::TerrainMesh;
@@ -27,6 +28,7 @@ use crate::body_style::{self, SATURN_RING_OUTER_M};
 use crate::camera::{
     Camera, CameraMode, LOW_ORBIT_TOP_M, MIN_CLEARANCE_M, Pose, VERTICAL_FOV, Viewport,
 };
+use crate::city_details;
 use crate::clock::Clock;
 use crate::format;
 use crate::ground_rings::GroundRings;
@@ -159,6 +161,7 @@ pub struct Viewer {
     ground_rings: GroundRings,
     uploader: Uploader,
     buildings: TileStream<BuildingStore>,
+    city_details: TileStream<CityDetailsStore>,
     airports: TileStream<AirportStore>,
     streets: TileStream<StreetStore>,
     vegetation: TileStream<VegetationStore>,
@@ -249,7 +252,13 @@ impl Viewer {
         exaggeration: f64,
     ) -> Result<Self, String> {
         let store = folders.open().map_err(|error| error.to_string())?;
-        let buildings = BuildingStore::open(&folders.regions).map_err(|error| error.to_string())?;
+        let details_folder = city_details::regions_folder(&folders.regions);
+        let heritage = Heritage::open(&details_folder).map_err(|error| error.to_string())?;
+        let buildings = BuildingStore::open(&folders.regions)
+            .map_err(|error| error.to_string())?
+            .with_heritage(heritage);
+        let city_details =
+            CityDetailsStore::open(&details_folder).map_err(|error| error.to_string())?;
         let airports = AirportStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let streets = StreetStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let vegetation =
@@ -309,6 +318,7 @@ impl Viewer {
             loader,
             uploader: Uploader::start(),
             buildings: TileStream::start(buildings, ground.clone()),
+            city_details: TileStream::start(city_details, ground.clone()),
             airports: TileStream::start(airports, ground.clone()),
             streets: TileStream::start(streets, ground.clone()),
             vegetation: TileStream::start(vegetation, ground),
@@ -732,6 +742,14 @@ impl Viewer {
             reductions,
             self.shows_buildings && on_earth,
         );
+        self.city_details.update(
+            gpu,
+            pose.eye,
+            &normals,
+            reach,
+            reductions,
+            self.shows_streets && on_earth,
+        );
         self.airports.update(
             gpu,
             pose.eye,
@@ -765,6 +783,7 @@ impl Viewer {
         self.pending = jobs.len()
             + uploading
             + self.buildings.pending()
+            + self.city_details.pending()
             + self.airports.pending()
             + self.streets.pending()
             + self.vegetation.pending()
@@ -834,6 +853,7 @@ impl Viewer {
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
             buildings: self.buildings.casters(pose.eye, range),
+            city_details: self.city_details.casters(pose.eye, range),
             vegetation: self.vegetation.casters(pose.eye, range),
             height_above_ground_m: clearance,
             exaggeration: self.exaggeration,
@@ -860,6 +880,7 @@ impl Viewer {
                 .iter()
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
+            city_details: self.city_details.drawn().collect(),
             airports: self.airports.drawn().collect(),
             streets: self
                 .streets

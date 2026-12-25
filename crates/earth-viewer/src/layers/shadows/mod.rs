@@ -10,6 +10,7 @@ use self::cascade::{CASCADES, Cascade, Light, MAP_SIZE};
 pub use self::pipeline::{RECEIVE, caster_pipeline};
 use super::PipelineFactory;
 use super::buildings::{BuildingBlock, BuildingLayer};
+use super::city_details::{CityDetailsBlock, CityDetailsLayer};
 use super::facades::FacadeView;
 use super::snow::SnowTexture;
 use super::terrain::TerrainLayer;
@@ -34,6 +35,7 @@ struct Uniform {
 pub struct ShadowScene<'a> {
     pub terrain: Vec<(&'a TileMesh, DrawTile)>,
     pub buildings: Casters<'a, BuildingBlock>,
+    pub city_details: Casters<'a, CityDetailsBlock>,
     pub vegetation: Casters<'a, TreeCluster>,
     pub height_above_ground_m: f64,
     pub exaggeration: f64,
@@ -64,6 +66,7 @@ pub struct ShadowLayer {
     passes: Vec<MapPass>,
     terrain: TerrainLayer,
     buildings: BuildingLayer,
+    city_details: CityDetailsLayer,
     exaggeration: f64,
     frame: u64,
 }
@@ -228,6 +231,7 @@ impl ShadowLayer {
             passes,
             terrain: TerrainLayer::new(&casting),
             buildings: BuildingLayer::new(&casting, gpu),
+            city_details: CityDetailsLayer::new(&casting),
             exaggeration: 1.0,
             frame: 0,
         }
@@ -369,6 +373,13 @@ impl ShadowLayer {
             .filter(|(center, _)| cascade.reaches(*center, crate::tile_stream::TILE_RADIUS_M))
             .map(|(_, cluster)| *cluster)
             .collect();
+        let details: Vec<&CityDetailsBlock> = scene
+            .city_details
+            .blocks
+            .iter()
+            .filter(|(center, _)| cascade.reaches(*center, crate::tile_stream::TILE_RADIUS_M))
+            .map(|(_, block)| *block)
+            .collect();
         let tiles = grids.batch(gpu, eye, &terrain);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("shadow"),
@@ -387,6 +398,10 @@ impl ShadowLayer {
         self.terrain.draw(&mut pass, &tiles);
         self.buildings
             .draw(gpu, &mut pass, eye, &buildings, FacadeView::default());
+        self.city_details
+            .draw_casters(gpu, &mut pass, eye, &details, |position, radius| {
+                cascade.reaches(position, radius)
+            });
         vegetation.draw_casters(gpu, &mut pass, eye, &trees, index, |position, radius| {
             cascade.reaches(eye + position, radius)
         });
@@ -402,4 +417,5 @@ fn signature(scene: &ShadowScene) -> u64 {
     terrain
         .wrapping_add(scene.buildings.signature.rotate_left(1))
         .wrapping_add(scene.vegetation.signature.rotate_left(2))
+        .wrapping_add(scene.city_details.signature.rotate_left(3))
 }

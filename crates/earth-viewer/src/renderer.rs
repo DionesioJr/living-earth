@@ -14,6 +14,7 @@ use crate::layers::airports::{AirportLayer, AirportPavement};
 use crate::layers::ambient_occlusion::{AmbientOcclusionLayer, OcclusionView};
 use crate::layers::bodies::{BodyInstance, BodyLayer};
 use crate::layers::buildings::{BuildingBlock, BuildingLayer};
+use crate::layers::city_details::{CityDetailsBlock, CityDetailsLayer};
 use crate::layers::clouds::{CloudFrame, CloudLayer};
 use crate::layers::facades::FacadeView;
 use crate::layers::orbits::{LineVertex, OrbitLayer};
@@ -113,6 +114,7 @@ pub struct Frame<'a> {
     pub streets: Vec<&'a StreetRibbons>,
     pub buildings: Vec<&'a BuildingBlock>,
     pub facades: FacadeView,
+    pub city_details: Vec<&'a CityDetailsBlock>,
     pub vegetation: Vec<&'a TreeCluster>,
     pub shadows: Option<ShadowScene<'a>>,
     pub bodies: Vec<BodyInstance>,
@@ -148,6 +150,7 @@ pub struct Renderer {
     airports: AirportLayer,
     streets: StreetLayer,
     buildings: BuildingLayer,
+    city_details: CityDetailsLayer,
     vegetation: VegetationLayer,
     occlusion: AmbientOcclusionLayer,
     bodies: BodyLayer,
@@ -380,6 +383,7 @@ impl Renderer {
             airports: AirportLayer::new(&factory),
             streets: StreetLayer::new(&factory),
             buildings: BuildingLayer::new(&factory, gpu),
+            city_details: CityDetailsLayer::new(&factory),
             vegetation: VegetationLayer::new(&factory, gpu),
             occlusion,
             bodies: BodyLayer::new(&factory),
@@ -571,6 +575,8 @@ impl Renderer {
             self.airports
                 .draw(gpu, &mut pass, pose.eye, &frame.airports);
             self.streets.draw(gpu, &mut pass, pose.eye, &frame.streets);
+            self.city_details
+                .draw(gpu, &mut pass, pose.eye, &frame.city_details);
             self.buildings
                 .draw(gpu, &mut pass, pose.eye, &frame.buildings, frame.facades);
             drop(pass);
@@ -618,6 +624,8 @@ impl Renderer {
             if environment.sea > MIN_VISIBLE_AMOUNT {
                 self.water.draw(&mut pass, &tiles);
             }
+            self.city_details
+                .draw_light_pools(gpu, &mut pass, pose.eye, &frame.city_details);
             self.sky.draw_from_above(&mut pass, &air);
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
             if frame.clouds.is_some() {

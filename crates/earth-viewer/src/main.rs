@@ -2,6 +2,7 @@ mod airports;
 mod body_style;
 mod buildings;
 mod camera;
+mod city_details;
 mod clock;
 mod format;
 mod ground_rings;

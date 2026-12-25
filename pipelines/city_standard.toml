@@ -77,6 +77,13 @@ name = "Nomes de lugares e comércios conhecidos"
 applies_to = "every city"
 steps = ["landmarks/download.py", "landmarks/build.py", "landmarks/verify.py"]
 
+[[subject]]
+folder = "city_details"
+name = "Centro em detalhe: praças, calçamento, pontes, cais, mobiliário e monumentos"
+applies_to = "every city"
+steps = ["city_details/download.py", "city_details/build.py", "city_details/verify.py"]
+metadata_has = ["counts"]
+
 [delivery]
 rules = [
     "Todas as etapas de todos os assuntos passam na própria verificação, sem falhas.",

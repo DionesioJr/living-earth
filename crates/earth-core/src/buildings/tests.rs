@@ -205,3 +205,35 @@ fn facade_follows_height_footprint_and_use_and_never_changes() {
     building.source_height_m = None;
     assert_eq!(Facade::of(&building, 120.0).kind, FacadeKind::Plain);
 }
+
+#[test]
+fn old_houses_get_clay_roofs_and_their_own_windows() {
+    let content: BuildingTile = serde_json::from_str(
+        r#"{"buildings":[{"id":"b","kind":null,"height":7.0,"floors":null,"min_height":null,
+            "rings":[[[-34.9,-8.12],[-34.89995,-8.12],[-34.89995,-8.1198],[-34.9,-8.1198]]]}]}"#,
+    )
+    .unwrap();
+    let tile = TileId::containing(14, -8.1199, -34.89998);
+    let mut old = content.buildings.clone();
+    old[0].is_historic = true;
+    let [plain, historic] = [&content.buildings, &old]
+        .map(|buildings| BuildingMesh::build(tile, buildings, BuildingDetail::FULL, |_, _| 0.0));
+    let highest = |mesh: &BuildingMesh| {
+        (0..mesh.vertices.len() as u32)
+            .map(|index| position(mesh, index).z)
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    assert!(highest(&historic) > highest(&plain) + 1.0);
+    for triangle in historic.indices.as_chunks::<3>().0 {
+        let [a, b, c] = triangle.map(|index| position(&historic, index));
+        let normal = historic.vertices[triangle[0] as usize]
+            .normal
+            .map(f64::from);
+        assert!((b - a).cross(c - a).dot(DVec3::from_array(normal)) > 0.0);
+    }
+    assert_eq!(Facade::of(&old[0], 110.0).kind, FacadeKind::Historic);
+    assert_ne!(
+        Facade::of(&content.buildings[0], 110.0).kind,
+        FacadeKind::Historic
+    );
+}

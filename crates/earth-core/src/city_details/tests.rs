@@ -1,0 +1,77 @@
+use super::builder::{Builder, PLAIN, Point};
+use super::*;
+use crate::data_file::tests::{Folder, deflate};
+
+const TILE: &[u8] = br#"{"floors":[{"kind":"marco_zero","rings":[[[-34.8714,-8.0634],[-34.8708,-8.0634],[-34.8708,-8.0628],[-34.8714,-8.0628]]]}],
+"quays":[[[-34.8708,-8.0634],[-34.8708,-8.0628]]],"roses":[{"center":[-34.8711,-8.0631],"radius_m":21.0}],
+"bridges":[{"home":true,"style":"nassau","rings":[[[-34.876,-8.064],[-34.874,-8.064],[-34.874,-8.0641],[-34.876,-8.0641]]],
+"axis":[[-34.876,-8.06405],[-34.874,-8.06405]],"piers":[{"point":[-34.875,-8.06405],"along_m":110.0,"width_m":10.0}]}],
+"objects":[{"kind":"rio_branco","point":[-34.87092,-8.06287]},{"kind":"lamp","point":[-34.875,-8.06405],"heading":90.0}]}"#;
+
+fn a_tile() -> TileId {
+    TileId::containing(14, -8.0631, -34.8711)
+}
+
+#[test]
+fn reads_a_tile_and_builds_its_mesh() {
+    let folder = Folder::new();
+    let tile = a_tile();
+    folder.write(
+        "recife/city_details/metadata.json",
+        br#"{"attribution":"a","level":14,"encoding":"zlib-json","bounds":[-34.9,-8.09,-34.86,-8.04]}"#,
+    );
+    folder.write(
+        &format!("recife/city_details/{}/{}.bin", tile.x, tile.y),
+        &deflate(TILE),
+    );
+    let store = CityDetailsStore::open(&folder.0).unwrap();
+    assert!(store.covers(tile));
+    let content = store.load(tile).unwrap();
+    assert_eq!(content.objects[0].kind, PropKind::RioBranco);
+    let mesh = DetailMesh::build(tile, &content, &|_, _| 2.0);
+    assert!(mesh.indices.len() > 1_000);
+    assert!(
+        mesh.indices
+            .iter()
+            .all(|index| (*index as usize) < mesh.vertices.len())
+    );
+    let [statue, lamp] = [mesh.placements[0], mesh.placements[1]];
+    assert!((statue.ground - 2.0).abs() < 0.01);
+    assert!(
+        lamp.ground > 3.0,
+        "lamp on the bridge deck: {}",
+        lamp.ground
+    );
+}
+
+#[test]
+fn large_floors_are_split_until_they_follow_the_ground() {
+    let mut builder = Builder::default();
+    let square: Vec<glam::DVec2> = [(0.0, 0.0), (40.0, 0.0), (40.0, 40.0), (0.0, 40.0)]
+        .map(|(x, y)| glam::DVec2::new(x, y))
+        .to_vec();
+    builder.flat(
+        &[square],
+        7.0,
+        &|at| Point::new(at, 0.0, 0.0),
+        [0.5; 3],
+        PLAIN,
+    );
+    for triangle in builder.indices.chunks(3) {
+        let [a, b, c] = [0, 1, 2].map(|i| {
+            let [x, y, _] = builder.vertices[triangle[i] as usize].position;
+            glam::Vec2::new(x, y)
+        });
+        assert!(a.distance(b) <= 7.01 && b.distance(c) <= 7.01 && c.distance(a) <= 7.01);
+        assert!((b - a).perp_dot(c - a) > 0.0);
+    }
+}
+
+#[test]
+fn every_kind_of_object_has_a_model() {
+    let library = models();
+    for (kind, range) in PropKind::ALL.iter().zip(&library.ranges) {
+        assert!(!range.is_empty(), "{kind:?}");
+    }
+    assert!(!library.shelter.is_empty() && !library.light_pool.is_empty());
+}

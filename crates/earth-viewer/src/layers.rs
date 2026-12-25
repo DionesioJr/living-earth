@@ -2,6 +2,7 @@ pub mod airports;
 pub mod ambient_occlusion;
 pub mod bodies;
 pub mod buildings;
+pub mod city_details;
 pub mod clouds;
 pub mod facades;
 pub mod orbits;
