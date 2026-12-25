@@ -41,6 +41,10 @@ impl BuildingBlock {
         })
     }
 
+    pub fn bytes(&self) -> u64 {
+        self.vertices.size() + self.indices.size()
+    }
+
     pub fn triangle_count(&self) -> usize {
         self.index_count as usize / 3
     }

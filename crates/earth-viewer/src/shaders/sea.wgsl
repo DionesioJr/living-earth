@@ -21,22 +21,39 @@ fn vertex_main(input: VertexInput) -> VertexOutput {
     return output;
 }
 
+fn wave_normal(up: vec3<f32>, view_position: vec3<f32>, metres_per_pixel: f32) -> vec3<f32> {
+    let facing = clamp(abs(dot(up, normalize(view_position))), 0.03, 1.0);
+    let footprint = metres_per_pixel / facing;
+    var slope = vec3<f32>(0.0);
+    for (var index = 0u; index < 8u; index += 1u) {
+        let wave = globals.waves[index];
+        let number = length(wave.xyz);
+        if number <= 0.0 {
+            continue;
+        }
+        let visible = 1.0 - smoothstep(0.06, 0.2, footprint * number / 6.283185);
+        let phase = dot(wave.xyz, view_position) + wave.w;
+        slope += wave.xyz * (globals.wave_amplitude * cos(phase) * visible);
+    }
+    return normalize(up - (slope - up * dot(slope, up)));
+}
+
 @fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
-    let height = textureSample(surface_texture, surface_sampler, input.texel).z;
-    let depth = globals.sea_level - height * globals.exaggeration;
-    if depth <= 0.0 {
+    let surface = textureSample(surface_texture, surface_sampler, input.texel);
+    let water = water_at(input.texel);
+    let depth = globals.sea_level - surface.z * globals.exaggeration;
+    let sea = smoothstep(0.25, 0.6, water.y);
+    if depth <= 0.0 || sea <= 0.0 {
         discard;
     }
+    let up = normalize(input.up);
     let distance = length(input.view_position);
-    let facing = abs(dot(normalize(input.up), input.view_position / distance));
-    let reflection = min(0.03 + 0.97 * pow(1.0 - facing, 5.0), 0.35);
-    let thickness = 1.0 - exp(-depth / 35.0);
-    let shallow = vec3<f32>(0.06, 0.34, 0.38);
-    let deep = vec3<f32>(0.012, 0.085, 0.17);
-    let brightness = mix(0.03, 1.0, globals.daylight);
-    let water = mix(shallow, deep, thickness) * brightness;
-    let color = with_haze(mix(water, globals.haze_color, reflection), distance);
-    let alpha = max(mix(0.45, 0.97, thickness), reflection) * globals.sea;
+    let normal = wave_normal(up, input.view_position, distance / globals.pixels_per_radian);
+    let thickness = 1.0 - exp(-depth / 12.0);
+    let shelf = mix(SHALLOW_SEA_COLOR, vec3<f32>(0.012, 0.095, 0.19), smoothstep(2.0, 60.0, depth));
+    let body = mix(shelf, vec3<f32>(0.006, 0.035, 0.11), smoothstep(100.0, 2500.0, depth));
+    let color = with_haze(water_color(body, up, normal, input.view_position), distance);
+    let alpha = max(mix(0.45, 0.97, thickness), sky_amount(normal, input.view_position)) * globals.sea * sea;
     return vec4<f32>(color * alpha, alpha);
 }

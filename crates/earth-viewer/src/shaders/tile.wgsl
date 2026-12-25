@@ -1,5 +1,6 @@
 @group(1) @binding(0) var surface_texture: texture_2d<f32>;
 @group(1) @binding(1) var surface_sampler: sampler;
+@group(1) @binding(2) var water_texture: texture_2d<f32>;
 
 struct VertexInput {
     @builtin(vertex_index) index: u32,
@@ -15,6 +16,11 @@ struct VertexInput {
 
 const SAMPLES: u32 = 257u;
 const SURFACE_VERTICES: u32 = SAMPLES * SAMPLES;
+
+fn water_at(texel: vec2<f32>) -> vec2<f32> {
+    let fraction = (texel * f32(SAMPLES) - 0.5) / f32(SAMPLES - 1u);
+    return textureSample(water_texture, surface_sampler, fraction).rg;
+}
 
 fn grid_node(index: u32) -> vec2<u32> {
     if index < SURFACE_VERTICES {

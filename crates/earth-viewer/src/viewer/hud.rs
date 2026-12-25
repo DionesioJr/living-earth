@@ -6,8 +6,11 @@ use super::{GroundPoint, LABEL_SIZE, Rect, Viewer};
 use crate::body_style;
 use crate::camera::{CameraMode, Pose};
 use crate::format;
+use crate::layers::water::SeaState;
 use crate::menu::{Menu, MenuKind, mode_name};
+use crate::quality::{LOWEST_RATE, QualityMode};
 use crate::renderer::{Anchor, Label, Panel};
+use earth_core::geodesy::Geodetic;
 
 const TEXT_COLOR: [f32; 4] = [0.93, 0.96, 1.0, 1.0];
 const MUTED_COLOR: [f32; 4] = [0.70, 0.76, 0.84, 1.0];
@@ -37,8 +40,10 @@ impl Viewer {
         system: &SolarSystem,
         (width, height): (f64, f64),
     ) -> Hud {
+        let mut labels = self.name_labels(pose, (width, height));
+        labels.extend(self.target_labels());
         let mut hud = Hud {
-            labels: self.target_labels(),
+            labels,
             panels: Vec::new(),
         };
         if self.status_age >= STATUS_INTERVAL_SECONDS {
@@ -66,6 +71,11 @@ impl Viewer {
             distant_body_lines(focused, system, pose)
         };
         lines.push(self.date_line());
+        if focused == Body::Earth
+            && let Some(sea) = self.sea_state()
+        {
+            lines.push((sea.line, TEXT_COLOR));
+        }
         if matches!(focused, Body::Earth | Body::Moon) {
             let phase = phase_name(system.moon_phase());
             let lit = format::number(system.moon_illuminated_fraction() * 100.0, 0);
@@ -80,16 +90,39 @@ impl Viewer {
         }
         if let Some(rate) = self.frames_per_second {
             lines.push((format!("FPS: {}", format::number(rate, 0)), MUTED_COLOR));
+            lines.push((self.quality_text(), MUTED_COLOR));
         }
         if self.buildings.drawn().next().is_some() {
             let height = format::number(UNKNOWN_HEIGHT_M, 0);
             let text = format!("Prédios em cinza: sem altura na fonte, marcados com {height} m");
             lines.push((text, MUTED_COLOR));
         }
-        if let Some(problem) = self.problem.as_ref().or(self.buildings.problem.as_ref()) {
+        if focused == Body::Earth {
+            lines.extend(self.known_issue_lines());
+        }
+        if let Some(problem) = self.first_problem() {
             lines.push((problem.clone(), WARNING_COLOR));
         }
         lines
+    }
+
+    fn quality_text(&self) -> String {
+        let reach = format::number(self.quality.reach() * 100.0, 0);
+        let mode = self.quality.mode();
+        let minimum = if mode == QualityMode::Automatic {
+            format!(" (mínimo {} FPS)", format::number(LOWEST_RATE, 0))
+        } else {
+            String::new()
+        };
+        format!("Qualidade: {}{minimum}, alcance {reach}%", mode.name())
+    }
+
+    fn first_problem(&self) -> Option<&String> {
+        self.problem
+            .as_ref()
+            .or(self.buildings.problem())
+            .or(self.streets.problem())
+            .or(self.world_names.problem.as_ref())
     }
 
     fn date_line(&self) -> Line {
@@ -178,6 +211,37 @@ impl Viewer {
             lines.push((self.tide_text(latitude, longitude, system), TEXT_COLOR));
         }
         lines
+    }
+
+    fn known_issue_lines(&self) -> Vec<Line> {
+        let (latitude, longitude) = self.camera.focus();
+        let here = Geodetic::new(latitude, longitude, 0.0).to_ecef();
+        self.catalog
+            .layers
+            .iter()
+            .flat_map(|layer| &layer.known_issues)
+            .filter(|issue| {
+                let there = Geodetic::new(issue.latitude, issue.longitude, 0.0).to_ecef();
+                here.distance(there) < KNOWN_ISSUE_RADIUS_M
+            })
+            .map(|issue| {
+                let obtained = format::number(issue.obtained_height_m, 0);
+                let published = format::number(issue.published_height_m, 0);
+                let text = format!(
+                    "Falha da fonte: {} aparece com {obtained} m, o publicado é {published} m",
+                    issue.place
+                );
+                (text, WARNING_COLOR)
+            })
+            .collect()
+    }
+
+    fn sea_state(&self) -> Option<SeaState> {
+        let (latitude, longitude) = self.camera.focus();
+        let eye = self.last_pose?.geodetic;
+        (self.shows_sea && self.water.is_animated(eye))
+            .then(|| self.water.sea_state(latitude, longitude))
+            .flatten()
     }
 
     fn tide_text(&self, latitude: f64, longitude: f64, system: &SolarSystem) -> String {
@@ -269,17 +333,43 @@ impl Viewer {
                 "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Arrastar: olhar"
             }
         };
-        let mut credits = Vec::new();
+        let mut credits: Vec<String> = Vec::new();
         for layer in self.catalog.layers_at(latitude, longitude) {
-            credits.extend(wrapped(&layer.attribution, CREDIT_COLUMNS));
+            credits.push(layer.attribution.to_string());
         }
-        if self.buildings.drawn().next().is_some() {
-            for attribution in self.buildings.attributions(latitude, longitude) {
-                credits.extend(wrapped(attribution, CREDIT_COLUMNS));
+        if self.camera.body() == Body::Earth {
+            for attribution in self.water.atlas.credits(latitude, longitude) {
+                credits.push(attribution.to_string());
+            }
+            if let Some(sea) = self.sea_state() {
+                credits.push(sea.attribution.to_string());
             }
         }
+        if self.buildings.drawn().next().is_some() {
+            for metadata in self.buildings.source().metadata() {
+                if metadata.contains(latitude, longitude) {
+                    credits.push(metadata.attribution.to_string());
+                }
+            }
+        }
+        if self.streets.drawn().next().is_some() {
+            for metadata in self.streets.source().metadata() {
+                if metadata.contains(latitude, longitude) {
+                    credits.push(metadata.attribution.to_string());
+                }
+            }
+        }
+        if let Some(attribution) = self
+            .world_names
+            .attribution
+            .as_ref()
+            .filter(|_| self.shows_names && self.camera.body() == Body::Earth)
+        {
+            credits.push(attribution.to_string());
+        }
+        let credits = wrapped(&merged_credits(&credits), CREDIT_COLUMNS);
         let hints = [
-            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   Setas: hora e dia   N: agora",
+            "Tab: menu   G: lugares   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Setas: virar   Backspace: reiniciar",
             movement,
         ];
         let mut place = |rows: Vec<String>, x: f64, anchor: Anchor| {
@@ -368,7 +458,8 @@ impl Viewer {
     }
 }
 
-const CREDIT_COLUMNS: usize = 90;
+const KNOWN_ISSUE_RADIUS_M: f64 = 8_000.0;
+const CREDIT_COLUMNS: usize = 120;
 
 impl Hud {
     fn block(&mut self, lines: &[Line], (left, top): (f64, f64), size: f64, color: [f32; 4]) {
@@ -395,6 +486,23 @@ impl Hud {
             });
         }
     }
+}
+
+fn merged_credits(credits: &[String]) -> String {
+    let trimmed: Vec<&str> = credits
+        .iter()
+        .map(|text| text.trim_end_matches('.'))
+        .collect();
+    let mut kept: Vec<&str> = Vec::new();
+    for (index, text) in trimmed.iter().enumerate() {
+        let is_covered = trimmed.iter().enumerate().any(|(other, longer)| {
+            other != index && longer.contains(text) && (longer.len() > text.len() || other < index)
+        });
+        if !is_covered {
+            kept.push(text);
+        }
+    }
+    kept.join("; ")
 }
 
 fn menu_lines(menu: &Menu) -> Vec<String> {

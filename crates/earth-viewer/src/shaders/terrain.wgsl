@@ -66,8 +66,12 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let metres_per_pixel = distance / globals.pixels_per_radian;
     let gain = clamp(1.3 * pow(max(metres_per_pixel, 1.0) / 60.0, 0.45), 1.3, 9.0);
     var tint = land_tint(height);
-    if height < 0.0 {
+    let water = water_at(input.texel);
+    let is_land = water.y < 0.25;
+    if height < 0.0 && !is_land {
         tint = ocean_tint(-height);
+    } else if height < 0.0 {
+        tint = land_tint(0.0);
     }
     if input.has_relief < 0.5 {
         tint = vec3<f32>(0.22, 0.24, 0.27);
@@ -85,5 +89,14 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let night = vec3<f32>(0.065, 0.085, 0.16) * relief;
         light = mix(night, sunlit, day);
     }
-    return vec4<f32>(with_haze(tint * light, distance), 1.0);
+    let shore = smoothstep(0.8, 0.95, water.y)
+        * (1.0 - smoothstep(0.3, 0.8, height))
+        * smoothstep(-6.0, -3.0, height);
+    let wet = max(smoothstep(0.15, 0.65, water.x), shore);
+    var color = tint * light;
+    if wet > 0.0 {
+        let body = mix(RIVER_COLOR, SHALLOW_SEA_COLOR, shore);
+        color = mix(color, water_color(body, up, up, input.view_position), wet);
+    }
+    return vec4<f32>(with_haze(color, distance), 1.0);
 }

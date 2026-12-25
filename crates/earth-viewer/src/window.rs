@@ -30,6 +30,14 @@ const HOUR_SECONDS: f64 = 3_600.0;
 const CLICK_TOLERANCE_PIXELS: f64 = 5.0;
 const PIXELS_PER_NOTCH: f64 = 60.0;
 
+fn time_step(by_day: bool) -> f64 {
+    if by_day {
+        24.0 * HOUR_SECONDS
+    } else {
+        HOUR_SECONDS
+    }
+}
+
 struct Display {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
@@ -158,6 +166,8 @@ impl App {
         self.viewer.cursor = (position.x, position.y);
         self.drag_distance += dx.hypot(dy);
         let height = self.display.as_ref().map_or(1.0, |d| d.renderer.size().1);
+        let sign = if self.viewer.inverts_mouse { -1.0 } else { 1.0 };
+        let (dx, dy) = (dx * sign, dy * sign);
         match self.dragging {
             Some(MouseButton::Left) => self.viewer.camera.drag(dx, dy, height),
             Some(_) => self.viewer.camera.rotate(dx, dy),
@@ -215,21 +225,23 @@ impl App {
         match event.logical_key.as_ref() {
             Key::Named(NamedKey::Tab) => viewer.menu = Some(Menu::open(MenuKind::Main)),
             Key::Named(NamedKey::Space) => viewer.camera.toggle_helicopter_motion(),
-            Key::Named(NamedKey::ArrowRight) => viewer.clock.step(HOUR_SECONDS),
-            Key::Named(NamedKey::ArrowLeft) => viewer.clock.step(-HOUR_SECONDS),
-            Key::Named(NamedKey::ArrowUp) => viewer.clock.step(24.0 * HOUR_SECONDS),
-            Key::Named(NamedKey::ArrowDown) => viewer.clock.step(-24.0 * HOUR_SECONDS),
+            Key::Named(NamedKey::Backspace) => viewer.perform(Action::Reset),
             Key::Character(key) => match key.to_lowercase().as_str() {
                 "b" => viewer.perform(Action::ToggleBuildings),
                 "c" => viewer.cycle_mode(),
                 "e" => viewer.perform(Action::CycleExaggeration),
                 "g" => viewer.perform(Action::OpenPlaces),
+                "j" => viewer.clock.step(-time_step(viewer.keys.fast)),
+                "k" => viewer.clock.step(time_step(viewer.keys.fast)),
+                "i" => viewer.perform(Action::ToggleNames),
                 "l" => viewer.perform(Action::ToggleRealSun),
                 "m" => viewer.perform(Action::ToggleSea),
                 "n" => viewer.perform(Action::ReturnToNow),
                 "o" => viewer.perform(Action::ToggleOrbits),
                 "p" => viewer.clock.toggle_pause(),
+                "q" => viewer.perform(Action::CycleQuality),
                 "t" => viewer.travel_to(Body::Earth),
+                "u" => viewer.perform(Action::ToggleStreets),
                 "v" => viewer.show_system(),
                 "." => viewer.clock.faster(),
                 "," => viewer.clock.slower(),
@@ -253,6 +265,10 @@ impl App {
             PhysicalKey::Code(KeyCode::KeyD) => keys.right = is_down,
             PhysicalKey::Code(KeyCode::KeyR | KeyCode::PageUp) => keys.up = is_down,
             PhysicalKey::Code(KeyCode::KeyF | KeyCode::PageDown) => keys.down = is_down,
+            PhysicalKey::Code(KeyCode::ArrowLeft) => keys.turn_left = is_down,
+            PhysicalKey::Code(KeyCode::ArrowRight) => keys.turn_right = is_down,
+            PhysicalKey::Code(KeyCode::ArrowUp) => keys.turn_up = is_down,
+            PhysicalKey::Code(KeyCode::ArrowDown) => keys.turn_down = is_down,
             PhysicalKey::Code(KeyCode::ShiftLeft | KeyCode::ShiftRight) => keys.fast = is_down,
             _ => {}
         }
@@ -267,7 +283,8 @@ impl App {
         self.rate_frames += 1;
         let elapsed = self.rate_started.elapsed().as_secs_f64();
         if elapsed >= RATE_WINDOW_SECONDS {
-            self.viewer.frames_per_second = Some(f64::from(self.rate_frames) / elapsed);
+            self.viewer
+                .observe_rate(f64::from(self.rate_frames) / elapsed);
             self.rate_started = Instant::now();
             self.rate_frames = 0;
         }

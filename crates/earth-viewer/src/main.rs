@@ -7,10 +7,14 @@ mod helicopter;
 mod layers;
 mod loader;
 mod menu;
+mod names;
 mod offscreen;
 mod options;
 mod places;
+mod quality;
 mod renderer;
+mod streets;
+mod tile_stream;
 mod uploader;
 mod viewer;
 mod walker;
@@ -52,7 +56,10 @@ fn start() -> Result<(), String> {
         options.tilt,
         options.heading,
     );
-    if options.mode != CameraMode::Orbit {
+    let standing = options.place.filter(|_| options.mode != CameraMode::Orbit);
+    if let Some(place) = standing {
+        camera.stand_at(place);
+    } else if options.mode != CameraMode::Orbit {
         let eye = Geodetic::new(options.latitude, options.longitude, options.altitude);
         camera.place_walker(eye, options.heading, options.tilt - 90.0);
     }
@@ -60,7 +67,7 @@ fn start() -> Result<(), String> {
         let mut helicopter = Helicopter::new(options.height_above_ground, options.speed);
         helicopter.is_moving = options.screenshot.is_none();
         camera.take_off(helicopter);
-        if options.tilt == 0.0 {
+        if options.tilt == 0.0 && standing.is_none() {
             camera.look_ahead();
         }
     }
@@ -74,9 +81,10 @@ fn start() -> Result<(), String> {
         Some(Focus::System) => viewer.show_system(),
         None => {}
     }
-    if let Some(place) = options.place {
+    if let Some(place) = options.place.filter(|_| standing.is_none()) {
         viewer.visit(place);
     }
+    viewer.quality.change_mode(options.quality);
     viewer.camera.finish_flight();
     match &options.screenshot {
         _ if options.benchmark => offscreen::benchmark(viewer),

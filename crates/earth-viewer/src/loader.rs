@@ -8,6 +8,7 @@ use std::time::Duration;
 use earth_core::mesh::{Surroundings, TerrainMesh};
 use earth_core::terrain::{Heightfield, TerrainCatalog, TerrainError, TerrainStore};
 use earth_core::tile::TileId;
+use earth_core::water_layer::{WaterAtlas, WaterImage};
 
 const WORKERS: usize = 3;
 const METADATA_POLL: Duration = Duration::from_secs(2);
@@ -28,7 +29,7 @@ pub enum LoaderEvent {
     Loaded {
         job: Job,
         tile: LoadedTile,
-        mesh: Option<Box<TerrainMesh>>,
+        mesh: Option<Box<(TerrainMesh, WaterImage)>>,
     },
     SourceChanged {
         generation: u64,
@@ -72,7 +73,7 @@ impl Shared {
 }
 
 impl Loader {
-    pub fn start(folders: TerrainFolders, store: TerrainStore) -> Self {
+    pub fn start(folders: TerrainFolders, store: TerrainStore, water: Arc<WaterAtlas>) -> Self {
         let (sender, events) = channel();
         let known = store.catalog().clone();
         let shared = Arc::new(Shared {
@@ -86,7 +87,8 @@ impl Loader {
         });
         for _ in 0..WORKERS {
             let (shared, sender) = (shared.clone(), sender.clone());
-            thread::spawn(move || work(&shared, &sender));
+            let water = water.clone();
+            thread::spawn(move || work(&shared, &sender, &water));
         }
         let watched = shared.clone();
         thread::spawn(move || watch(&watched, &sender, &folders, known));
@@ -113,7 +115,7 @@ impl Loader {
     }
 }
 
-fn work(shared: &Shared, sender: &Sender<LoaderEvent>) {
+fn work(shared: &Shared, sender: &Sender<LoaderEvent>, water: &WaterAtlas) {
     loop {
         let (job, store, generation) = {
             let mut state = shared.lock();
@@ -142,7 +144,12 @@ fn work(shared: &Shared, sender: &Sender<LoaderEvent>) {
         }
         let mesh = matches!(job, Job::Mesh(_)).then(|| {
             let around = Surroundings::from_store(&store, id);
-            Box::new(TerrainMesh::build(id, &loaded.heightfield, &around))
+            let painted = water.paint(id);
+            if let Some(error) = painted.problem {
+                let _ = sender.send(LoaderEvent::Problem(error.to_string()));
+            }
+            let mesh = TerrainMesh::build(id, &loaded.heightfield, &around);
+            Box::new((mesh, painted.image))
         });
         let event = LoaderEvent::Loaded {
             job,
@@ -258,7 +265,8 @@ mod tests {
             regions: root.join("regions"),
         };
         let store = folders.open().unwrap();
-        let loader = Loader::start(folders, store);
+        let water = Arc::new(WaterAtlas::empty().unwrap());
+        let loader = Loader::start(folders, store, water);
         let fine = TileId::new(1, 0, 0);
         assert_eq!(load(&loader, fine).source_level, None);
 

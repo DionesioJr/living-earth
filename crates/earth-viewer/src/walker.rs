@@ -102,13 +102,19 @@ impl Walker {
     }
 
     pub fn look(&mut self, right_pixels: f64, down_pixels: f64) {
+        self.turn(
+            right_pixels * DEGREES_PER_PIXEL,
+            -down_pixels * DEGREES_PER_PIXEL,
+        );
+    }
+
+    pub fn turn(&mut self, right_degrees: f64, up_degrees: f64) {
         self.target_pitch = None;
         if let Some(helicopter) = &mut self.helicopter {
             helicopter.leave_tour();
         }
-        self.heading = (self.heading + right_pixels * DEGREES_PER_PIXEL).rem_euclid(360.0);
-        self.pitch =
-            (self.pitch - down_pixels * DEGREES_PER_PIXEL).clamp(-MAX_PITCH_DEG, MAX_PITCH_DEG);
+        self.heading = (self.heading + right_degrees).rem_euclid(360.0);
+        self.pitch = (self.pitch + up_degrees).clamp(-MAX_PITCH_DEG, MAX_PITCH_DEG);
     }
 
     pub fn update(&mut self, seconds: f64, motion: Motion, surface: f64) {

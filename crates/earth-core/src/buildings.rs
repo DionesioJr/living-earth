@@ -13,6 +13,7 @@ use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
 pub const UNKNOWN_HEIGHT_M: f64 = 3.0;
 const FOUNDATION_M: f64 = 3.0;
 const SHORTEST_WALL_M: f64 = 0.01;
+const OUTLINE_TOLERANCE_M: f64 = 0.3;
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Building {
@@ -38,6 +39,12 @@ pub struct BuildingMetadata {
 
 pub struct BuildingStore {
     layers: Vec<(PathBuf, BuildingMetadata)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BuildingDetail {
+    pub smallest_box_m: f64,
+    pub smallest_outline_m: f64,
 }
 
 #[repr(C)]
@@ -119,11 +126,18 @@ impl BuildingStore {
     }
 }
 
+impl BuildingDetail {
+    pub const FULL: Self = Self {
+        smallest_box_m: 0.0,
+        smallest_outline_m: 0.0,
+    };
+}
+
 impl BuildingMesh {
     pub fn build(
         tile: TileId,
         buildings: &[Building],
-        smallest_size_m: f64,
+        detail: BuildingDetail,
         ground_m: impl Fn(f64, f64) -> f64,
     ) -> Self {
         let bounds = tile.bounds();
@@ -135,7 +149,7 @@ impl BuildingMesh {
             indices: Vec::new(),
         };
         for building in buildings {
-            builder.add(building, smallest_size_m, &ground_m);
+            builder.add(building, detail, &ground_m);
         }
         let reach = builder
             .corners
@@ -169,7 +183,7 @@ impl MeshBuilder {
     fn add(
         &mut self,
         building: &Building,
-        smallest_size_m: f64,
+        detail: BuildingDetail,
         ground_m: &impl Fn(f64, f64) -> f64,
     ) {
         let height = building.source_height_m.unwrap_or(UNKNOWN_HEIGHT_M);
@@ -185,9 +199,15 @@ impl MeshBuilder {
             (DVec2::INFINITY, DVec2::NEG_INFINITY),
             |(lowest, highest), point| (lowest.min(*point), highest.max(*point)),
         );
-        if (height * lowest.distance(highest)).sqrt() < smallest_size_m {
+        let size = (height * lowest.distance(highest)).sqrt();
+        if size < detail.smallest_box_m {
             return;
         }
+        let shape: Vec<Vec<DVec2>> = if size < detail.smallest_outline_m {
+            vec![enclosing_rectangle(outline)]
+        } else {
+            rings.iter().map(|ring| simplified(ring)).collect()
+        };
         let grounds: Vec<f64> = building.rings[0]
             .iter()
             .map(|[longitude, latitude]| ground_m(*latitude, *longitude))
@@ -200,10 +220,10 @@ impl MeshBuilder {
         };
         let top = ground + height;
         let is_known = building.source_height_m.is_some();
-        for ring in &rings {
+        for ring in &shape {
             self.add_walls(ring, [bottom, top], ground, is_known);
         }
-        self.add_roof(&rings, top, ground, is_known);
+        self.add_roof(&shape, top, ground, is_known);
     }
 
     fn flatten(&self, ring: &[LongitudeLatitude]) -> Vec<DVec2> {
@@ -275,6 +295,69 @@ impl MeshBuilder {
     }
 }
 
+fn enclosing_rectangle(outline: &[DVec2]) -> Vec<DVec2> {
+    let around = |along: DVec2| {
+        let across = along.perp();
+        let start = (DVec2::INFINITY, DVec2::NEG_INFINITY);
+        let (low, high) = outline.iter().fold(start, |(low, high), point| {
+            let turned = DVec2::new(point.dot(along), point.dot(across));
+            (low.min(turned), high.max(turned))
+        });
+        let corner = |x: f64, y: f64| along * x + across * y;
+        let sides = high - low;
+        (
+            sides.x * sides.y,
+            vec![
+                corner(low.x, low.y),
+                corner(high.x, low.y),
+                corner(high.x, high.y),
+                corner(low.x, high.y),
+            ],
+        )
+    };
+    (0..outline.len())
+        .filter_map(|index| (outline[(index + 1) % outline.len()] - outline[index]).try_normalize())
+        .map(around)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map_or_else(|| outline.to_vec(), |(_, corners)| corners)
+}
+
+fn simplified(ring: &[DVec2]) -> Vec<DVec2> {
+    let farthest = (0..ring.len())
+        .max_by(|a, b| {
+            let distance = |index: usize| ring[index].distance_squared(ring[0]);
+            distance(*a).total_cmp(&distance(*b))
+        })
+        .unwrap_or(0);
+    let mut kept = vec![ring[0]];
+    keep_corners(&ring[..=farthest], &mut kept);
+    let back: Vec<DVec2> = ring[farthest..].iter().chain(&ring[..1]).copied().collect();
+    keep_corners(&back, &mut kept);
+    kept.pop();
+    if kept.len() < 3 { ring.to_vec() } else { kept }
+}
+
+fn keep_corners(line: &[DVec2], kept: &mut Vec<DVec2>) {
+    let last = line.len() - 1;
+    let (start, end) = (line[0], line[last]);
+    let deviation = |point: DVec2| {
+        let along = end - start;
+        let position = (point - start).dot(along) / along.length_squared().max(1e-12);
+        point.distance(start + along * position.clamp(0.0, 1.0))
+    };
+    let widest = (1..last)
+        .map(|index| (index, deviation(line[index])))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .filter(|(_, distance)| *distance > OUTLINE_TOLERANCE_M);
+    match widest {
+        Some((index, _)) => {
+            keep_corners(&line[..=index], kept);
+            keep_corners(&line[index..], kept);
+        }
+        None => kept.push(end),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,7 +382,7 @@ mod tests {
     #[test]
     fn triangles_face_the_same_way_as_their_normals() {
         let (tile, content) = courtyard();
-        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 5.0);
+        let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 5.0);
         let mut roof_area = 0.0;
         for triangle in mesh.indices.as_chunks::<3>().0 {
             let [a, b, c] = triangle.map(|index| position(&mesh, index));
@@ -317,7 +400,7 @@ mod tests {
     #[test]
     fn stands_on_the_ground_with_the_height_from_the_source() {
         let (tile, content) = courtyard();
-        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 5.0);
+        let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 5.0);
         let heights: Vec<f64> = (0..mesh.vertices.len() as u32)
             .map(|index| position(&mesh, index).z)
             .collect();
@@ -332,10 +415,60 @@ mod tests {
     fn unknown_heights_are_marked_and_small_buildings_can_be_skipped() {
         let (tile, mut content) = courtyard();
         content.buildings[0].source_height_m = None;
-        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 0.0);
+        let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 0.0);
         assert!(mesh.vertices.iter().all(|v| v.has_known_height == 0));
-        let distant = BuildingMesh::build(tile, &content.buildings, 25.0, |_, _| 0.0);
+        let only_large = BuildingDetail {
+            smallest_box_m: 25.0,
+            smallest_outline_m: 25.0,
+        };
+        let distant = BuildingMesh::build(tile, &content.buildings, only_large, |_, _| 0.0);
         assert!(distant.indices.is_empty());
+    }
+
+    #[test]
+    fn distant_buildings_become_a_box_in_the_same_direction() {
+        let turn = DVec2::from_angle(0.4);
+        let l_shape = [
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (20.0, 5.0),
+            (8.0, 5.0),
+            (8.0, 10.0),
+            (0.0, 10.0),
+        ];
+        let outline = l_shape.map(|(x, y)| turn.rotate(DVec2::new(x, y)));
+        let corners = enclosing_rectangle(&outline);
+        let sides = [
+            corners[0].distance(corners[1]),
+            corners[1].distance(corners[2]),
+        ];
+        assert!((sides[0] * sides[1] - 200.0).abs() < 1e-6, "{sides:?}");
+        assert!((corners[1] - corners[0]).perp_dot(corners[2] - corners[1]) > 0.0);
+        let (tile, content) = courtyard();
+        let boxes = BuildingDetail {
+            smallest_box_m: 0.0,
+            smallest_outline_m: 100.0,
+        };
+        let mesh = BuildingMesh::build(tile, &content.buildings, boxes, |_, _| 5.0);
+        assert_eq!(mesh.indices.len(), 10 * 3);
+    }
+
+    #[test]
+    fn outlines_lose_only_points_that_do_not_change_the_shape() {
+        let ring = [
+            (0.0, 0.0),
+            (5.0, 0.1),
+            (10.0, 0.0),
+            (10.0, 5.0),
+            (12.0, 8.0),
+            (10.0, 10.0),
+            (0.0, 10.0),
+            (0.0, 4.0),
+        ]
+        .map(DVec2::from);
+        let corners = simplified(&ring);
+        let expected = [ring[0], ring[2], ring[3], ring[4], ring[5], ring[6]];
+        assert_eq!(corners, expected);
     }
 
     #[test]
@@ -364,7 +497,7 @@ mod tests {
         let store = BuildingStore::open(&real_data().join("regions")).unwrap();
         let tile = TileId::containing(14, -8.12, -34.899);
         let content = store.load(tile).unwrap();
-        let mesh = BuildingMesh::build(tile, &content.buildings, 0.0, |_, _| 0.0);
+        let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 0.0);
         assert!(content.buildings.len() > 500);
         assert!((80.0..200.0).contains(&mesh.reach.z), "{}", mesh.reach.z);
         assert!(mesh.reach.truncate().max_element() < 2_000.0);

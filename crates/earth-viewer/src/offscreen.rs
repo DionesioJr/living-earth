@@ -16,6 +16,7 @@ const SCREENSHOT_HEIGHT: u32 = 1000;
 const BENCHMARK_SIZES: [(u32, u32); 2] = [(1920, 1030), (960, 515)];
 const BENCHMARK_FRAMES: usize = 120;
 const REFRESH_INTERVAL: Duration = Duration::from_micros(16_667);
+const RATE_WINDOW_SECONDS: f64 = 0.5;
 const TURN_SECONDS: f64 = 4.0;
 const FLIGHT_SECONDS: f64 = 15.0;
 const FLIGHT_SPEED_M_S: f64 = 250.0 / 3.6;
@@ -72,6 +73,7 @@ impl Offscreen {
         let mut processor = Vec::new();
         let mut total = Vec::new();
         let beginning = Instant::now();
+        let (mut window_started, mut window_frames) = (Instant::now(), 0);
         while beginning.elapsed().as_secs_f64() < seconds {
             let started = Instant::now();
             animate(viewer, beginning.elapsed().as_secs_f64());
@@ -85,6 +87,12 @@ impl Offscreen {
             wait(&self.gpu)?;
             total.push(started.elapsed().as_secs_f64() * 1000.0);
             thread::sleep(REFRESH_INTERVAL.saturating_sub(started.elapsed()));
+            window_frames += 1;
+            let elapsed = window_started.elapsed().as_secs_f64();
+            if elapsed >= RATE_WINDOW_SECONDS {
+                viewer.observe_rate(f64::from(window_frames) / elapsed);
+                (window_started, window_frames) = (Instant::now(), 0);
+            }
         }
         println!("  {name}: {}", percentiles(total));
         println!("    Processador: {}", percentiles(processor));
@@ -136,17 +144,18 @@ pub fn benchmark(mut viewer: Viewer) -> Result<(), String> {
         offscreen.measure(&mut viewer, "Parado", still, |_, _| {})?;
         if (width, height) == BENCHMARK_SIZES[0] && viewer.camera.mode() != CameraMode::Orbit {
             let start = viewer.camera.walker_view();
-            offscreen.measure(
-                &mut viewer,
-                "Giro de 360 graus",
-                TURN_SECONDS,
-                |viewer, t| {
+            for turn in [
+                "Primeiro giro de 360 graus",
+                "Segundo giro",
+                "Terceiro giro",
+            ] {
+                offscreen.measure(&mut viewer, turn, TURN_SECONDS, |viewer, t| {
                     if let Some((eye, heading, pitch)) = start {
                         let heading = heading + 360.0 * t / TURN_SECONDS;
                         viewer.camera.place_walker(eye, heading, pitch);
                     }
-                },
-            )?;
+                })?;
+            }
             offscreen.measure(
                 &mut viewer,
                 "Voo a 250 km/h",

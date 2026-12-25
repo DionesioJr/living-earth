@@ -5,6 +5,7 @@ use std::thread;
 use earth_core::lod::TileDetail;
 use earth_core::mesh::{GroundGrid, TerrainMesh};
 use earth_core::tile::TileId;
+use earth_core::water_layer::WaterImage;
 
 use crate::layers::tiles::{GroundBuffer, TileMesh};
 use crate::loader::LoadedTile;
@@ -16,7 +17,7 @@ struct Request {
     gpu: Gpu,
     id: TileId,
     tile: LoadedTile,
-    mesh: Box<TerrainMesh>,
+    mesh: Box<(TerrainMesh, WaterImage)>,
 }
 
 pub struct UploadedTile {
@@ -47,12 +48,13 @@ impl Uploader {
                     .entry(row)
                     .or_insert_with(|| request.gpu.upload_ground(&GroundGrid::build(request.id)));
                 let has_relief = request.tile.source_level.is_some();
+                let (mesh, water) = *request.mesh;
                 let uploaded = UploadedTile {
                     id: request.id,
                     mesh: request
                         .gpu
-                        .upload(&request.mesh, ground.clone(), has_relief),
-                    detail: request.mesh.detail,
+                        .upload(&mesh, &water, ground.clone(), has_relief),
+                    detail: mesh.detail,
                     tile: request.tile,
                 };
                 if outgoing.send(uploaded).is_err() {
@@ -67,7 +69,13 @@ impl Uploader {
         }
     }
 
-    pub fn upload(&mut self, gpu: &Gpu, id: TileId, tile: LoadedTile, mesh: Box<TerrainMesh>) {
+    pub fn upload(
+        &mut self,
+        gpu: &Gpu,
+        id: TileId,
+        tile: LoadedTile,
+        mesh: Box<(TerrainMesh, WaterImage)>,
+    ) {
         let request = Request {
             gpu: gpu.clone(),
             id,

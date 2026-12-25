@@ -4,6 +4,7 @@ use crate::body_style;
 use crate::camera::CameraMode;
 use crate::helicopter::TOUR_NAME;
 use crate::places::{Place, matches, search};
+use crate::quality::QualityMode;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MenuKind {
@@ -18,9 +19,14 @@ pub enum Action {
     ToggleRealSun,
     ToggleSea,
     ToggleBuildings,
+    ToggleStreets,
+    ToggleNames,
+    CycleQuality,
     ToggleOrbits,
     CycleExaggeration,
     ReturnToNow,
+    Reset,
+    ToggleInvertedMouse,
     ShowSystem,
     TravelTo(Body),
     Visit(&'static Place),
@@ -36,8 +42,12 @@ pub struct Menu {
 pub struct MenuState {
     pub mode: CameraMode,
     pub uses_real_sun: bool,
+    pub inverts_mouse: bool,
     pub shows_sea: bool,
     pub shows_buildings: bool,
+    pub shows_streets: bool,
+    pub shows_names: bool,
+    pub quality: QualityMode,
     pub shows_orbits: bool,
     pub exaggeration: f64,
     pub is_live: bool,
@@ -127,6 +137,8 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
             state.shows_buildings,
             Action::ToggleBuildings,
         ),
+        switch("Ruas (U)", state.shows_streets, Action::ToggleStreets),
+        switch("Nomes (I)", state.shows_names, Action::ToggleNames),
         switch(
             "Linhas de órbita (O)",
             state.shows_orbits,
@@ -139,9 +151,17 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
         format!("Alturas: aumentadas {}×, não reais (E)", state.exaggeration)
     };
     items.push(item(&heights, Action::CycleExaggeration));
+    let quality = format!("Qualidade: {} (Q muda)", state.quality.name());
+    items.push(item(&quality, Action::CycleQuality));
     if !state.is_live {
         items.push(item("Voltar para agora (N)", Action::ReturnToNow));
     }
+    items.push(switch(
+        "Inverter mouse",
+        state.inverts_mouse,
+        Action::ToggleInvertedMouse,
+    ));
+    items.push(item("Reiniciar (Backspace)", Action::Reset));
     items.push(item("Sistema solar (V)", Action::ShowSystem));
     items.extend(Body::ALL.map(|body| item(body_style::name(body), Action::TravelTo(body))));
     items

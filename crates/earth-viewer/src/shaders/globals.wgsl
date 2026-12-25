@@ -17,7 +17,10 @@ struct Globals {
     exaggeration: f32,
     pixels_per_radian: f32,
     sea_level: f32,
-    padding: f32,
+    wave_amplitude: f32,
+    moon_direction: vec3<f32>,
+    moon_light: f32,
+    waves: array<vec4<f32>, 8>,
 }
 
 @group(0) @binding(0) var<uniform> globals: Globals;

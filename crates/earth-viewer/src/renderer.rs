@@ -1,5 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 use earth_core::lod::DrawTile;
+use earth_core::waves::WAVE_COUNT;
 use glam::{DVec3, Mat4, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 use wgpu_text::glyph_brush::ab_glyph::FontArc;
@@ -11,9 +12,10 @@ use crate::layers::bodies::{BodyInstance, BodyLayer};
 use crate::layers::buildings::{BuildingBlock, BuildingLayer};
 use crate::layers::orbits::{LineVertex, OrbitLayer};
 use crate::layers::sky::SkyLayer;
+use crate::layers::streets::{StreetLayer, StreetRibbons};
 use crate::layers::terrain::TerrainLayer;
 use crate::layers::tiles::{TileGrids, TileMesh};
-use crate::layers::water::WaterLayer;
+use crate::layers::water::{WaterLayer, Waves};
 use crate::layers::{PipelineFactory, attachments};
 
 const MIN_VISIBLE_AMOUNT: f64 = 0.004;
@@ -39,7 +41,9 @@ struct Globals {
     exaggeration: f32,
     pixels_per_radian: f32,
     sea_level: f32,
-    padding: f32,
+    wave_amplitude: f32,
+    moon: Vec4,
+    waves: [Vec4; WAVE_COUNT],
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -74,6 +78,8 @@ pub struct Environment {
     pub haze_color: Vec3,
     pub haze_density: f64,
     pub background: Vec3,
+    pub moon: Vec4,
+    pub waves: Waves,
 }
 
 pub struct Frame<'a> {
@@ -82,6 +88,7 @@ pub struct Frame<'a> {
     pub environment: Environment,
     pub exaggeration: f64,
     pub tiles: Vec<(&'a TileMesh, DrawTile)>,
+    pub streets: Vec<&'a StreetRibbons>,
     pub buildings: Vec<&'a BuildingBlock>,
     pub bodies: Vec<BodyInstance>,
     pub overlays: Vec<BodyInstance>,
@@ -105,6 +112,7 @@ pub struct Renderer {
     sky: SkyLayer,
     terrain: TerrainLayer,
     water: WaterLayer,
+    streets: StreetLayer,
     buildings: BuildingLayer,
     bodies: BodyLayer,
     orbits: OrbitLayer,
@@ -157,12 +165,23 @@ impl Gpu {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let tile_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("tile"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
         let gpu = Self {
@@ -236,6 +255,7 @@ impl Renderer {
             sky: SkyLayer::new(&factory),
             terrain: TerrainLayer::new(&factory),
             water: WaterLayer::new(&factory),
+            streets: StreetLayer::new(&factory),
             buildings: BuildingLayer::new(&factory),
             bodies: BodyLayer::new(&factory),
             orbits: OrbitLayer::new(&factory),
@@ -296,7 +316,9 @@ impl Renderer {
             exaggeration: frame.exaggeration as f32,
             pixels_per_radian: self.pixels_per_radian() as f32,
             sea_level: environment.sea_level as f32,
-            padding: 0.0,
+            wave_amplitude: environment.waves.amplitude_m,
+            moon: environment.moon,
+            waves: environment.waves.vectors,
         };
         gpu.queue
             .write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
@@ -362,6 +384,7 @@ impl Renderer {
                 self.sky.draw(&mut pass);
             }
             self.terrain.draw(&mut pass, &tiles);
+            self.streets.draw(gpu, &mut pass, pose.eye, &frame.streets);
             self.buildings
                 .draw(gpu, &mut pass, pose.eye, &frame.buildings);
             self.bodies.draw_solids(gpu, &mut pass, &frame.bodies);

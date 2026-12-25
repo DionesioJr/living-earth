@@ -8,6 +8,7 @@ use crate::camera::CameraMode;
 use crate::format::check_destination;
 use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, HEIGHTS_M, SPEEDS_KM_H};
 use crate::places::{Place, search};
+use crate::quality::QualityMode;
 
 pub const USAGE: &str = "Uso: earth-viewer [opções]
   --lat <graus>          latitude inicial, de -90 a 90
@@ -24,6 +25,8 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --place <nome>         lugar da lista, por exemplo noronha
   --focus <astro>        sun, mercury, venus, earth, moon, mars, jupiter, saturn,
                          uranus, neptune ou system (sistema inteiro)
+  --quality <nível>      auto (automática, padrão), low (baixa), medium (média),
+                         high (alta) ou max (máxima)
   --screenshot <arquivo.png> salva uma imagem e encerra
   --benchmark            mede o tempo de quadro sem abrir janela e encerra
   --help                 mostra esta ajuda";
@@ -50,6 +53,7 @@ pub struct Options {
     pub speed: f64,
     pub place: Option<&'static Place>,
     pub benchmark: bool,
+    pub quality: QualityMode,
     pub help: bool,
 }
 
@@ -70,6 +74,7 @@ impl Options {
             speed: DEFAULT_SPEED_KM_H,
             place: None,
             benchmark: false,
+            quality: QualityMode::Automatic,
             help: false,
         };
         let mut arguments = arguments;
@@ -99,6 +104,7 @@ impl Options {
                 "--agl" => options.height_above_ground = number(&name, &value()?)?,
                 "--speed" => options.speed = number(&name, &value()?)?,
                 "--place" => options.place = Some(parse_place(&value()?)?),
+                "--quality" => options.quality = parse_quality(&value()?)?,
                 "--focus" => options.focus = Some(parse_focus(&value()?)?),
                 "--screenshot" => options.screenshot = Some(value()?.into()),
                 _ => return Err(format!("Opção desconhecida: {name}")),
@@ -144,6 +150,10 @@ fn parse_place(text: &str) -> Result<&'static Place, String> {
         .first()
         .copied()
         .ok_or_else(|| format!("Lugar desconhecido: {text}"))
+}
+
+fn parse_quality(text: &str) -> Result<QualityMode, String> {
+    QualityMode::from_option(text).ok_or_else(|| format!("Qualidade desconhecida: {text}"))
 }
 
 fn parse_focus(text: &str) -> Result<Focus, String> {
@@ -204,6 +214,13 @@ mod tests {
     }
 
     #[test]
+    fn quality_is_automatic_unless_chosen() {
+        assert_eq!(parse("").unwrap().quality, QualityMode::Automatic);
+        let chosen = parse("--quality high").unwrap();
+        assert_eq!(chosen.quality, QualityMode::High);
+    }
+
+    #[test]
     fn helicopter_has_default_height_and_speed() {
         let options = parse("--mode helicopter").unwrap();
         assert_eq!(options.mode, CameraMode::Helicopter);
@@ -228,6 +245,7 @@ mod tests {
             "--place atlantis",
             "--agl 1",
             "--speed 5000",
+            "--quality ultra",
         ] {
             assert!(parse(text).is_err(), "{text}");
         }

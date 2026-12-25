@@ -292,7 +292,7 @@ impl Camera {
 
     pub fn drag(&mut self, right_pixels: f64, down_pixels: f64, viewport_height: f64) {
         if let Some(walker) = &mut self.walker {
-            walker.look(right_pixels, down_pixels);
+            walker.look(-right_pixels, -down_pixels);
             return;
         }
         if self.is_travelling() {
@@ -314,7 +314,7 @@ impl Camera {
 
     pub fn rotate(&mut self, right_pixels: f64, down_pixels: f64) {
         if let Some(walker) = &mut self.walker {
-            walker.look(right_pixels, down_pixels);
+            walker.look(-right_pixels, -down_pixels);
             return;
         }
         if self.is_travelling() {
@@ -324,6 +324,32 @@ impl Camera {
         let view = &mut self.view;
         view.heading = (view.heading + right_pixels * 0.3).rem_euclid(360.0);
         view.tilt = (view.tilt - down_pixels * 0.3).clamp(0.0, MAX_TILT_DEG);
+    }
+
+    pub fn turn(&mut self, right_degrees: f64, up_degrees: f64) {
+        if let Some(walker) = &mut self.walker {
+            walker.turn(right_degrees, up_degrees);
+            return;
+        }
+        if self.is_travelling() {
+            return;
+        }
+        self.release();
+        let view = &mut self.view;
+        view.heading = (view.heading + right_degrees).rem_euclid(360.0);
+        view.tilt = (view.tilt + up_degrees).clamp(0.0, MAX_TILT_DEG);
+    }
+
+    pub fn stand_at(&mut self, place: &Place) {
+        let (height, offset) = match place.height {
+            EyeHeight::AboveSurface(offset) => (offset, Some(offset)),
+            EyeHeight::AboveSeaLevel(height) => (height, None),
+        };
+        let eye = Geodetic::new(place.latitude, place.longitude, height);
+        let mut walker = Walker::new(eye, place.heading(), place.pitch);
+        walker.height_above_surface = offset;
+        self.flight = None;
+        self.follow(walker);
     }
 
     pub fn fly_to_coordinates(
@@ -676,6 +702,15 @@ mod tests {
         assert!(camera.focus().1 < 0.0);
         camera.drag(0.0, 100.0, 800.0);
         assert!(camera.focus().0 > 0.0);
+    }
+
+    #[test]
+    fn dragging_on_the_ground_pulls_the_scene_with_the_pointer() {
+        let mut camera = Camera::new(0.0, 0.0, 1.0e3, 0.0, 0.0);
+        camera.place_walker(Geodetic::new(0.0, 0.0, 100.0), 90.0, 0.0);
+        camera.drag(100.0, 100.0, 800.0);
+        let (_, heading, pitch) = camera.walker_view().unwrap();
+        assert!(heading < 90.0 && pitch > 0.0);
     }
 
     #[test]

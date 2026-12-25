@@ -6,6 +6,7 @@ use earth_core::mesh::{
     GridStride, GroundGrid, GroundVertex, SurfaceTexel, TerrainMesh, VERTEX_COUNT,
 };
 use earth_core::tile::{TILE_SAMPLES, TileId};
+use earth_core::water_layer::WaterImage;
 use glam::{DVec3, Vec3};
 use wgpu::util::DeviceExt;
 
@@ -65,11 +66,17 @@ impl Gpu {
         }
     }
 
-    pub fn upload(&self, mesh: &TerrainMesh, ground: GroundBuffer, has_relief: bool) -> TileMesh {
+    pub fn upload(
+        &self,
+        mesh: &TerrainMesh,
+        water: &WaterImage,
+        ground: GroundBuffer,
+        has_relief: bool,
+    ) -> TileMesh {
         let [east, north, up] = mesh.axes;
         let reach = ground.reach;
         TileMesh {
-            surface: self.surface_texture(&mesh.surface),
+            surface: self.surface_textures(&mesh.surface, water),
             center: mesh.center,
             axes: [east * reach.x, north * reach.y, up * reach.z].map(|axis| axis.as_vec3()),
             ground,
@@ -79,7 +86,7 @@ impl Gpu {
         }
     }
 
-    fn surface_texture(&self, texels: &[SurfaceTexel]) -> wgpu::BindGroup {
+    fn surface_textures(&self, texels: &[SurfaceTexel], water: &WaterImage) -> wgpu::BindGroup {
         let side = TILE_SAMPLES as u32;
         let texture = self.device.create_texture_with_data(
             &self.queue,
@@ -102,6 +109,7 @@ impl Gpu {
             bytemuck::cast_slice(texels),
         );
         let view = texture.create_view(&Default::default());
+        let water_view = self.water_texture(water);
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("tile"),
             layout: &self.tile_layout,
@@ -113,6 +121,10 @@ impl Gpu {
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: wgpu::BindingResource::Sampler(&self.tile_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&water_view),
                 },
             ],
         })

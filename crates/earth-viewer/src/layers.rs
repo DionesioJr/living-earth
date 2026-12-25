@@ -2,9 +2,11 @@ pub mod bodies;
 pub mod buildings;
 pub mod orbits;
 pub mod sky;
+pub mod streets;
 pub mod terrain;
 pub mod tiles;
 pub mod water;
+pub mod weather;
 
 use bytemuck::Pod;
 

@@ -1,4 +1,5 @@
 mod hud;
+mod labels;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,10 +12,10 @@ use earth_core::solar::{Body, SolarSystem};
 use earth_core::terrain::{HIGHEST_ELEVATION_M, Heightfield, LOWEST_ELEVATION_M, TerrainCatalog};
 use earth_core::tide::{EquilibriumTide, TideModel};
 use earth_core::tile::TileId;
+use earth_core::vector_tiles::StreetStore;
 use glam::{DVec3, Vec3};
 
 use crate::body_style::{self, SATURN_RING_OUTER_M};
-use crate::buildings::Buildings;
 use crate::camera::{Camera, CameraMode, MIN_CLEARANCE_M, Pose, VERTICAL_FOV};
 use crate::clock::Clock;
 use crate::format;
@@ -24,10 +25,14 @@ use crate::layers::bodies::{
 use crate::layers::buildings::BuildingBlock;
 use crate::layers::orbits::LineVertex;
 use crate::layers::tiles::TileMesh;
+use crate::layers::water::WaterData;
 use crate::loader::{Job, LoadedTile, Loader, LoaderEvent, TerrainFolders};
 use crate::menu::{Action, Menu, MenuKind, MenuState};
+use crate::names::WorldNames;
 use crate::places::Place;
+use crate::quality::{Quality, QualityMode};
 use crate::renderer::{Environment, Frame, Gpu, Renderer};
+use crate::tile_stream::TileStream;
 use crate::uploader::Uploader;
 use crate::walker::Motion;
 
@@ -54,6 +59,7 @@ const RING_TILES: usize = CACHED_TILES * 19 / 20;
 const SECONDS_AHEAD: f64 = 8.0;
 const FARTHEST_AHEAD_M: f64 = 40_000.0;
 const VELOCITY_RESPONSE: f64 = 3.0;
+const TURN_DEGREES_PER_SECOND: f64 = 60.0;
 const CACHED_HEIGHTS: usize = 24;
 const ORBIT_SEGMENTS: usize = 256;
 const MARKER_BELOW_PIXELS: f64 = 3.0;
@@ -70,6 +76,7 @@ const GLOW_RADII: f64 = 2.4;
 const GLOW_DEPTH_SCALE: f32 = 0.999;
 const MIN_GLOW_PIXELS: f64 = 22.0;
 const PICK_STEPS: usize = 192;
+const FEW_WAITING_TILES: usize = 4;
 
 struct TileEntry {
     mesh: TileMesh,
@@ -87,6 +94,10 @@ pub struct Keys {
     pub up: bool,
     pub down: bool,
     pub fast: bool,
+    pub turn_left: bool,
+    pub turn_right: bool,
+    pub turn_up: bool,
+    pub turn_down: bool,
 }
 
 pub struct Viewer {
@@ -94,13 +105,17 @@ pub struct Viewer {
     pub cursor: (f64, f64),
     pub text_scale: f64,
     pub frames_per_second: Option<f64>,
+    pub quality: Quality,
     pub menu: Option<Menu>,
     pub notice: Option<String>,
     pub clock: Clock,
     pub keys: Keys,
     uses_real_sun: bool,
+    pub inverts_mouse: bool,
     shows_sea: bool,
     shows_buildings: bool,
+    shows_streets: bool,
+    shows_names: bool,
     menu_areas: Vec<Rect>,
     last_pose: Option<Pose>,
     velocity: DVec3,
@@ -108,7 +123,10 @@ pub struct Viewer {
     exaggeration: f64,
     loader: Loader,
     uploader: Uploader,
-    buildings: Buildings,
+    buildings: TileStream<BuildingStore>,
+    streets: TileStream<StreetStore>,
+    world_names: WorldNames,
+    water: WaterData,
     catalog: TerrainCatalog,
     generation: u64,
     problem: Option<String>,
@@ -140,6 +158,16 @@ struct Target {
 }
 
 impl Keys {
+    fn turning(self) -> (f64, f64) {
+        let axis = |positive: bool, negative: bool| {
+            f64::from(u8::from(positive)) - f64::from(u8::from(negative))
+        };
+        (
+            axis(self.turn_right, self.turn_left),
+            axis(self.turn_up, self.turn_down),
+        )
+    }
+
     fn motion(self) -> Motion {
         let axis = |positive: bool, negative: bool| {
             f64::from(u8::from(positive)) - f64::from(u8::from(negative))
@@ -187,31 +215,40 @@ impl Viewer {
     ) -> Result<Self, String> {
         let store = folders.open().map_err(|error| error.to_string())?;
         let buildings = BuildingStore::open(&folders.regions).map_err(|error| error.to_string())?;
-        let buildings = Buildings::start(
-            buildings,
-            folders.open().map_err(|error| error.to_string())?,
-        );
+        let streets = StreetStore::open(&folders.regions).map_err(|error| error.to_string())?;
+        let world_names = WorldNames::start(&folders.global.with_file_name("places"))
+            .map_err(|error| error.to_string())?;
+        let data = folders.global.parent().unwrap_or(&folders.global);
+        let water = WaterData::open(data).map_err(|error| error.to_string())?;
+        let ground = Arc::new(folders.open().map_err(|error| error.to_string())?);
         Ok(Self {
             camera,
             cursor: (0.0, 0.0),
             text_scale: 1.0,
             frames_per_second: None,
+            quality: Quality::new(QualityMode::Automatic),
             menu: None,
             notice: None,
             clock,
             keys: Keys::default(),
             uses_real_sun: true,
+            inverts_mouse: false,
             shows_sea: true,
             shows_buildings: true,
+            shows_streets: true,
+            shows_names: true,
             menu_areas: Vec::new(),
             last_pose: None,
             velocity: DVec3::ZERO,
             drawn: Vec::new(),
             exaggeration,
             catalog: store.catalog().clone(),
-            loader: Loader::start(folders, store),
+            loader: Loader::start(folders, store, water.atlas.clone()),
             uploader: Uploader::start(),
-            buildings,
+            buildings: TileStream::start(buildings, ground.clone()),
+            streets: TileStream::start(streets, ground),
+            world_names,
+            water,
             generation: 0,
             problem: None,
             tiles: HashMap::new(),
@@ -295,14 +332,25 @@ impl Viewer {
             Action::ToggleRealSun => self.uses_real_sun = !self.uses_real_sun,
             Action::ToggleSea => self.shows_sea = !self.shows_sea,
             Action::ToggleBuildings => self.shows_buildings = !self.shows_buildings,
+            Action::ToggleStreets => self.shows_streets = !self.shows_streets,
+            Action::ToggleNames => self.shows_names = !self.shows_names,
+            Action::CycleQuality => self.quality.change_mode(self.quality.mode().next()),
             Action::ToggleOrbits => self.shows_orbits = !self.shows_orbits,
             Action::CycleExaggeration => self.cycle_exaggeration(),
             Action::ReturnToNow => self.clock.return_to_now(),
+            Action::Reset => self.reset(),
+            Action::ToggleInvertedMouse => self.inverts_mouse = !self.inverts_mouse,
             Action::ShowSystem => self.show_system(),
             Action::TravelTo(body) => self.travel_to(body),
             Action::Visit(place) => self.visit(place),
             Action::StartTour => self.start_tour(),
         }
+    }
+
+    fn reset(&mut self) {
+        self.exaggeration = EXAGGERATIONS[0];
+        self.uses_real_sun = true;
+        self.clock.return_to_now();
     }
 
     pub fn move_menu_selection(&mut self, step: isize) {
@@ -357,8 +405,12 @@ impl Viewer {
         MenuState {
             mode: self.camera.mode(),
             uses_real_sun: self.uses_real_sun,
+            inverts_mouse: self.inverts_mouse,
             shows_sea: self.shows_sea,
             shows_buildings: self.shows_buildings,
+            shows_streets: self.shows_streets,
+            shows_names: self.shows_names,
+            quality: self.quality.mode(),
             shows_orbits: self.shows_orbits,
             exaggeration: self.exaggeration,
             is_live: self.clock.is_live(),
@@ -386,11 +438,13 @@ impl Viewer {
             .map(BuildingBlock::triangle_count)
             .sum();
         format!(
-            "Blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões, prédios: {} milhões",
+            "Alcance: {}%, blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões, prédios: {} milhões, blocos de prédios e ruas processados: {}",
+            format::number(self.quality.reach() * 100.0, 0),
             self.drawn.len(),
             self.tiles.len(),
             format::number(triangles as f64 / 1.0e6, 1),
-            format::number(building_triangles as f64 / 1.0e6, 1)
+            format::number(building_triangles as f64 / 1.0e6, 1),
+            self.buildings.loaded_count() + self.streets.loaded_count()
         )
     }
 
@@ -398,9 +452,21 @@ impl Viewer {
         SolarSystem::at(self.clock.now(), 0)
     }
 
+    pub fn observe_rate(&mut self, frames_per_second: f64) {
+        self.frames_per_second = Some(frames_per_second);
+        let waiting = self.buildings.pending() + self.streets.pending();
+        let eye = self.last_pose.map_or(DVec3::ZERO, |pose| pose.eye);
+        self.quality
+            .observe(frames_per_second, waiting > FEW_WAITING_TILES, eye);
+    }
+
     pub fn is_idle(&self) -> bool {
         let time_is_running_fast = !self.clock.is_live() && !self.clock.is_paused();
-        self.is_settled() && !self.is_moving && !time_is_running_fast
+        let has_waves = self.shows_sea
+            && self
+                .last_pose
+                .is_some_and(|pose| self.water.is_animated(pose.geodetic));
+        self.is_settled() && !self.is_moving && !time_is_running_fast && !has_waves
     }
 
     pub fn is_settled(&self) -> bool {
@@ -432,6 +498,7 @@ impl Viewer {
         self.status_age += seconds;
 
         self.clock.advance(seconds);
+        self.water.advance(seconds);
         let instant = self.clock.now();
         let is_far_from_earth = self
             .last_pose
@@ -451,6 +518,11 @@ impl Viewer {
                 self.surface_below(latitude, longitude),
             )
         });
+        let (right, up) = self.keys.turning();
+        if right != 0.0 || up != 0.0 {
+            let step = TURN_DEGREES_PER_SECOND * seconds;
+            self.camera.turn(right * step, up * step);
+        }
         if let Some(mut walker) = self.camera.flying_walker() {
             walker.fly_helicopter(seconds, self.keys.motion(), |latitude, longitude| {
                 self.surface_below(latitude, longitude)
@@ -546,13 +618,24 @@ impl Viewer {
                 .map(|tile| Job::Mesh(*tile)),
         );
         self.drawn = selection.draw;
+        let normals = frustum_normals(&pose, width / height);
+        let reach = self.quality.reach();
         self.buildings.update(
             gpu,
             pose.eye,
-            &frustum_normals(&pose, width / height),
+            &normals,
+            reach,
             self.shows_buildings && on_earth,
         );
-        self.pending = jobs.len() + uploading + self.buildings.pending();
+        let needs_streets = self.shows_streets || self.shows_names;
+        self.streets
+            .update(gpu, pose.eye, &normals, reach, needs_streets && on_earth);
+        self.world_names.receive();
+        self.pending = jobs.len()
+            + uploading
+            + self.buildings.pending()
+            + self.streets.pending()
+            + usize::from(self.world_names.is_loading());
         self.loader.request(jobs);
         self.evict();
 
@@ -585,6 +668,12 @@ impl Viewer {
                 .drawn
                 .iter()
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
+                .collect(),
+            streets: self
+                .streets
+                .drawn()
+                .filter(|_| self.shows_streets)
+                .filter_map(|block| block.ribbons.as_ref())
                 .collect(),
             buildings: self.buildings.drawn().collect(),
             bodies,
@@ -664,7 +753,11 @@ impl Viewer {
             let color = NIGHT_HORIZON_COLOR.lerp(DAY_HORIZON_COLOR, daylight as f32);
             (color, sky * AIR_HAZE_PER_M, SPACE_COLOR)
         };
+        let moon = system.position(Body::Moon).normalize();
+        let moon_light = (1.0 - moon.dot(sun_direction)) / 2.0;
         Environment {
+            moon: moon.as_vec3().extend(moon_light as f32),
+            waves: self.water.waves(eye, pose.eye),
             sun_direction,
             uses_real_sun: self.uses_real_sun && !is_underwater,
             daylight,
