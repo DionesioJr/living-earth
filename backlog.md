@@ -13,7 +13,6 @@
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
-| Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Rio de Janeiro: ruas, rios e prédios gerados | Terminar o Rio, estimar as outras e seguir uma por vez |
 | Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Visual aprovado pelo usuário em 25/12/2026: manter o detalhe | Testes, relatório e commit. O que o agente já conseguir aliviar entra junto |
 | Busca de cidades, bairros e lugares (item 38) | Debian | `Earth search`, Sonnet médio | Iniciado | Índice offline, busca ao digitar e voo até o lugar |
 | Fluidez com o FSR da AMD (item 39) | Debian | `Earth fx fsr`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
@@ -32,7 +31,8 @@
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
 | 30 | Árvores realistas, com volume, folhas, tronco e luz, tendo GTA 6 como referência visual. Pedido em 25/12/2026 | **Em andamento** |
 | 38 | Buscar qualquer cidade, bairro ou lugar digitando, com o estado ao lado, como "Recife, PE", e ir até ele. Pedido em 25/12/2026 | **Em andamento** |
-| 28 | Outras capitais do Brasil. Pedido em 25/12/2026 | **Em andamento**. Uma por vez, conforme o disco |
+| 43 | Levar as cidades que já existem ao padrão do Recife (`python pipelines/check_city.py`). João Pessoa deve altura dos prédios, relevo sem prédios, telhados, areia e aeroporto. Rio de Janeiro deve o mesmo e as faixas das ruas. Noronha deve altura dos prédios e relevo sem prédios. Pedido em 25/12/2026 | **Aguardando** o usuário pedir para começar |
+| 28 | Outras capitais do Brasil | **Parado** por decisão do usuário em 25/12/2026. Rio de Janeiro e João Pessoa existem. Natal ficou pela metade em `data/staging`, sem aparecer no mapa |
 | 36 | Usar o que já existe pronto antes de construir, principalmente nas cidades novas. Primeiro passo: altura de prédios do Google Open Buildings 2.5D (CC BY 4.0), que cobre a América Latina. Pedido em 25/12/2026 | **Pronto para começar**, conferindo a precisão no Recife, que tem altura medida |
 | 35 | Separar os 4 arquivos que ainda passam de 500 linhas: `viewer.rs` (1.299), `clouds.rs` (867), `hud.rs` e `renderer.rs`. Pedido em 25/12/2026 | **Aguardando** a areia e as árvores, que mexem neles |
 | 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 Nas fotos, os prédios da orla são quase todos brancos, com varandas e vidro. No mapa são todos bege com listras. | **Pronto para começar** |

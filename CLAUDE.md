@@ -27,6 +27,13 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - O programa funciona todo offline, com dados guardados na pasta do jogo. Internet só para baixar e atualizar dados, nunca para desenhar. Decidido pelo usuário em 25/12/2026.
 - Construir do zero só quando não houver opção que sirva, dizendo o que foi procurado e por que não serviu.
 
+## Padrão das cidades
+
+- Toda cidade tem a mesma qualidade do Recife. Os critérios e as etapas ficam em [`pipelines/city_standard.toml`](./pipelines/city_standard.toml), que é a referência: ler antes de criar ou alterar qualquer cidade.
+- Cidade nova só é entregue quando `python pipelines/check_city.py <cidade>` não aponta nada faltando. O que nenhuma fonte tiver fica registrado no backlog, com o que foi procurado. O usuário não precisa pedir etapa por etapa.
+- Melhoria feita em uma cidade entra no `city_standard.toml` no mesmo dia. As outras passam a dever essa etapa, e a conferência mostra quais.
+- Não criar cidade nova até o usuário pedir. Primeiro aprimorar as que já existem. Decidido em 25/12/2026.
+
 ## Tamanho dos arquivos
 
 - Nenhum arquivo de código passa de 500 linhas, contando os testes. Passou disso, é sinal de responsabilidades misturadas: separar por assunto, não cortar no meio só para caber.

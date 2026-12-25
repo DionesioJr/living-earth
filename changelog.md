@@ -13,7 +13,6 @@
 Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
-- Capitais do Brasil, começando pelo Rio de Janeiro.
 - Árvores realistas.
 
 **Próximos, nesta ordem**
@@ -23,6 +22,8 @@ Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 4. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Rio de Janeiro e João Pessoa com ruas, rios, prédios, margem da praia e árvores. Ainda abaixo do padrão do Recife: a maioria dos prédios sem altura, e falta areia, telhados e aeroporto (`pipelines/capitals.json`).
+- Padrão de qualidade das cidades, com o Recife como referência, e conferência automática do que falta em cada uma (`pipelines/city_standard.toml`, `pipelines/check_city.py`).
 - Praias na cor real da areia, medida por satélite, no Recife, arredores e Noronha. Acha 72% da areia em Boa Viagem e 80% em Noronha; praias estreitas, como as de Paulista, ainda falham (`earth-core::ground_cover`, `pipelines/ground_cover`).
 - Comparação do mapa com seis fotos aéreas reais do Recife, de licença livre. Posições e proporções conferem, e as diferenças de aparência viraram itens do backlog. Imagens e créditos em `data/reference/recife_photos`.
 - Dez arquivos com mais de 500 linhas separados por responsabilidade, sem mudar o comportamento e com os mesmos testes, como `camera`, `lod`, `terrain` e `tide_atlas`.
