@@ -19,6 +19,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 ## Usar o que já existe
 
 - Antes de construir algo, procurar dado, modelo ou biblioteca pronta e usar, se a licença permitir guardar e distribuir. Vale para todas as cidades, principalmente as que ainda não começaram.
+- O programa funciona todo offline, com dados guardados na pasta do jogo. Internet só para baixar e atualizar dados, nunca para desenhar. Decidido pelo usuário em 25/12/2026.
 - Construir do zero só quando não houver opção que sirva, dizendo o que foi procurado e por que não serviu.
 
 ## Tamanho dos arquivos

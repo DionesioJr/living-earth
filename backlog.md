@@ -51,6 +51,7 @@
 | Repositório no GitHub e primeiro envio | **Aguardando** o usuário criar e ligar o repositório |
 | Versão para navegador | **Decidido não fazer agora** |
 | Mapas do Google | **Decidido não fazer agora**: os termos proíbem guardar os dados e misturá-los com outros mapas |
+| Cidades 3D do Google ou do Cesium pela internet | **Decidido não fazer**: o programa é todo offline |
 
 ## Débito técnico
 
