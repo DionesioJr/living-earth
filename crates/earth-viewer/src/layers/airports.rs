@@ -52,7 +52,10 @@ impl AirportLayer {
         ];
         Self {
             pipeline: factory.build(PipelineSpec {
-                source: include_str!("../shaders/airports.wgsl"),
+                source: concat!(
+                    include_str!("../shaders/ground.wgsl"),
+                    include_str!("../shaders/airports.wgsl")
+                ),
                 uses_tiles: false,
                 buffers: &[
                     Some(vertex_layout::<AirportVertex>(&vertex_attributes)),

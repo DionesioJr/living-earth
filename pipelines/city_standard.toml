@@ -60,6 +60,12 @@ steps = ["ground_cover/download.py", "ground_cover/build.py", "ground_cover/veri
 metadata_has = ["color_linear"]
 
 [[subject]]
+folder = "ground_color"
+name = "Cor real do chão com textura de perto"
+applies_to = "every city"
+steps = ["ground_color/build.py", "ground_color/textures.py", "ground_color/verify.py"]
+
+[[subject]]
 folder = "airports"
 name = "Pistas, pistas de táxi e pátios dos aeroportos"
 applies_to = "every city"

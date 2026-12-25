@@ -8,6 +8,8 @@ use wgpu_text::glyph_brush::{HorizontalAlign, Layout, Section, Text, VerticalAli
 use wgpu_text::{BrushBuilder, TextBrush};
 
 use crate::camera::{Pose, VERTICAL_FOV};
+use crate::ground_rings::GroundFrame;
+use crate::ground_surface::GroundSurface;
 use crate::layers::airports::{AirportLayer, AirportPavement};
 use crate::layers::ambient_occlusion::{AmbientOcclusionLayer, OcclusionView};
 use crate::layers::bodies::{BodyInstance, BodyLayer};
@@ -103,6 +105,7 @@ pub struct Frame<'a> {
     pub stars: Option<StarFrame<'a>>,
     pub clouds: Option<CloudFrame<'a>>,
     pub snow: Option<SnowFrame<'a>>,
+    pub ground: GroundFrame,
     pub exaggeration: f64,
     pub occlusion: Option<f64>,
     pub tiles: Vec<(&'a TileMesh, DrawTile)>,
@@ -136,6 +139,7 @@ pub struct Renderer {
     shadow_maps: ShadowMaps,
     shadows: ShadowLayer,
     snow: SnowTexture,
+    ground: GroundSurface,
     sky: SkyLayer,
     stars: StarLayer,
     clouds: CloudLayer,
@@ -325,26 +329,41 @@ impl Renderer {
             ]
             .into_iter()
             .chain(shadows::layout_entries())
+            .chain(GroundSurface::layout_entries())
             .collect::<Vec<_>>(),
         });
         let snow = SnowTexture::empty(gpu);
+        let ground = GroundSurface::new(gpu);
         let shadow_texture = ShadowMaps::texture(device);
         let shadow_maps = ShadowMaps::new(device, &shadow_texture);
         let size = size_of::<Globals>() as u64;
         let factory = PipelineFactory::new(device, format, &layout, &gpu.tile_layout, size);
         let sky = SkyLayer::new(&factory, sky_luts);
+        let shared: Vec<_> = sky
+            .entries()
+            .into_iter()
+            .chain(ground.bind_entries())
+            .collect();
         let shadows = ShadowLayer::new(
             &factory,
             gpu,
             &layout,
             &snow,
-            &sky,
+            &shared,
             &shadow_texture,
             &shadow_maps,
         );
         let occlusion = AmbientOcclusionLayer::new(device, format, &layout, SAMPLES);
         let (color, depth) = attachments(device, format, width, height);
-        let bind_group = globals_group(device, &layout, &globals, &snow, &shadow_maps, &sky);
+        let bind_group = globals_group(
+            device,
+            &layout,
+            &globals,
+            &snow,
+            &shadow_maps,
+            &sky,
+            &ground,
+        );
         Ok(Self {
             globals,
             layout: layout.clone(),
@@ -352,6 +371,7 @@ impl Renderer {
             shadow_maps,
             shadows,
             snow,
+            ground,
             sky,
             stars: StarLayer::new(&factory),
             clouds: CloudLayer::new(&factory),
@@ -460,8 +480,10 @@ impl Renderer {
                 &self.snow,
                 &self.shadow_maps,
                 &self.sky,
+                &self.ground,
             );
         }
+        self.ground.update(gpu, &frame.ground)?;
         gpu.queue
             .write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
 
@@ -648,6 +670,7 @@ fn globals_group(
     snow: &SnowTexture,
     shadows: &ShadowMaps,
     sky: &SkyLayer,
+    ground: &GroundSurface,
 ) -> wgpu::BindGroup {
     let [uniform, maps, sampler] = shadows.entries();
     let [sky_view, sky_sampler, transmittance, multiple] = sky.entries();
@@ -674,7 +697,10 @@ fn globals_group(
             sky_sampler,
             transmittance,
             multiple,
-        ],
+        ]
+        .into_iter()
+        .chain(ground.bind_entries())
+        .collect::<Vec<_>>(),
     })
 }
 

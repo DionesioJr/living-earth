@@ -61,7 +61,8 @@ fn tint_of(surface: f32) -> vec3<f32> {
 
 @fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
-    let tint = tint_of(input.surface);
+    let grain = pavement_grain(input.view_position, pavement_code(input.surface));
+    let tint = tint_of(input.surface) * select(1.0, grain, input.surface < 3.5);
     var light = vec3<f32>(1.15);
     if globals.uses_real_sun > 0.5 {
         let elevation = dot(input.up, globals.sun_direction);

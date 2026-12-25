@@ -29,6 +29,7 @@ use crate::camera::{
 };
 use crate::clock::Clock;
 use crate::format;
+use crate::ground_rings::GroundRings;
 use crate::known_places::{self, KnownPlaces};
 use crate::layers::bodies::{
     BodyInstance, KIND_EMISSIVE, KIND_GLOW, KIND_LIT, KIND_MARKER, KIND_RING,
@@ -155,6 +156,7 @@ pub struct Viewer {
     drawn: Vec<DrawTile>,
     exaggeration: f64,
     loader: Loader,
+    ground_rings: GroundRings,
     uploader: Uploader,
     buildings: TileStream<BuildingStore>,
     airports: TileStream<AirportStore>,
@@ -263,6 +265,8 @@ impl Viewer {
         let clouds = CloudData::start(data);
         let snow = SnowData::start(data);
         let ground = Arc::new(folders.open().map_err(|error| error.to_string())?);
+        let catalog = store.catalog().clone();
+        let loader = Loader::start(folders, store, water.atlas.clone());
         Ok(Self {
             camera,
             cursor: (0.0, 0.0),
@@ -300,8 +304,9 @@ impl Viewer {
             velocity: DVec3::ZERO,
             drawn: Vec::new(),
             exaggeration,
-            catalog: store.catalog().clone(),
-            loader: Loader::start(folders, store, water.atlas.clone()),
+            catalog,
+            ground_rings: GroundRings::start(loader.ground_color()),
+            loader,
             uploader: Uploader::start(),
             buildings: TileStream::start(buildings, ground.clone()),
             airports: TileStream::start(airports, ground.clone()),
@@ -556,7 +561,7 @@ impl Viewer {
     }
 
     pub fn is_settled(&self) -> bool {
-        self.pending == 0
+        self.pending == 0 && !self.ground_rings.is_loading()
     }
 
     pub fn has_relief(&self) -> bool {
@@ -834,10 +839,15 @@ impl Viewer {
             exaggeration: self.exaggeration,
             reach,
         });
+        let ground = self.ground_rings.frame(eye);
+        if let Some(problem) = self.ground_rings.problem.take() {
+            self.problem = Some(problem);
+        }
         let frame = Frame {
             render_scale: self.quality.render_scale(),
             occlusion,
             shadows,
+            ground,
             stars,
             clouds,
             snow,

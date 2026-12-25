@@ -531,6 +531,12 @@ impl Viewer {
                     .credits(latitude, longitude)
                     .map(str::to_owned),
             );
+            credits.extend(
+                self.loader
+                    .ground_color()
+                    .credits(latitude, longitude)
+                    .map(str::to_owned),
+            );
         }
         if self.buildings.drawn().next().is_some() {
             for metadata in self.buildings.source().metadata() {

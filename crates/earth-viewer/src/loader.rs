@@ -5,6 +5,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use earth_core::ground_color::GroundColorStore;
 use earth_core::ground_cover::{GroundCoverImage, GroundCoverStore};
 use earth_core::mesh::{Surroundings, TerrainMesh};
 use earth_core::terrain::{Heightfield, TerrainCatalog, TerrainError, TerrainStore};
@@ -68,6 +69,7 @@ pub struct Loader {
     shared: Arc<Shared>,
     events: Receiver<LoaderEvent>,
     ground_cover: Arc<GroundCoverStore>,
+    ground_color: Arc<GroundColorStore>,
 }
 
 impl Shared {
@@ -95,10 +97,19 @@ impl Loader {
                 GroundCoverStore::default()
             },
         ));
+        let color_regions = std::env::var_os("EARTH_GROUND_COLOR")
+            .map_or_else(|| folders.regions.clone(), PathBuf::from);
+        let ground_color = Arc::new(GroundColorStore::open(&color_regions).unwrap_or_else(
+            |error| {
+                let _ = sender.send(LoaderEvent::Problem(error.to_string()));
+                GroundColorStore::default()
+            },
+        ));
         for _ in 0..WORKERS {
             let (shared, sender) = (shared.clone(), sender.clone());
             let (water, ground_cover) = (water.clone(), ground_cover.clone());
-            thread::spawn(move || work(&shared, &sender, &water, &ground_cover));
+            let ground_color = ground_color.clone();
+            thread::spawn(move || work(&shared, &sender, &water, &ground_cover, &ground_color));
         }
         let watched = shared.clone();
         thread::spawn(move || watch(&watched, &sender, &folders, known));
@@ -106,7 +117,12 @@ impl Loader {
             shared,
             events,
             ground_cover,
+            ground_color,
         }
+    }
+
+    pub fn ground_color(&self) -> Arc<GroundColorStore> {
+        self.ground_color.clone()
     }
 
     pub fn ground_cover(&self) -> &GroundCoverStore {
@@ -138,6 +154,7 @@ fn work(
     sender: &Sender<LoaderEvent>,
     water: &WaterAtlas,
     ground_cover: &GroundCoverStore,
+    ground_color: &GroundColorStore,
 ) {
     loop {
         let (job, store, generation) = {
@@ -172,10 +189,13 @@ fn work(
                 let _ = sender.send(LoaderEvent::Problem(error.to_string()));
             }
             let mesh = TerrainMesh::build(id, &loaded.heightfield, &around);
-            let cover = ground_cover.paint(id).unwrap_or_else(|error| {
-                let _ = sender.send(LoaderEvent::Problem(error.to_string()));
-                None
-            });
+            let cover = ground_cover
+                .paint(id)
+                .and_then(|sand| ground_color.paint(id, sand))
+                .unwrap_or_else(|error| {
+                    let _ = sender.send(LoaderEvent::Problem(error.to_string()));
+                    None
+                });
             Box::new((mesh, painted.image, cover))
         });
         let event = LoaderEvent::Loaded {

@@ -2,6 +2,7 @@ pub mod airports;
 pub mod buildings;
 pub mod data_file;
 pub mod geodesy;
+pub mod ground_color;
 pub mod ground_cover;
 pub mod landmarks;
 pub mod lod;

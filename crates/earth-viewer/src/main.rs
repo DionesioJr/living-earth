@@ -4,6 +4,8 @@ mod buildings;
 mod camera;
 mod clock;
 mod format;
+mod ground_rings;
+mod ground_surface;
 mod helicopter;
 mod known_places;
 mod layers;

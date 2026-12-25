@@ -181,6 +181,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     } else if input.surface > 0.25 {
         tint = vec3<f32>(0.30, 0.29, 0.27);
     }
+    tint *= pavement_grain(input.view_position, input.surface);
     let distance = length(input.view_position);
     if input.paint != 0u && distance < MARKS_GONE_AT_M {
         let fade = 1.0 - smoothstep(MARKS_FADE_FROM_M, MARKS_GONE_AT_M, distance);

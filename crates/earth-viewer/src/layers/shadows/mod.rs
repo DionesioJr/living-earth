@@ -11,7 +11,6 @@ pub use self::pipeline::{RECEIVE, caster_pipeline};
 use super::PipelineFactory;
 use super::buildings::{BuildingBlock, BuildingLayer};
 use super::facades::FacadeView;
-use super::sky::SkyLayer;
 use super::snow::SnowTexture;
 use super::terrain::TerrainLayer;
 use super::tiles::{TileGrids, TileMesh};
@@ -173,7 +172,7 @@ impl ShadowLayer {
         gpu: &Gpu,
         layout: &wgpu::BindGroupLayout,
         snow: &SnowTexture,
-        sky: &SkyLayer,
+        shared: &[wgpu::BindGroupEntry],
         texture: &wgpu::Texture,
         maps: &ShadowMaps,
     ) -> Self {
@@ -206,7 +205,7 @@ impl ShadowLayer {
                     },
                 ];
                 entries.extend(unused.entries());
-                entries.extend(sky.entries());
+                entries.extend_from_slice(shared);
                 MapPass {
                     bind_group: device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("shadow globals"),

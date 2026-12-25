@@ -59,13 +59,25 @@ pub struct GroundCoverImage {
 
 impl GroundCoverImage {
     fn new(coverage: Vec<f32>, color_linear: [f32; 3]) -> Self {
+        Self::from_linear(
+            coverage
+                .into_iter()
+                .map(|share| {
+                    let [red, green, blue] = color_linear.map(|value| value * share);
+                    [red, green, blue, share]
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn from_linear(premultiplied: Vec<[f32; 4]>) -> Self {
         let mut mips = Vec::new();
         let mut mip_count = 0;
-        let mut level = coverage;
+        let mut level = premultiplied;
         let mut size = GROUND_COVER_TEXELS;
         loop {
-            mips.extend(level.iter().flat_map(|share| {
-                let [red, green, blue] = color_linear.map(|value| srgb_byte(value * share));
+            mips.extend(level.iter().flat_map(|[red, green, blue, share]| {
+                let [red, green, blue] = [red, green, blue].map(|value| srgb_byte(*value));
                 [red, green, blue, (share * 255.0).round() as u8]
             }));
             mip_count += 1;
@@ -76,11 +88,14 @@ impl GroundCoverImage {
             level = (0..half * half)
                 .map(|index| {
                     let corner = index / half * 2 * size + index % half * 2;
-                    [corner, corner + 1, corner + size, corner + size + 1]
-                        .map(|source| level[source])
-                        .iter()
-                        .sum::<f32>()
-                        / 4.0
+                    let sources = [corner, corner + 1, corner + size, corner + size + 1];
+                    std::array::from_fn(|channel| {
+                        sources
+                            .iter()
+                            .map(|source| level[*source][channel])
+                            .sum::<f32>()
+                            / 4.0
+                    })
                 })
                 .collect();
             size = half;
@@ -90,6 +105,27 @@ impl GroundCoverImage {
             mips,
             mip_count,
         }
+    }
+
+    pub(crate) fn linear_pixels(&self) -> Vec<[f32; 4]> {
+        self.mips[..self.size * self.size * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|texel| {
+                let [red, green, blue] = [texel[0], texel[1], texel[2]].map(linear_byte);
+                [red, green, blue, f32::from(texel[3]) / 255.0]
+            })
+            .collect()
+    }
+}
+
+pub(crate) fn linear_byte(byte: u8) -> f32 {
+    let value = f32::from(byte) / 255.0;
+    if value <= 0.040_45 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
     }
 }
 
