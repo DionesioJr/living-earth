@@ -35,6 +35,7 @@
 | 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 | **Aguardando** o item 31 |
 | 33 | Texturas do asfalto, das calçadas e do chão, com a cor real no lugar do verde liso entre prédios e no aeroporto. Pedido em 25/12/2026 | **Aguardando** os itens 22, 27 e 31 |
 | 34 | Sombras dos prédios e das árvores, e luz mais realista | **Aguardando** os itens 30 e 32 |
+| 37 | Nomes de comércios, serviços e pontos turísticos ao se aproximar, com o Overture Places, livre e offline, em todas as cidades. Dados do Google Maps não entram, por causa dos termos de uso. Pedido em 25/12/2026 | **Aguardando** o item 32 |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
 
 ## Dados
