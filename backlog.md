@@ -14,7 +14,7 @@
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
 | Capitais do Brasil (item 28) | Ubuntu | `Earth capitals`, Sonnet médio | Rio de Janeiro: ruas, rios e prédios gerados | Terminar o Rio, estimar as outras e seguir uma por vez |
-| Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Folhas, troncos e formas prontos | Deixar mais leve: cerca de 9 FPS na mata fechada. Depois testes e relatório |
+| Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Visual aprovado pelo usuário em 25/12/2026: manter o detalhe | Testes, relatório e commit. O que o agente já conseguir aliviar entra junto |
 | Busca de cidades, bairros e lugares (item 38) | Debian | `Earth search`, Sonnet médio | Iniciado | Índice offline, busca ao digitar e voo até o lugar |
 
 ## Na tela
@@ -64,6 +64,7 @@
 | Rotatórias quase sem setas de sentido | `crates/earth-viewer/src/shaders/streets.wgsl` | 6 | 9 | 7 | 378 |
 | Voo livre sem ajuste de velocidade, porque a roda virou zoom. O Shift acelera | `crates/earth-viewer/src/viewer/navigation.rs` | 5 | 8 | 8 | 320 |
 | Qualidade escolhida não fica salva ao fechar | `crates/earth-viewer/src/quality.rs` | 5 | 9 | 7 | 315 |
+| Árvores detalhadas pesam: cerca de 8 FPS no Parque da Jaqueira, em qualidade média. Aliviar sem perder o visual aprovado | `crates/earth-viewer/src/layers/vegetation.rs` | 9 | 9 | 5 | 405 |
 | Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
 | Servidor público de ruas não serve para produto comercial | `pipelines/streets/download.py` | 8 | 9 | 4 | 288 |
 | Alturas de prédios suspeitas na fonte, como 26 andares com 2,87 m | `pipelines/buildings/build.py` | 6 | 8 | 6 | 288 |
