@@ -1,19 +1,27 @@
+use std::collections::HashMap;
+
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec2, DVec3};
 
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
-use crate::vector_tiles::{Street, StreetClass};
+use crate::vector_tiles::{LongitudeLatitude, Sidewalk, Street, StreetClass};
 
 pub const WIDEST_HALF_WIDTH_M: f64 = 32.0;
 pub const LONGEST_SIDE: f64 = 2.0;
 const LONGEST_PIECE_M: f64 = 20.0;
 const SHORTEST_PIECE_M: f64 = 0.05;
 const HIGHEST_DRAW_ORDER: f64 = 17.0;
+const SIDEWALK_WIDTH_M: f64 = 1.2;
+const JUNCTION_MARGIN_M: f64 = 1.0;
+const NO_JUNCTION_M: f64 = 3_000.0;
+const CLEARANCE_UNIT_M: f64 = 0.1;
+const MOST_TURN_LANES: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i8)]
 pub enum StreetSurface {
+    Sidewalk = -64,
     Asphalt = 0,
     Pavement = 64,
     Earth = 127,
@@ -27,6 +35,9 @@ pub struct StreetVertex {
     pub side: [i8; 2],
     pub surface: i8,
     pub draw_order: i8,
+    pub along_m: f32,
+    pub clearance: [i16; 2],
+    pub paint: u32,
 }
 
 pub struct StreetMesh {
@@ -41,8 +52,19 @@ struct Edge {
     position: DVec3,
     side: DVec2,
     half_width_m: f64,
-    class: StreetClass,
+    surface: StreetSurface,
+    draw_order: u8,
+    along_m: f64,
+    clearance_m: [f64; 2],
+    paint: u32,
 }
+
+struct LinePoint {
+    position: DVec3,
+    node: Option<usize>,
+}
+
+type Arms = HashMap<[u64; 2], Vec<(i64, f64)>>;
 
 impl StreetSurface {
     pub fn of(class: StreetClass) -> Self {
@@ -67,23 +89,68 @@ impl StreetMesh {
         let frame = Geodetic::new(bounds.latitude(0.5), bounds.longitude(0.5), 0.0).enu_frame();
         let mut edges: Vec<Edge> = Vec::new();
         let mut indices = Vec::new();
+        let is_close = lowest_draw_order == 0;
+        let arms = if is_close {
+            junction_arms(streets)
+        } else {
+            Arms::new()
+        };
         for street in streets {
             if street.tunnel || street.class.draw_order() < lowest_draw_order {
                 continue;
             }
             let line = center_line(&frame, street, &ground_m);
-            let first = edges.len() as u32;
-            for (index, position) in line.iter().enumerate() {
-                let side = side_of(&line, index);
-                edges.extend([side, -side].map(|side| Edge {
-                    position: *position,
-                    side,
-                    half_width_m: street.width_m() / 2.0,
-                    class: street.class,
-                }));
-            }
-            for piece in 0..(line.len() as u32).saturating_sub(1) {
-                indices.extend([0, 1, 2, 2, 1, 3].map(|corner| first + piece * 2 + corner));
+            let positions: Vec<DVec3> = line.iter().map(|point| point.position).collect();
+            let sides: Vec<DVec2> = (0..line.len()).map(|i| side_of(&positions, i)).collect();
+            let half_width_m = street.width_m() / 2.0;
+            let paint = if is_close { paint_of(street) } else { 0 };
+            let surface = StreetSurface::of(street.class);
+            let ribbon = Edge {
+                position: DVec3::ZERO,
+                side: DVec2::ZERO,
+                half_width_m,
+                surface,
+                draw_order: street.class.draw_order(),
+                along_m: 0.0,
+                clearance_m: [NO_JUNCTION_M; 2],
+                paint,
+            };
+            let junctions = if paint == 0 {
+                Vec::new()
+            } else {
+                junctions_of(street, &line, &arms)
+            };
+            let from_m = street.marks.paint_from_m.unwrap_or(0.0);
+            extrude(
+                &mut edges,
+                &mut indices,
+                &ribbon,
+                &positions,
+                &sides,
+                from_m,
+                &junctions,
+            );
+            let shifts: &[f64] = match street.marks.sidewalk.filter(|_| is_close) {
+                Some(Sidewalk::Left) => &[1.0],
+                Some(Sidewalk::Right) => &[-1.0],
+                Some(Sidewalk::Both) => &[1.0, -1.0],
+                None => &[],
+            };
+            for shift in shifts {
+                let offset = shift * (half_width_m + SIDEWALK_WIDTH_M / 2.0);
+                let shifted: Vec<DVec3> = positions
+                    .iter()
+                    .zip(&sides)
+                    .map(|(position, side)| *position + (*side * offset).extend(0.0))
+                    .collect();
+                let walk = Edge {
+                    half_width_m: SIDEWALK_WIDTH_M / 2.0,
+                    surface: StreetSurface::Sidewalk,
+                    draw_order: 0,
+                    paint: 0,
+                    ..ribbon
+                };
+                extrude(&mut edges, &mut indices, &walk, &shifted, &sides, 0.0, &[]);
             }
         }
         let reach = edges
@@ -91,14 +158,18 @@ impl StreetMesh {
             .fold(DVec3::ONE, |reach, edge| reach.max(edge.position.abs()));
         let quantize = |value: f64| (value.clamp(-1.0, 1.0) * f64::from(i16::MAX)).round() as i16;
         let shorten = |value: f64| (value.clamp(-1.0, 1.0) * f64::from(i8::MAX)).round() as i8;
+        let tenths = |value: f64| (value / CLEARANCE_UNIT_M).round() as i16;
         let vertices = edges
             .iter()
             .map(|edge| StreetVertex {
                 position: (edge.position / reach).to_array().map(quantize),
                 half_width: quantize(edge.half_width_m / WIDEST_HALF_WIDTH_M),
                 side: (edge.side / LONGEST_SIDE).to_array().map(shorten),
-                surface: StreetSurface::of(edge.class) as i8,
-                draw_order: shorten(f64::from(edge.class.draw_order()) / HIGHEST_DRAW_ORDER),
+                surface: edge.surface as i8,
+                draw_order: shorten(f64::from(edge.draw_order) / HIGHEST_DRAW_ORDER),
+                along_m: edge.along_m as f32,
+                clearance: edge.clearance_m.map(tenths),
+                paint: edge.paint,
             })
             .collect();
         Self {
@@ -115,15 +186,18 @@ fn center_line(
     frame: &EnuFrame,
     street: &Street,
     ground_m: &impl Fn(f64, f64) -> f64,
-) -> Vec<DVec3> {
-    let mut line: Vec<DVec3> = Vec::new();
-    for pair in street.points.windows(2) {
+) -> Vec<LinePoint> {
+    let mut line: Vec<LinePoint> = Vec::new();
+    for (node, pair) in street.points.windows(2).enumerate() {
         let [start, end] = [pair[0], pair[1]].map(|[longitude, latitude]| {
             let position = Geodetic::new(latitude, longitude, 0.0).to_ecef();
             frame.from_ecef(position).truncate()
         });
         let length = start.distance(end);
         if length < SHORTEST_PIECE_M {
+            if let Some(last) = line.last_mut() {
+                last.node = Some(node + 1);
+            }
             continue;
         }
         let pieces = (length / LONGEST_PIECE_M).ceil() as usize;
@@ -133,7 +207,14 @@ fn center_line(
             let longitude = pair[0][0] + (pair[1][0] - pair[0][0]) * along;
             let latitude = pair[0][1] + (pair[1][1] - pair[0][1]) * along;
             let height = ground_m(latitude, longitude);
-            line.push(start.lerp(end, along).extend(height));
+            line.push(LinePoint {
+                position: start.lerp(end, along).extend(height),
+                node: match piece {
+                    0 => Some(node),
+                    _ if piece == pieces => Some(node + 1),
+                    _ => None,
+                },
+            });
         }
     }
     if street.bridge {
@@ -142,14 +223,172 @@ fn center_line(
     line
 }
 
-fn raise_bridge(line: &mut [DVec3]) {
-    let (Some(start), Some(end)) = (line.first().copied(), line.last().copied()) else {
+fn extrude(
+    edges: &mut Vec<Edge>,
+    indices: &mut Vec<u32>,
+    ribbon: &Edge,
+    line: &[DVec3],
+    sides: &[DVec2],
+    from_m: f64,
+    junctions: &[(usize, f64, f64)],
+) {
+    if line.len() < 2 {
+        return;
+    }
+    let mut along = vec![from_m];
+    for pair in line.windows(2) {
+        along.push(along[along.len() - 1] + flat_distance(pair));
+    }
+    let push = |edges: &mut Vec<Edge>, index: usize, previous: f64, next: f64| {
+        let side = sides[index];
+        let clearance_m = [along[index] - previous, next - along[index]]
+            .map(|clearance| clearance.min(NO_JUNCTION_M));
+        edges.extend([side, -side].map(|side| Edge {
+            position: line[index],
+            side,
+            along_m: along[index],
+            clearance_m,
+            ..*ribbon
+        }));
+    };
+    let none = (
+        from_m - NO_JUNCTION_M,
+        along[along.len() - 1] + NO_JUNCTION_M,
+    );
+    let after = |start: usize| {
+        let previous = junctions
+            .iter()
+            .filter(|(index, _, _)| *index <= start)
+            .map(|(_, at, gap)| at + gap)
+            .fold(none.0, f64::max);
+        let next = junctions
+            .iter()
+            .filter(|(index, _, _)| *index > start)
+            .map(|(_, at, gap)| at - gap)
+            .fold(none.1, f64::min);
+        (previous, next)
+    };
+    let (mut previous, mut next) = after(0);
+    push(edges, 0, previous, next);
+    for index in 1..line.len() {
+        push(edges, index, previous, next);
+        let last = edges.len() as u32 - 4;
+        indices.extend([0, 1, 2, 2, 1, 3].map(|corner| last + corner));
+        let is_junction = junctions.iter().any(|(at, _, _)| *at == index);
+        if is_junction && index + 1 < line.len() {
+            (previous, next) = after(index);
+            push(edges, index, previous, next);
+        }
+    }
+}
+
+fn node_key([longitude, latitude]: LongitudeLatitude) -> [u64; 2] {
+    [longitude.to_bits(), latitude.to_bits()]
+}
+
+fn interrupts_marks(street: &Street) -> bool {
+    !street.tunnel && street.class.draw_order() >= StreetClass::LivingStreet.draw_order()
+}
+
+fn junction_arms(streets: &[Street]) -> Arms {
+    let mut arms = Arms::new();
+    for street in streets.iter().filter(|street| interrupts_marks(street)) {
+        for (index, point) in street.points.iter().enumerate() {
+            let is_end = index == 0 || index + 1 == street.points.len();
+            let entry = arms.entry(node_key(*point)).or_default();
+            let arm = (street.id, street.width_m() / 2.0);
+            entry.extend(std::iter::repeat_n(arm, if is_end { 1 } else { 2 }));
+        }
+    }
+    arms
+}
+
+fn junctions_of(street: &Street, line: &[LinePoint], arms: &Arms) -> Vec<(usize, f64, f64)> {
+    let mut along = street.marks.paint_from_m.unwrap_or(0.0);
+    let mut junctions = Vec::new();
+    for (index, point) in line.iter().enumerate() {
+        if index > 0 {
+            along += line[index - 1]
+                .position
+                .truncate()
+                .distance(point.position.truncate());
+        }
+        let Some(meeting) = point
+            .node
+            .and_then(|n| arms.get(&node_key(street.points[n])))
+        else {
+            continue;
+        };
+        let others = meeting.iter().filter(|(id, _)| *id != street.id);
+        let Some(widest) = others.map(|(_, half)| *half).reduce(f64::max) else {
+            continue;
+        };
+        let gap = if meeting.len() > 2 {
+            widest + JUNCTION_MARGIN_M
+        } else {
+            0.0
+        };
+        junctions.push((index, along, gap));
+    }
+    junctions
+}
+
+fn paint_of(street: &Street) -> u32 {
+    if street.marks.paint_from_m.is_none() {
+        return 0;
+    }
+    let (forward, backward) = street.lane_counts().unwrap_or((0, 0));
+    if !street.oneway && forward == 0 {
+        return 0;
+    }
+    let is_fast = matches!(street.class, StreetClass::Motorway | StreetClass::Trunk);
+    let turns = street
+        .marks
+        .turn_lanes
+        .as_deref()
+        .filter(|_| street.oneway)
+        .map(|text| text.split('|').map(turn_bits).collect::<Vec<_>>())
+        .filter(|turns| turns.len() == usize::from(forward) && turns.len() <= MOST_TURN_LANES)
+        .unwrap_or_default();
+    let turns = turns
+        .iter()
+        .enumerate()
+        .fold(0, |all, (lane, bits)| all | bits << (4 * lane));
+    u32::from(forward)
+        | u32::from(backward) << 3
+        | u32::from(street.oneway) << 6
+        | u32::from(is_fast) << 7
+        | 1 << 8
+        | turns << 9
+}
+
+fn turn_bits(lane: &str) -> u32 {
+    let bits = lane.split(';').fold(0, |bits, turn| {
+        bits | match turn {
+            "left" | "slight_left" | "sharp_left" => 2,
+            "right" | "slight_right" | "sharp_right" => 4,
+            "reverse" => 8,
+            _ => 1,
+        }
+    });
+    bits.max(1)
+}
+
+fn raise_bridge(line: &mut [LinePoint]) {
+    let (Some(first), Some(last)) = (line.first(), line.last()) else {
         return;
     };
-    let length: f64 = line.windows(2).map(flat_distance).sum();
+    let (start, end) = (first.position, last.position);
+    let length: f64 = line
+        .windows(2)
+        .map(|pair| flat_distance(&[pair[0].position, pair[1].position]))
+        .sum();
     let mut walked = 0.0;
     let mut previous = start;
-    for point in line {
+    for LinePoint {
+        position: point, ..
+    } in line
+    {
         walked += previous.truncate().distance(point.truncate());
         previous = *point;
         let deck = start.z + (end.z - start.z) * walked / length;
@@ -174,76 +413,4 @@ fn side_of(line: &[DVec3], index: usize) -> DVec2 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn street(bridge: bool, tunnel: bool, points: Vec<[f64; 2]>) -> Street {
-        Street {
-            id: 1,
-            name: None,
-            class: StreetClass::Primary,
-            bridge,
-            tunnel,
-            oneway: false,
-            layer: 0,
-            source_width_m: None,
-            points,
-        }
-    }
-
-    fn tile() -> TileId {
-        TileId::containing(14, -8.12, -34.9)
-    }
-
-    fn eastward() -> Vec<[f64; 2]> {
-        vec![[-34.900, -8.12], [-34.899, -8.12]]
-    }
-
-    fn heights(mesh: &StreetMesh) -> Vec<f64> {
-        let scale = mesh.reach.z / f64::from(i16::MAX);
-        let heights = mesh.vertices.iter().step_by(2);
-        heights
-            .map(|vertex| f64::from(vertex.position[2]) * scale)
-            .collect()
-    }
-
-    #[test]
-    fn follows_the_ground_in_short_pieces() {
-        let ground = |_: f64, longitude: f64| (longitude + 34.9) * 10_000.0;
-        let mesh = StreetMesh::build(tile(), &[street(false, false, eastward())], 0, ground);
-        assert_eq!(mesh.vertices.len(), 14);
-        assert_eq!(mesh.indices.len(), 6 * 6);
-        let heights = heights(&mesh);
-        assert!(heights.is_sorted());
-        assert!((heights[6] - 10.0).abs() < 0.01 && (heights[3] - 5.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn bridges_cross_over_the_water_and_tunnels_are_hidden() {
-        let valley = |_: f64, longitude: f64| {
-            if (-34.8998..-34.8992).contains(&longitude) {
-                -1.0
-            } else {
-                4.0
-            }
-        };
-        let bridge = StreetMesh::build(tile(), &[street(true, false, eastward())], 0, valley);
-        assert!(heights(&bridge).iter().all(|h| (h - 4.0).abs() < 0.01));
-        let road = StreetMesh::build(tile(), &[street(false, false, eastward())], 0, valley);
-        assert!(heights(&road).iter().any(|h| *h < 0.0));
-        let tunnel = StreetMesh::build(tile(), &[street(false, true, eastward())], 0, valley);
-        assert!(tunnel.indices.is_empty());
-    }
-
-    #[test]
-    fn corners_keep_the_width_and_minor_streets_can_be_skipped() {
-        let corner = vec![[-34.9, -8.12], [-34.8999, -8.12], [-34.8999, -8.1199]];
-        let streets = [street(false, false, corner)];
-        let mesh = StreetMesh::build(tile(), &streets, 0, |_, _| 0.0);
-        let [east, north] = mesh.vertices[2].side.map(f64::from);
-        let length = east.hypot(north) / f64::from(i8::MAX) * LONGEST_SIDE;
-        assert!((length - 2.0_f64.sqrt()).abs() < 0.05, "{length}");
-        let highways = StreetMesh::build(tile(), &streets, 14, |_, _| 0.0);
-        assert!(highways.indices.is_empty());
-    }
-}
+mod tests;

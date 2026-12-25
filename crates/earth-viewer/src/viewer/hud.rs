@@ -146,6 +146,17 @@ impl Viewer {
                 }
             }
         }
+        let eye = pose.eye;
+        if self.shows_streets
+            && self
+                .streets
+                .drawn()
+                .filter_map(|block| block.ribbons.as_ref())
+                .any(|ribbons| ribbons.shows_marks_from(eye))
+        {
+            let text = "Marcas viárias: dados do OpenStreetMap, posição gerada ao longo da rua";
+            lines.push((text.to_owned(), MUTED_COLOR));
+        }
         if self.buildings.drawn().next().is_some() {
             let height = format::number(UNKNOWN_HEIGHT_M, 0);
             let text = format!("Prédios em cinza: sem altura na fonte, marcados com {height} m");

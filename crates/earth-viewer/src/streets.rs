@@ -134,6 +134,7 @@ mod tests {
             layer: 0,
             source_width_m: None,
             points,
+            marks: Default::default(),
         }
     }
 

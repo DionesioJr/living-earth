@@ -10,6 +10,8 @@ use crate::tile::TileId;
 
 const LARGEST_TILE_BYTES: usize = 64 << 20;
 const LARGEST_WIDTH_OVER_DEFAULT: f64 = 3.0;
+const NARROWEST_LANE_M: f64 = 2.7;
+const MOST_LANES: u8 = 7;
 const DUPLICATE_PLACE_DISTANCE_M: f64 = 2_000.0;
 
 pub type LongitudeLatitude = [f64; 2];
@@ -82,6 +84,25 @@ impl StreetClass {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Sidewalk {
+    Left,
+    Right,
+    Both,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct StreetMarks {
+    pub paint_from_m: Option<f64>,
+    pub lanes: Option<u8>,
+    pub lanes_forward: Option<u8>,
+    pub lanes_backward: Option<u8>,
+    pub turn_lanes: Option<String>,
+    pub sidewalk: Option<Sidewalk>,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Street {
     pub id: i64,
@@ -94,14 +115,41 @@ pub struct Street {
     #[serde(rename = "width")]
     pub source_width_m: Option<f64>,
     pub points: Vec<LongitudeLatitude>,
+    #[serde(default)]
+    pub marks: StreetMarks,
 }
 
 impl Street {
     pub fn width_m(&self) -> f64 {
         let default = self.class.default_width_m();
+        let for_lanes = self.lane_counts().map_or(0.0, |(forward, backward)| {
+            f64::from(forward + backward) * NARROWEST_LANE_M
+        });
         self.source_width_m
             .filter(|width| *width > 0.0 && *width <= default * LARGEST_WIDTH_OVER_DEFAULT)
-            .unwrap_or(default)
+            .unwrap_or(default.max(for_lanes))
+    }
+
+    pub fn lane_counts(&self) -> Option<(u8, u8)> {
+        let marks = &self.marks;
+        let (forward, backward) = if self.oneway {
+            (marks.lanes?, 0)
+        } else {
+            match (marks.lanes, marks.lanes_forward, marks.lanes_backward) {
+                (None, Some(forward), Some(backward)) => (forward, backward),
+                (Some(all), Some(forward), Some(backward)) => {
+                    (forward.checked_add(backward)? == all).then_some((forward, backward))?
+                }
+                (Some(all), Some(forward), None) => (forward, all.checked_sub(forward)?),
+                (Some(all), None, Some(backward)) => (all.checked_sub(backward)?, backward),
+                (Some(all), None, None) if all % 2 == 0 => (all / 2, all / 2),
+                _ => return None,
+            }
+        };
+        let is_plausible = forward > 0
+            && (self.oneway || backward > 0)
+            && forward.saturating_add(backward) <= MOST_LANES;
+        is_plausible.then_some((forward, backward))
     }
 }
 
@@ -344,141 +392,4 @@ pub(crate) fn read_tile<T: DeserializeOwned>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::data_file::tests::{Folder, deflate, real_data};
-
-    const STREETS: &str = r#"{"streets":[
-        {"id":174874801,"name":"Avenida Boa Viagem","class":"primary","bridge":false,"tunnel":false,"oneway":true,"layer":0,"width":null,"points":[[-34.9,-8.12],[-34.89,-8.11]]},
-        {"id":2,"name":null,"class":"service","bridge":true,"tunnel":false,"oneway":false,"layer":1,"width":170.0,"points":[[-34.9,-8.12],[-34.89,-8.11]]},
-        {"id":3,"name":null,"class":"novidade","bridge":false,"tunnel":false,"oneway":false,"layer":0,"width":4.0,"points":[[-34.9,-8.12],[-34.89,-8.11]]}
-    ],"places":[{"id":9,"name":"Boa Viagem","kind":"suburb","point":[-34.9033955,-8.1235027]}]}"#;
-    const RIVERS: &str = r#"{"rivers":[{"id":1,"name":"Rio Capibaribe","class":"river","rank":1,"points":[[-34.9,-8.05],[-34.89,-8.06]]}],
-        "areas":[{"id":2,"name":null,"class":"lake","rings":[[[-34.9,-8.0],[-34.8,-8.0],[-34.8,-8.1],[-34.9,-8.0]]]}]}"#;
-
-    fn place(id: i64, name: &str, kind: PlaceKind, longitude: f64) -> Place {
-        Place {
-            id,
-            name: name.to_owned(),
-            kind,
-            point: [longitude, 0.0],
-        }
-    }
-
-    fn write_streets(folder: &Folder, content: &[u8]) -> TileId {
-        let tile = TileId::containing(14, -8.119, -34.898);
-        folder.write(
-            "recife/streets/metadata.json",
-            br#"{"source":"s","attribution":"a","license":"l","level":14,"encoding":"zlib-json"}"#,
-        );
-        folder.write(
-            &format!("recife/streets/{}/{}.bin", tile.x, tile.y),
-            content,
-        );
-        tile
-    }
-
-    #[test]
-    fn reads_streets_and_places() {
-        let folder = Folder::new();
-        let tile = write_streets(&folder, &deflate(STREETS.as_bytes()));
-        let store = StreetStore::open(&folder.0).unwrap();
-        let mut content = store.load(tile).unwrap();
-        let widths: Vec<f64> = content.streets.iter().map(Street::width_m).collect();
-        assert_eq!(widths, [10.0, 4.5, 4.0]);
-        assert_eq!(content.streets[2].class, StreetClass::Road);
-        assert_eq!(content.places[0].kind, PlaceKind::Suburb);
-        sort_by_draw_order(&mut content.streets);
-        let ids: Vec<i64> = content.streets.iter().map(|street| street.id).collect();
-        assert_eq!(ids, [3, 174874801, 2]);
-        let empty = store.load(tile.neighbor(1, 0).unwrap()).unwrap();
-        assert_eq!(empty, StreetTile::default());
-    }
-
-    #[test]
-    fn reads_global_and_regional_rivers() {
-        let folder = Folder::new();
-        let content = deflate(RIVERS.as_bytes());
-        for (name, level) in [("rivers", 3), ("regions/recife/rivers", 14)] {
-            let tile = TileId::containing(level, -8.05, -34.9);
-            folder.write(
-                &format!("{name}/metadata.json"),
-                format!(
-                    r#"{{"source":"s","attribution":"a","license":"l","levels":[{level}],"encoding":"zlib-json"}}"#
-                )
-                .as_bytes(),
-            );
-            folder.write(
-                &format!("{name}/{level}/{}/{}.bin", tile.x, tile.y),
-                &content,
-            );
-        }
-        let store = RiverStore::open(&folder.0.join("rivers"), &folder.0.join("regions")).unwrap();
-        for level in [3, 14] {
-            let tile = store.load(TileId::containing(level, -8.05, -34.9)).unwrap();
-            assert_eq!(tile.rivers[0].name.as_deref(), Some("Rio Capibaribe"));
-            assert_eq!(tile.areas[0].rings[0].len(), 4);
-        }
-        let absent = store.load(TileId::containing(6, -8.05, -34.9)).unwrap();
-        assert_eq!(absent, RiverTile::default());
-    }
-
-    #[test]
-    fn corrupt_tiles_are_typed_errors() {
-        let folder = Folder::new();
-        let tile = write_streets(&folder, &deflate(b"{\"streets\":"));
-        let store = StreetStore::open(&folder.0).unwrap();
-        assert!(matches!(
-            store.load(tile),
-            Err(DataError::InvalidContent { .. })
-        ));
-    }
-
-    #[test]
-    fn duplicate_places_closer_than_two_kilometres_are_removed() {
-        let two_kilometres = 2_000.0 / 111_319.49;
-        let kept = remove_duplicate_places(vec![
-            place(1, "Centro", PlaceKind::Neighbourhood, 0.0),
-            place(2, "Centro", PlaceKind::Suburb, two_kilometres * 0.99),
-            place(3, "Centro", PlaceKind::Suburb, two_kilometres * 2.0),
-            place(4, "Pina", PlaceKind::Suburb, 0.0),
-        ]);
-        let ids: Vec<i64> = kept.iter().map(|place| place.id).collect();
-        assert_eq!(ids, [2, 3, 4]);
-    }
-
-    #[test]
-    #[ignore = "precisa da pasta data, indicada em EARTH_DATA"]
-    fn real_tiles_have_avenida_boa_viagem_and_the_capibaribe() {
-        let data = real_data();
-        let streets = StreetStore::open(&data.join("regions")).unwrap();
-        let tile = streets
-            .load(TileId::containing(14, -8.119, -34.898))
-            .unwrap();
-        let avenue = tile
-            .streets
-            .iter()
-            .find(|street| street.name.as_deref() == Some("Avenida Boa Viagem"))
-            .unwrap();
-        assert_eq!(avenue.class, StreetClass::Primary);
-        assert_eq!(avenue.width_m(), 10.0);
-
-        let rivers = RiverStore::open(&data.join("rivers"), &data.join("regions")).unwrap();
-        let tile = rivers.load(TileId::new(14, 13161, 8906)).unwrap();
-        assert!(
-            tile.rivers
-                .iter()
-                .any(|river| river.name.as_deref() == Some("Rio Capibaribe"))
-        );
-        let world = rivers.load(TileId::containing(3, -3.0, -60.0)).unwrap();
-        let names: Vec<_> = world
-            .rivers
-            .iter()
-            .filter_map(|r| r.name.as_deref())
-            .collect();
-        assert!(
-            names.iter().any(|name| name.contains("Amazonas")),
-            "{names:?}"
-        );
-    }
-}
+mod tests;

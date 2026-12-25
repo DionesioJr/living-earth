@@ -5,6 +5,8 @@ use glam::{DVec3, Vec3};
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
 
+const MARKS_SEEN_FROM_M: f64 = 1_200.0;
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct RibbonInstance {
@@ -22,6 +24,7 @@ pub struct StreetRibbons {
     center: DVec3,
     axes: [Vec3; 3],
     height_reach: f32,
+    has_marks: bool,
 }
 
 pub struct StreetLayer {
@@ -38,7 +41,12 @@ impl StreetRibbons {
             center: mesh.center,
             axes: [east * mesh.reach.x, north * mesh.reach.y, up].map(|axis| axis.as_vec3()),
             height_reach: mesh.reach.z as f32,
+            has_marks: mesh.vertices.iter().any(|vertex| vertex.paint != 0),
         })
+    }
+
+    pub fn shows_marks_from(&self, eye: DVec3) -> bool {
+        self.has_marks && eye.distance(self.center) < MARKS_SEEN_FROM_M
     }
 
     pub fn bytes(&self) -> u64 {
@@ -48,9 +56,11 @@ impl StreetRibbons {
 
 impl StreetLayer {
     pub fn new(factory: &PipelineFactory) -> Self {
-        let vertex_attributes = wgpu::vertex_attr_array![0 => Snorm16x4, 1 => Snorm8x4];
+        let vertex_attributes = wgpu::vertex_attr_array![
+            0 => Snorm16x4, 1 => Snorm8x4, 2 => Float32, 3 => Sint16x2, 4 => Uint32
+        ];
         let ribbon_attributes = wgpu::vertex_attr_array![
-            2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3
+            5 => Float32x3, 6 => Float32, 7 => Float32x3, 8 => Float32x3, 9 => Float32x3
         ];
         Self {
             pipeline: factory.build(PipelineSpec {
