@@ -26,6 +26,7 @@
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
 | 30 | Árvores mais detalhadas. O usuário viu o mapa em 25/12/2026 e achou a textura estranha e a resolução baixa. Qualidade primeiro, sem limite de FPS | **Em andamento** |
 | 44 | Centro do Recife em detalhe, com cuidado: Praça do Marco Zero com piso, Rosa dos Ventos, monumento e cais, depois Bairro do Recife, pontes, postes e casario. Pedido em 25/12/2026 | **Em andamento** |
+| 45 | **Prioridade.** Praças e parques do Recife inteiro: piso real, canteiros, caminhos, bancos, postes, fontes, monumentos, coretos, quadras e parquinhos, só em posição com fonte. São 499 polígonos da Prefeitura (ODbL), mais o OpenStreetMap. Começar pelas mais conhecidas, como Casa Forte, Derby, República e Jaqueira. O usuário disse que as praças são fundamentais. Pedido em 25/12/2026 | **Aguardando** o item 44, que mexe nos mesmos arquivos (`city_details`) e já faz as do centro. Começa logo em seguida |
 | 43 | Levar as cidades que já existem ao padrão do Recife (`python pipelines/check_city.py`). João Pessoa deve altura dos prédios, relevo sem prédios, telhados, areia e aeroporto. Rio de Janeiro deve o mesmo e as faixas das ruas. Noronha deve altura dos prédios e relevo sem prédios. Pedido em 25/12/2026 | **Aguardando** o usuário pedir para começar |
 | 28 | Outras capitais do Brasil | **Parado** por decisão do usuário em 25/12/2026. Rio de Janeiro e João Pessoa existem. Natal ficou pela metade em `data/staging`, sem aparecer no mapa |
 | 36 | Usar o que já existe pronto antes de construir, principalmente nas cidades novas. Primeiro passo: altura de prédios do Google Open Buildings 2.5D (CC BY 4.0), que cobre a América Latina. Pedido em 25/12/2026 | **Pronto para começar**, conferindo a precisão no Recife, que tem altura medida |
@@ -35,7 +36,7 @@
 | 39 | Mar do Recife: verde claro (131, 163, 138) no lugar do ciano (83, 167, 177), com ondas quebrando e a linha dos recifes. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 27, que mexe na praia |
 | 40 | Pontes e viadutos com altura, espessura e pilares. São 2.150 trechos no Recife, hoje rentes ao chão ou finos como fita. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
 | 41 | Telhados com forma: duas águas, cerâmica e arcos dos armazéns do porto. Hoje todos são planos. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 32 |
-| 42 | Praças calçadas e margens com muro de cais, como no Marco Zero. Hoje a margem é um verde borrado. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 33 |
+| 42 | Margens com muro de cais fora do centro (as praças passaram para o item 45). Hoje a margem é um verde borrado. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 33 |
 
 ## Dados
 
