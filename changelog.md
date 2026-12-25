@@ -18,13 +18,13 @@ Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
 - Árvores realistas.
 
 **Próximos, nesta ordem**
-1. Comparação do mapa com fotos reais do Recife.
-2. Fachadas realistas dos prédios.
-3. Texturas do asfalto, das calçadas e do chão, com a cor real.
-4. Sombras e luz mais realistas.
-5. Ruas e cidades do resto do mundo.
+1. Fachadas realistas dos prédios.
+2. Texturas do asfalto, das calçadas e do chão, com a cor real.
+3. Sombras e luz mais realistas.
+4. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Comparação do mapa com seis fotos aéreas reais do Recife, de licença livre. Posições e proporções conferem, e as diferenças de aparência viraram itens do backlog. Imagens e créditos em `data/reference/recife_photos`.
 - Dez arquivos com mais de 500 linhas separados por responsabilidade, sem mudar o comportamento e com os mesmos testes, como `camera`, `lod`, `terrain` e `tide_atlas`.
 - Pistas de pouso, pistas de táxi e pátios dos aeroportos do Recife e de Noronha, assentados no relevo, com cabeceira e número. As dimensões das pistas vêm do OpenStreetMap e do OurAirports. A pintura e a largura do táxi seguem o padrão da aviação, e a tela avisa. Aparecem junto com as ruas, tecla U (`pipelines/airports`, `earth-core::airports`, `layers/airports.rs`).
 - Sentido, faixas, linha central amarela e calçadas nas ruas do Recife e de Noronha, só onde o OpenStreetMap informa, com as medidas do manual do CONTRAN. A tela avisa que a posição das marcas é gerada (`earth-core::streets`, `shaders/streets.wgsl`, `pipelines/streets`).

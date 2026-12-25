@@ -28,12 +28,16 @@
 | 28 | Outras capitais do Brasil. Pedido em 25/12/2026 | **Em andamento**. Uma por vez, conforme o disco |
 | 36 | Usar o que já existe pronto antes de construir, principalmente nas cidades novas. Primeiro passo: altura de prédios do Google Open Buildings 2.5D (CC BY 4.0), que cobre a América Latina. Pedido em 25/12/2026 | **Pronto para começar**, conferindo a precisão no Recife, que tem altura medida |
 | 35 | Separar os 4 arquivos que ainda passam de 500 linhas: `viewer.rs` (1.299), `clouds.rs` (867), `hud.rs` e `renderer.rs`. Pedido em 25/12/2026 | **Aguardando** a areia e as árvores, que mexem neles |
-| 31 | Fotos reais do Recife como referência: comparar os mesmos lugares com o mapa e listar as diferenças. Foto só entra como textura se a licença permitir. Pedido em 25/12/2026 | **Pronto para começar**, depois do item 30 |
-| 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 | **Aguardando** o item 31 |
-| 33 | Texturas do asfalto, das calçadas e do chão, com a cor real no lugar do verde liso entre prédios e no aeroporto. Pedido em 25/12/2026 | **Aguardando** os itens 22, 27 e 31 |
-| 34 | Sombras dos prédios e das árvores, e luz mais realista | **Aguardando** os itens 30 e 32 |
+| 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 Nas fotos, os prédios da orla são quase todos brancos, com varandas e vidro. No mapa são todos bege com listras. | **Pronto para começar** |
+| 33 | Texturas do asfalto, das calçadas e do chão, com a cor real no lugar do verde liso entre prédios e no aeroporto. Pedido em 25/12/2026 Nas fotos, o chão entre prédios é claro (areia, concreto, terra). No mapa é verde. | **Aguardando** o item 27 |
+| 34 | Sombras dos prédios e das árvores, e luz mais realista Nas fotos, a distância fica esbranquiçada e há sombra em cada prédio. | **Aguardando** os itens 30 e 32 |
 | 37 | Nomes de comércios, serviços e pontos turísticos ao se aproximar, com o Overture Places, livre e offline, em todas as cidades. Dados do Google Maps não entram, por causa dos termos de uso. Pedido em 25/12/2026 | **Aguardando** o item 32 |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
+| 38 | Cor real dos rios e do estuário: na foto o Capibaribe é marrom escuro (76, 71, 60), e no mapa é azul (89, 128, 144). Incluir os bancos de areia da maré baixa. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
+| 39 | Mar do Recife: verde claro (131, 163, 138) no lugar do ciano (83, 167, 177), com ondas quebrando e a linha dos recifes. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 27, que mexe na praia |
+| 40 | Pontes e viadutos com altura, espessura e pilares. São 2.150 trechos no Recife, hoje rentes ao chão ou finos como fita. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
+| 41 | Telhados com forma: duas águas, cerâmica e arcos dos armazéns do porto. Hoje todos são planos. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 32 |
+| 42 | Praças calçadas e margens com muro de cais, como no Marco Zero. Hoje a margem é um verde borrado. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 33 |
 
 ## Dados
 
