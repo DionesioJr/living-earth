@@ -5,7 +5,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 ## Preferências do usuário
 
 - Idioma: português do Brasil, em texto e em voz.
-- Voz: suave e feminina, sempre em português do Brasil. Falar um pouco mais rápido e ser breve. Usar desde o início da chamada e manter se a linha cair e voltar.
+- Voz: sempre a `Rounded`, feminina e suave, escolhida pelo usuário em 25/12/2026. Falar em português do Brasil, um pouco mais rápido e breve. Usar desde o início da chamada, manter se a linha cair e voltar, e não trocar por outra sem o usuário pedir.
 - Em chamada, contar sempre em voz alta o que apareceu na tela, em resumo, sem pedir que o usuário leia.
 - Não abrir o mapa (janela do programa) sem o usuário pedir.
 
