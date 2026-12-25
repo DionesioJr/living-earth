@@ -10,18 +10,24 @@
 - O que ainda não tem commit fica só na seção "Sem commit, com status", no topo, e desce para a data quando o commit for feito. A lista completa do que falta fica em [`backlog.md`](./backlog.md).
 
 ## Sem commit, com status
-Atualizado em 25/12/2026, 12h. Detalhes em [`backlog.md`](./backlog.md).
+Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
-- Árvores realistas.
+- Árvores mais detalhadas.
+- Centro do Recife em detalhe, começando pela Praça do Marco Zero.
+- Cor e textura real do chão do Recife.
 
-**Próximos, nesta ordem**
-1. Fachadas realistas dos prédios.
-2. Texturas do asfalto, das calçadas e do chão, com a cor real.
-3. Sombras e luz mais realistas.
-4. Ruas e cidades do resto do mundo.
+**Próximo**
+1. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Versão única com as melhorias feitas em paralelo. Os blocos usados só para projetar sombra podiam ser descartados no mesmo quadro e derrubavam o programa; agora ficam (`viewer.rs`). A fluidez do conjunto ainda não foi medida.
+- Fachadas ilustrativas com janelas, varandas, vidro e luzes à noite, em seis tipos escolhidos por uso, altura e área (`layers/facades.rs`, tecla F4). A fachada real é desconhecida, e a tela avisa.
+- Sombras do Sol real para prédios, relevo e árvores (`layers/shadows`, tecla X), e cantos mais escuros por oclusão de ambiente (`layers/ambient_occlusion.rs`, F3).
+- Céu e névoa calculados pela atmosfera (`layers/sky`, F5) e mar com ondas simuladas pelo vento, espuma e água rasa transparente (`layers/water/ocean.rs`, F6).
+- Árvores com tronco, galhos e folhas, e uma árvore para cada copa isolada (`layers/vegetation`).
+- Cena desenhada em resolução menor e ampliada com o FSR 1 quando falta fluidez (`layers/upscaling.rs`, F2).
+- Nomes de 18.003 lugares e comércios do Recife no mapa e na busca (`earth-core::landmarks`, `pipelines/landmarks`). As outras cidades passam a dever essa etapa.
 - Busca de lugares: G, barra ou Ctrl+F, digitar e escolher, com o estado ao lado, como "Recife, PE". São 309 mil lugares do mundo, com os 5.571 municípios do Brasil, tudo offline (`earth-core::search`, `pipelines/places/search_*.py`).
 - Rio de Janeiro e João Pessoa com ruas, rios, prédios, margem da praia e árvores. Ainda abaixo do padrão do Recife: a maioria dos prédios sem altura, e falta areia, telhados e aeroporto (`pipelines/capitals.json`).
 - Padrão de qualidade das cidades, com o Recife como referência, e conferência automática do que falta em cada uma (`pipelines/city_standard.toml`, `pipelines/check_city.py`).

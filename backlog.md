@@ -7,22 +7,15 @@
 - A ordem da tabela é a ordem de execução. Pedido novo entra no mesmo dia, mesmo sem data para começar.
 - Item em andamento aparece também em "Em andamento agora", com a conta e a sessão que o executam.
 
-Última atualização: 25/12/2026, 12h.
+Última atualização: 25/12/2026, 17h.
 
 ## Em andamento agora
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
-| Árvores realistas (item 30) | Debian | `Earth trees`, Sonnet médio | Visual aprovado pelo usuário em 25/12/2026: manter o detalhe | Testes, relatório e commit. O que o agente já conseguir aliviar entra junto |
-| Fluidez com o FSR da AMD (item 39) | Debian | `Earth fx fsr`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
-| Sombras do Sol real (item 34) | Debian | `Earth fx shadows`, Sonnet médio | Iniciado | Adaptar do Bevy, medir e juntar |
-| Oclusão de ambiente (item 40) | Debian | `Earth fx ao`, Sonnet médio | Iniciado | Adaptar do XeGTAO, medir e juntar |
-| Fachadas realistas (item 32) | Ubuntu | `Earth fx facades`, Sonnet médio | Iniciado | Adaptar do three.js, medir e juntar |
-| Céu físico (item 41) | Ubuntu | `Earth fx sky`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
-| Oceano natural (item 42) | Windows | `Earth fx ocean`, Sonnet médio | Iniciado | Adaptar, medir e juntar |
 | Cor e textura real do chão do Recife (item 33) | Debian | `Earth recife ground`, Sonnet médio | Iniciado | Medir por satélite, gerar e juntar |
-| Nomes de comércios e pontos turísticos (item 37) | Debian | `Earth recife poi`, Sonnet médio | Iniciado | Filtrar, desenhar e juntar |
-| Comparar com fotos reais do Recife (item 31) | Ubuntu | `Earth recife photos`, Sonnet médio | Iniciado | Lista de diferenças, que vira os próximos itens |
+| Árvores mais detalhadas (item 30) | Ubuntu | `Earth trees hd`, Sonnet médio | Iniciado | Folhas e troncos de fotos reais, copas com mais galhos, juntar |
+| Centro do Recife em detalhe (item 44) | Ubuntu | `Earth recife centre`, Sonnet médio | Iniciado | Praça do Marco Zero primeiro, depois Bairro do Recife, pontes e postes |
 
 ## Na tela
 
@@ -31,20 +24,13 @@
 | 13 | Medir a fluidez da versão final com a tela do Windows desbloqueada. Com a tela bloqueada, até a versão antiga cai para cerca de 25 a 30 FPS | **Aguardando** o usuário no computador |
 | 24 | Conferir na janela os controles novos (busca por nome, arrastar, roda, duplo clique, setas, + e -), as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
-| 30 | Árvores realistas, com volume, folhas, tronco e luz, tendo GTA 6 como referência visual. Pedido em 25/12/2026 | **Em andamento** |
+| 30 | Árvores mais detalhadas. O usuário viu o mapa em 25/12/2026 e achou a textura estranha e a resolução baixa. Qualidade primeiro, sem limite de FPS | **Em andamento** |
+| 44 | Centro do Recife em detalhe, com cuidado: Praça do Marco Zero com piso, Rosa dos Ventos, monumento e cais, depois Bairro do Recife, pontes, postes e casario. Pedido em 25/12/2026 | **Em andamento** |
 | 43 | Levar as cidades que já existem ao padrão do Recife (`python pipelines/check_city.py`). João Pessoa deve altura dos prédios, relevo sem prédios, telhados, areia e aeroporto. Rio de Janeiro deve o mesmo e as faixas das ruas. Noronha deve altura dos prédios e relevo sem prédios. Pedido em 25/12/2026 | **Aguardando** o usuário pedir para começar |
 | 28 | Outras capitais do Brasil | **Parado** por decisão do usuário em 25/12/2026. Rio de Janeiro e João Pessoa existem. Natal ficou pela metade em `data/staging`, sem aparecer no mapa |
 | 36 | Usar o que já existe pronto antes de construir, principalmente nas cidades novas. Primeiro passo: altura de prédios do Google Open Buildings 2.5D (CC BY 4.0), que cobre a América Latina. Pedido em 25/12/2026 | **Pronto para começar**, conferindo a precisão no Recife, que tem altura medida |
 | 35 | Separar os 4 arquivos que ainda passam de 500 linhas: `viewer.rs` (1.299), `clouds.rs` (867), `hud.rs` e `renderer.rs`. Pedido em 25/12/2026 | **Aguardando** a areia e as árvores, que mexem neles |
-| 32 | Fachadas realistas: janelas, varandas e materiais, no lugar das listras. Pedido em 25/12/2026 Nas fotos, os prédios da orla são quase todos brancos, com varandas e vidro. No mapa são todos bege com listras. | **Pronto para começar** |
 | 33 | Texturas do asfalto, das calçadas e do chão, com a cor real no lugar do verde liso entre prédios e no aeroporto. Pedido em 25/12/2026 Nas fotos, o chão entre prédios é claro (areia, concreto, terra). No mapa é verde. | **Em andamento** |
-| 34 | Sombras projetadas pelo Sol real, que mudam com a hora: prédios, relevo e uma sombra para cada árvore. Compridas de manhã e no fim da tarde, curtas ao meio-dia, sumindo à noite, com sombra fraca da Lua cheia. Pedido em 25/12/2026 | **Em andamento** |
-| 31 | Fotos reais do Recife como referência: comparar os mesmos lugares com o mapa e listar as diferenças. Pedido em 25/12/2026 | **Em andamento** |
-| 39 | Fluidez: desenhar em resolução menor e ampliar com nitidez, com o FSR 1 da AMD (MIT). Pedido em 25/12/2026 | **Em andamento** |
-| 40 | Oclusão de ambiente: cantos e pé dos prédios mais escuros, com o XeGTAO da Intel (MIT). Pedido em 25/12/2026 | **Em andamento** |
-| 41 | Céu físico: amanhecer, entardecer e neblina calculados pela atmosfera. Pedido em 25/12/2026 | **Em andamento** |
-| 42 | Oceano com ondas naturais, espuma e reflexo, sem as ondinhas artificiais na margem. Pedido em 25/12/2026 | **Em andamento** |
-| 37 | Nomes de comércios, serviços e pontos turísticos ao se aproximar, com o Overture Places, livre e offline, em todas as cidades. Dados do Google Maps não entram, por causa dos termos de uso. Pedido em 25/12/2026 | **Em andamento** |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
 | 39 | Mar do Recife: verde claro (131, 163, 138) no lugar do ciano (83, 167, 177), com ondas quebrando e a linha dos recifes. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 27, que mexe na praia |
 | 40 | Pontes e viadutos com altura, espessura e pilares. São 2.150 trechos no Recife, hoje rentes ao chão ou finos como fita. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
