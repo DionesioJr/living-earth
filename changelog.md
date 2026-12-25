@@ -14,12 +14,13 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
 - Árvores mais detalhadas.
-- Centro do Recife em detalhe, começando pela Praça do Marco Zero.
+- Praças e parques do Recife.
 
 **Próximo**
 1. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Centro do Recife em detalhe: Praça do Marco Zero com piso, Rosa dos Ventos, monumento, letreiro e cais; pisos de pedra; 13 pontes; 8 mil postes e lampiões acesos à noite; casario com telhado de barro, arcos e cúpulas (`earth-core::city_details`, `buildings/heritage.rs`, `pipelines/city_details`). Posições do OpenStreetMap e da Prefeitura; alturas e cores são ilustrativas, e a tela avisa.
 - Chão do Recife na cor real medida por satélite (CBERS-4A, 2 m, calibrado com o Sentinel-2), com textura de grama, terra, concreto e asfalto perto da câmera, no lugar do verde liso (`earth-core::ground_color`, `ground_rings.rs`, `pipelines/ground_color`). Sob prédios e copas a cor é estimada pelo entorno.
 - Versão única com as melhorias feitas em paralelo. Os blocos usados só para projetar sombra podiam ser descartados no mesmo quadro e derrubavam o programa; agora ficam (`viewer.rs`). A fluidez do conjunto ainda não foi medida.
 - Fachadas ilustrativas com janelas, varandas, vidro e luzes à noite, em seis tipos escolhidos por uso, altura e área (`layers/facades.rs`, tecla F4). A fachada real é desconhecida, e a tela avisa.

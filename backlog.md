@@ -14,7 +14,7 @@
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
 | Árvores mais detalhadas (item 30) | Ubuntu | `Earth trees hd`, Sonnet médio | Iniciado | Folhas e troncos de fotos reais, copas com mais galhos, juntar |
-| Centro do Recife em detalhe (item 44) | Ubuntu | `Earth recife centre`, Sonnet médio | Iniciado | Praça do Marco Zero primeiro, depois Bairro do Recife, pontes e postes |
+| Praças e parques do Recife (item 45) | A de menor uso | `Earth recife squares`, Sonnet médio | Iniciado | Praças conhecidas primeiro, depois as 499 da Prefeitura, juntar |
 
 ## Na tela
 
@@ -24,9 +24,9 @@
 | 24 | Conferir na janela os controles novos (busca por nome, arrastar, roda, duplo clique, setas, + e -), as ondas em movimento e a Terra girando | **Aguardando** o usuário pedir para abrir o mapa |
 | 25 | Conferir na janela que mover o mapa não redesenha mais o que já estava pronto | **Aguardando** o usuário pedir para abrir o mapa |
 | 30 | Árvores mais detalhadas. O usuário viu o mapa em 25/12/2026 e achou a textura estranha e a resolução baixa. Qualidade primeiro, sem limite de FPS | **Em andamento** |
-| 44 | Centro do Recife em detalhe, com cuidado: Praça do Marco Zero com piso, Rosa dos Ventos, monumento e cais, depois Bairro do Recife, pontes, postes e casario. Pedido em 25/12/2026 | **Em andamento** |
-| 45 | **Prioridade.** Praças e parques do Recife inteiro: piso real, canteiros, caminhos, bancos, postes, fontes, monumentos, coretos, quadras e parquinhos, só em posição com fonte. São 499 polígonos da Prefeitura (ODbL), mais o OpenStreetMap. Começar pelas mais conhecidas, como Casa Forte, Derby, República e Jaqueira. O usuário disse que as praças são fundamentais. Pedido em 25/12/2026 | **Aguardando** o item 44, que mexe nos mesmos arquivos (`city_details`) e já faz as do centro. Começa logo em seguida |
-| 46 | Mobiliário das ruas do Recife inteiro: postes, fiação, placas, faixas de pedestres, cones e lixeiras. Postes: 90.275 pontos da Prefeitura (os do centro já entram no item 44). Fiação: conferir se o campo `barrament0` liga um poste ao outro. Placas: o OpenStreetMap só tem 7, então procurar outra fonte, como as placas detectadas do Mapillary. Faixas de pedestres e lixeiras: OpenStreetMap e Prefeitura. Cones: nenhuma fonte conhecida tem posição, e desenhá-los seria ilustrativo. Pedido em 25/12/2026 | **Aguardando** o item 44, que cria a camada de objetos. Vem depois das praças |
+| 44 | Acabamento do centro do Recife: árvores sobre calçadas e praças, que tapam a Rua do Bom Jesus; pistas na altura da água sob as pontes; margem do rio imprecisa, por causa do dado de água de 30 m; verde borrado na beira. Achado na entrega do centro, em 25/12/2026 | **Aguardando** as árvores novas (item 30) |
+| 45 | **Prioridade.** Praças e parques do Recife inteiro: piso real, canteiros, caminhos, bancos, postes, fontes, monumentos, coretos, quadras e parquinhos, só em posição com fonte. São 499 polígonos da Prefeitura (ODbL), mais o OpenStreetMap. Começar pelas mais conhecidas, como Casa Forte, Derby, República e Jaqueira. O usuário disse que as praças são fundamentais. Pedido em 25/12/2026 | **Em andamento** |
+| 46 | Mobiliário das ruas do Recife inteiro: postes, fiação, placas, faixas de pedestres, cones e lixeiras. Postes: 90.275 pontos da Prefeitura (os do centro já entram no item 44). Fiação: conferir se o campo `barrament0` liga um poste ao outro. Placas: o OpenStreetMap só tem 7, então procurar outra fonte, como as placas detectadas do Mapillary. Faixas de pedestres e lixeiras: OpenStreetMap e Prefeitura. Cones: nenhuma fonte conhecida tem posição, e desenhá-los seria ilustrativo. Pedido em 25/12/2026 | **Aguardando** as praças (item 45), que mexem nos mesmos arquivos |
 | 47 | Referência visual das ruas. O usuário autorizou em 25/12/2026 usar as fotos de `screenshot/coordinates` e consultar o Google Maps só para ver como o lugar é: imagem, textura, medida e posição do Google não entram no programa. Mapillary: comparar fotos reais de rua do Recife com o mapa, incluindo as árvores, e listar as diferenças. As fotos servem só para comparar e não entram no programa, decidido pelo usuário em 25/12/2026. A licença das fotos é CC BY-SA | **Aguardando** a chave gratuita de acesso do Mapillary, que exige conta do usuário |
 | 48 | Carros, veículos e pessoas | **Decidido não fazer agora**, pelo usuário em 25/12/2026 |
 | 43 | Levar as cidades que já existem ao padrão do Recife (`python pipelines/check_city.py`). João Pessoa deve altura dos prédios, relevo sem prédios, telhados, areia e aeroporto. Rio de Janeiro deve o mesmo e as faixas das ruas. Noronha deve altura dos prédios e relevo sem prédios. Pedido em 25/12/2026 | **Aguardando** o usuário pedir para começar |
@@ -36,7 +36,7 @@
 | 33 | Manchas do chão entre prédios muito próximos no Recife, onde a cor é estimada pelo entorno (`pipelines/ground_color/compose.py`) | **Pronto para começar** |
 | 23 | Ruas e cidades do resto do mundo. Pedido em 25/12/2026 | **Aguardando** a escolha da fonte e espaço em disco |
 | 39 | Mar do Recife: verde claro (131, 163, 138) no lugar do ciano (83, 167, 177), com ondas quebrando e a linha dos recifes. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 27, que mexe na praia |
-| 40 | Pontes e viadutos com altura, espessura e pilares. São 2.150 trechos no Recife, hoje rentes ao chão ou finos como fita. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
+| 40 | Pontes e viadutos com altura, espessura e pilares, fora do centro (13 pontes do centro já feitas). São 2.150 trechos no Recife, hoje rentes ao chão ou finos como fita. Achado na comparação com fotos, em 25/12/2026 | **Pronto para começar** |
 | 41 | Telhados com forma: duas águas, cerâmica e arcos dos armazéns do porto. Hoje todos são planos. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 32 |
 | 42 | Margens com muro de cais fora do centro (as praças passaram para o item 45). Hoje a margem é um verde borrado. Achado na comparação com fotos, em 25/12/2026 | **Aguardando** o item 33 |
 
