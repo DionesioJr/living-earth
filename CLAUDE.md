@@ -61,3 +61,4 @@ Vale só para a sessão do Windows, que coordena. Quem recebe uma tarefa executa
 - Na conta do Windows, a tarefa roda em um processo separado (`claude -p`), sem ocupar a sessão que coordena.
 - Tarefa iniciada termina na conta em que começou.
 - Duas tarefas nunca editam os mesmos arquivos ao mesmo tempo.
+- Espaço em disco: uma tarefa só para quando restar 1 GB livre. Acima disso, continua. Definido pelo usuário em 25/12/2026.
