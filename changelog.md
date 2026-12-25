@@ -7,7 +7,31 @@
 - Mais de 2 meses: uma seção por mês (`## MM/AAAA`) com até 5 linhas de marcos.
 - A cada entrada nova, rebaixe o que mudou de faixa. Passou de 300 linhas: condense primeiro a faixa mais antiga.
 - Nada de narrativa de depuração, lista de testes ou prova ao vivo: isso vai no commit.
-- Só entra o que já tem commit. O que falta fica em [`backlog.md`](./backlog.md).
+- O que ainda não tem commit fica só na seção "Sem commit, com status", no topo, e desce para a data quando o commit for feito. A lista completa do que falta fica em [`backlog.md`](./backlog.md).
+
+## Sem commit, com status
+Atualizado em 25/12/2026, 2h50.
+
+**Em andamento**
+- Céu: estrelas nas posições reais, nuvens da previsão e astros.
+- Maré medida, no lugar da teórica.
+- Cor real dos prédios, onde houver fonte.
+- Vegetação.
+- Correção das galerias que aparecem como rio, dos nomes repetidos e dos nomes dos oceanos. Dados já trocados, falta o relatório final.
+- Areia da praia que hoje conta como mar.
+- Gerador dos prédios do Recife e de Noronha: Noronha verificada, Recife em verificação.
+
+## 25/12/2026
+- Ruas, avenidas e pontes sobre o relevo, no Recife, arredores e Noronha. Tecla U (`earth-core::streets`, `earth-viewer/src/streets.rs`).
+- Nomes de países, estados, cidades, bairros, praias, ruas e rios, conforme a distância e sem se sobrepor. Tecla I (`names.rs`, `viewer/labels.rs`).
+- Rios e lagos visíveis em qualquer maré e hora, desenhados pelos dados de água, e não mais pelo nível do mar (`earth-core::water_layer`, `layers/water.rs`).
+- Mar com ondas estimadas pelo vento da previsão, reflexo e cor pela profundidade (`earth-core::waves`, `shaders/sea.wgsl`).
+- Margem do mar na linha da praia: o erro medido no satélite caiu de 365 m para 40 m (`earth-core::terrain`).
+- Prédios visíveis de longe: casas até 5 km, médios até 9 km e maiores até 20 km. Os distantes viram formas simples com a mesma altura (`earth-core::buildings`).
+- Qualidade automática, com meta mínima de 24 FPS, ou fixa em quatro níveis. Tecla Q. Girar parado não processa de novo o que já apareceu (`quality.rs`, `tile_stream.rs`).
+- Mouse no estilo agarrar e puxar, com opção de inverter. Setas viram a câmera, J e K mudam a hora e Backspace reinicia. Abrir direto em um lugar funciona em todos os modos (`camera.rs`, `window.rs`).
+- Aviso na tela das falhas conhecidas da fonte, como o Morro do Pico (`viewer/hud.rs`).
+- Gerador do relevo do Recife sem a altura dos prédios, com a cota oficial da Prefeitura. O erro mediano nos marcos do IBGE caiu de 1,37 m para 1,03 m. Ainda não usado no programa (`pipelines/terrain/ground`).
 
 ## 24/12/2026
 - Prédios em 3D sobre o relevo do Recife, arredores e Fernando de Noronha, com a altura da fonte. Sem altura na fonte, aparecem em cinza com 3 m, e a tela avisa. Carregam conforme a distância, e a tecla B liga e desliga (`earth-core::buildings`, `earth-viewer/src/buildings.rs`).
