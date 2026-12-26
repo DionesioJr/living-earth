@@ -12,6 +12,7 @@ use super::PipelineFactory;
 use super::buildings::{BuildingBlock, BuildingLayer};
 use super::city_details::{CityDetailsBlock, CityDetailsLayer};
 use super::facades::FacadeView;
+use super::railways::{RailwayBlock, RailwayLayer};
 use super::remarkable::{RemarkableBlock, RemarkableLayer};
 use super::snow::SnowTexture;
 use super::terrain::TerrainLayer;
@@ -37,6 +38,7 @@ pub struct ShadowScene<'a> {
     pub terrain: Vec<(&'a TileMesh, DrawTile)>,
     pub buildings: Casters<'a, BuildingBlock>,
     pub city_details: Casters<'a, CityDetailsBlock>,
+    pub railways: Casters<'a, RailwayBlock>,
     pub remarkable: Casters<'a, RemarkableBlock>,
     pub vegetation: Casters<'a, TreeCluster>,
     pub height_above_ground_m: f64,
@@ -69,6 +71,7 @@ pub struct ShadowLayer {
     terrain: TerrainLayer,
     buildings: BuildingLayer,
     city_details: CityDetailsLayer,
+    railways: RailwayLayer,
     remarkable: RemarkableLayer,
     exaggeration: f64,
     frame: u64,
@@ -235,6 +238,7 @@ impl ShadowLayer {
             terrain: TerrainLayer::new(&casting),
             buildings: BuildingLayer::new(&casting, gpu),
             city_details: CityDetailsLayer::new(&casting),
+            railways: RailwayLayer::new(&casting),
             remarkable: RemarkableLayer::new(&casting),
             exaggeration: 1.0,
             frame: 0,
@@ -384,6 +388,13 @@ impl ShadowLayer {
             .filter(|(center, _)| cascade.reaches(*center, crate::tile_stream::TILE_RADIUS_M))
             .map(|(_, block)| *block)
             .collect();
+        let railways: Vec<&RailwayBlock> = scene
+            .railways
+            .blocks
+            .iter()
+            .filter(|(center, _)| cascade.reaches(*center, crate::tile_stream::TILE_RADIUS_M))
+            .map(|(_, block)| *block)
+            .collect();
         let remarkable: Vec<&RemarkableBlock> = scene
             .remarkable
             .blocks
@@ -413,6 +424,7 @@ impl ShadowLayer {
             .draw_casters(gpu, &mut pass, eye, &details, |position, radius| {
                 cascade.reaches(position, radius)
             });
+        self.railways.draw(gpu, &mut pass, eye, &railways);
         self.remarkable.draw(gpu, &mut pass, eye, &remarkable);
         vegetation.draw_casters(gpu, &mut pass, eye, &trees, index, |position, radius| {
             cascade.reaches(eye + position, radius)
@@ -431,4 +443,5 @@ fn signature(scene: &ShadowScene) -> u64 {
         .wrapping_add(scene.vegetation.signature.rotate_left(2))
         .wrapping_add(scene.city_details.signature.rotate_left(3))
         .wrapping_add(scene.remarkable.signature.rotate_left(4))
+        .wrapping_add(scene.railways.signature.rotate_left(5))
 }

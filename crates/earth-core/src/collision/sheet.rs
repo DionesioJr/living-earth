@@ -8,6 +8,7 @@ use crate::city_details::{
     Bridge, DetailMesh, DetailPlacement, DetailTile, DetailVertex, PropKind, PropModel, models,
 };
 use crate::geodesy::{EnuFrame, Geodetic};
+use crate::railways::{RailwayMesh, RailwayTile};
 use crate::remarkable::{Remarkable, solid_bodies};
 use crate::tile::TileId;
 use crate::vegetation::{Species, TreeBlock};
@@ -237,6 +238,25 @@ impl Sheet {
         }
         for placement in &placements {
             self.add_prop(placement);
+        }
+    }
+
+    pub fn add_railways(
+        &mut self,
+        tile: TileId,
+        layers: &[RailwayTile],
+        ground_m: &dyn Fn(f64, f64) -> f64,
+    ) {
+        let mesh = RailwayMesh::solids(tile, layers, ground_m);
+        let corner = |index: u32| {
+            let vertex = &mesh.vertices[index as usize];
+            let [x, y, z] = vertex.position.map(f64::from);
+            let at = DVec2::new(x, y);
+            let above = z + at.length_squared() / CURVE_DIAMETER_M;
+            Corner::new(at, f64::from(vertex.ground), above)
+        };
+        for triangle in mesh.indices.as_chunks::<3>().0 {
+            self.add(&[triangle.map(corner)], Layer::Detail, false);
         }
     }
 

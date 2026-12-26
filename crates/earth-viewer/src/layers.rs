@@ -7,6 +7,7 @@ pub mod clouds;
 pub mod facades;
 pub mod ground_plants;
 pub mod orbits;
+pub mod railways;
 pub mod remarkable;
 pub mod shadows;
 pub mod sky;

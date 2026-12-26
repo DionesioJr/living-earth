@@ -1,0 +1,18 @@
+Metrô e ferrovias
+
+Dados: colaboradores do OpenStreetMap, licença ODbL 1.0
+https://www.openstreetmap.org/copyright
+
+Nenhuma foto, textura ou modelo de terceiros entra no programa. As fotos abaixo, do Wikimedia Commons, serviram
+só de referência para o desenho das estações (cobertura, pilares, faixa amarela das plataformas):
+
+"Estação Joana Bezerra.jpg", Metrorec, CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Esta%C3%A7%C3%A3o_Joana_Bezerra.jpg
+"Joana Bezerra station, Recife Metro, 15-02-2024.jpg", Jcornelius, CC BY 4.0
+https://commons.wikimedia.org/wiki/File:Joana_Bezerra_station,_Recife_Metro,_15-02-2024.jpg
+"MetroRec Estacao Joana Bezerra.JPG", Belenos Govannon, CC BY 2.5
+https://commons.wikimedia.org/wiki/File:MetroRec_Estacao_Joana_Bezerra.JPG
+"MetroRec Estacao Terminal Camaragibe.JPG", Belenos Govannon, CC BY 2.5
+https://commons.wikimedia.org/wiki/File:MetroRec_Estacao_Terminal_Camaragibe.JPG
+"MetroRec Estacao Terminal Camaragibe2.JPG", Belenos Govannon, CC BY 2.5
+https://commons.wikimedia.org/wiki/File:MetroRec_Estacao_Terminal_Camaragibe2.JPG

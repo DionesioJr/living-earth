@@ -143,6 +143,10 @@ impl Viewer {
                 "Ruas: fios ilustrativos; posição dos postes ajustada para a beira da calçada";
             lines.push((text.to_owned(), MUTED_COLOR));
         }
+        if self.railways.drawn().next().is_some() {
+            let text = "Ferrovias: plataformas sem mapa, coberturas, mastros, pilares e parte dos muros são ilustrativos";
+            lines.push((text.to_owned(), MUTED_COLOR));
+        }
         if self.airports.drawn().next().is_some() {
             let text = "Aeroporto: pintura e largura do táxi no padrão da aviação, não medidas";
             lines.push((text.to_owned(), MUTED_COLOR));
@@ -224,6 +228,7 @@ impl Viewer {
             .or(self.buildings.problem())
             .or(self.city_details.problem())
             .or(self.airports.problem())
+            .or(self.railways.problem())
             .or(self.known_places.problem.as_ref())
             .or(self.streets.problem())
             .or(self.vegetation.problem())
@@ -581,6 +586,13 @@ impl Viewer {
         if self.vegetation.drawn().next().is_some() {
             credits.push(crate::layers::vegetation::CREDIT.to_owned());
             for metadata in self.vegetation.source().metadata() {
+                if metadata.contains(latitude, longitude) {
+                    credits.push(metadata.attribution.to_string());
+                }
+            }
+        }
+        if self.railways.drawn().next().is_some() {
+            for metadata in self.railways.source().metadata() {
                 if metadata.contains(latitude, longitude) {
                     credits.push(metadata.attribution.to_string());
                 }

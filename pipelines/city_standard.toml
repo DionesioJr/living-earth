@@ -91,6 +91,13 @@ applies_to = "every city"
 steps = ["city_details/download.py", "city_details/street_furniture.py", "city_details/build.py", "city_details/verify.py"]
 metadata_has = ["counts"]
 
+[[subject]]
+folder = "railways"
+name = "Metrô e ferrovias: trilhos, estações, viadutos e muros da linha"
+applies_to = "every city"
+steps = ["railways/download.py", "railways/build.py", "railways/verify.py"]
+metadata_has = ["kilometres", "stations"]
+
 [delivery]
 rules = [
     "Todas as etapas de todos os assuntos passam na própria verificação, sem falhas.",

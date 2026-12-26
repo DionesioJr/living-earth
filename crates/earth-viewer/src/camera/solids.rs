@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -5,6 +6,7 @@ use earth_core::buildings::{BuildingStore, Heritage, Notes};
 use earth_core::city_details::CityDetailsStore;
 use earth_core::collision::{Sheet, Shown, World};
 use earth_core::data_file::DataError;
+use earth_core::railways::RailwayStore;
 use earth_core::remarkable::RemarkableStore;
 use earth_core::terrain::TerrainStore;
 use earth_core::tile::TileId;
@@ -12,6 +14,7 @@ use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
 use glam::DVec3;
 
 use crate::buildings::{data_folder, notes_folder};
+use crate::railways;
 use crate::remarkable::regions_folder;
 use crate::renderer::Gpu;
 use crate::tile_stream::{TileSource, TileStream};
@@ -29,17 +32,23 @@ pub struct SolidSource {
     details: CityDetailsStore,
     trees: VegetationStore,
     remarkable: RemarkableStore,
+    railways: RailwayStore,
+    replaced: Arc<HashSet<String>>,
 }
 
 impl SolidSource {
     pub fn open(regions: &Path, details_folder: &Path) -> Result<Self, DataError> {
+        let remarkable = RemarkableStore::open(&regions_folder(regions))?;
+        let railways = RailwayStore::open(&railways::regions_folder(regions))?;
         Ok(Self {
             buildings: BuildingStore::open_split(regions, &data_folder(regions))?
                 .with_heritage(Heritage::open(details_folder)?)
                 .with_notes(Notes::open(&notes_folder(regions))?),
             details: CityDetailsStore::open(details_folder)?,
             trees: VegetationStore::open(regions)?,
-            remarkable: RemarkableStore::open(&regions_folder(regions))?,
+            replaced: railways.replaced_with(&remarkable.replaced()),
+            remarkable,
+            railways,
         })
     }
 
@@ -51,13 +60,15 @@ impl SolidSource {
         let mut sheet = Sheet::new(tile);
         if self.buildings.covers(tile) {
             let mut buildings = self.buildings.load(tile)?.buildings;
-            let replaced = self.remarkable.replaced();
-            buildings.retain(|building| !replaced.contains(&building.id));
+            buildings.retain(|building| !self.replaced.contains(&building.id));
             sheet.add_buildings(tile, &buildings, self.buildings.style_book(), ground_m);
         }
         sheet.add_remarkable(tile, &self.remarkable.in_tile(tile), ground_m);
         if self.details.covers(tile) {
             sheet.add_details(tile, &self.details.load(tile)?, ground_m);
+        }
+        if self.railways.covers(tile) {
+            sheet.add_railways(tile, &self.railways.load(tile)?, ground_m);
         }
         if self.trees.covers(tile)
             && let Some(grid) = self.trees.load(tile)?
@@ -79,6 +90,7 @@ impl TileSource for SolidSource {
     fn covers(&self, tile: TileId) -> bool {
         self.buildings.covers(tile)
             || self.details.covers(tile)
+            || self.railways.covers(tile)
             || self.trees.covers(tile)
             || self.remarkable.covers(tile)
     }

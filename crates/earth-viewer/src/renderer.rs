@@ -19,6 +19,7 @@ use crate::layers::clouds::{CloudFrame, CloudLayer, CloudScene, CloudShade};
 use crate::layers::facades::FacadeView;
 use crate::layers::ground_plants::PlantView;
 use crate::layers::orbits::{LineVertex, OrbitLayer};
+use crate::layers::railways::{RailwayBlock, RailwayLayer};
 use crate::layers::remarkable::{RemarkableBlock, RemarkableLayer};
 use crate::layers::shadows::{self, ShadowLayer, ShadowMaps, ShadowScene};
 use crate::layers::sky::{AirInput, AirUniform, SkyLayer, SkyLuts, air};
@@ -116,6 +117,7 @@ pub struct Frame<'a> {
     pub buildings: Vec<&'a BuildingBlock>,
     pub facades: FacadeView<'a>,
     pub city_details: Vec<&'a CityDetailsBlock>,
+    pub railways: Vec<&'a RailwayBlock>,
     pub remarkable: Vec<&'a RemarkableBlock>,
     pub vegetation: Vec<&'a TreeCluster>,
     pub plants: PlantView<'a>,
@@ -154,6 +156,7 @@ pub struct Renderer {
     streets: StreetLayer,
     buildings: BuildingLayer,
     city_details: CityDetailsLayer,
+    railways: RailwayLayer,
     remarkable: RemarkableLayer,
     vegetation: VegetationLayer,
     occlusion: AmbientOcclusionLayer,
@@ -392,6 +395,7 @@ impl Renderer {
             streets: StreetLayer::new(&factory),
             buildings: BuildingLayer::new(&factory, gpu),
             city_details: CityDetailsLayer::new(&factory),
+            railways: RailwayLayer::new(&factory),
             remarkable: RemarkableLayer::new(&factory),
             vegetation: VegetationLayer::new(&factory, gpu),
             occlusion,
@@ -592,6 +596,8 @@ impl Renderer {
             self.streets.draw(gpu, &mut pass, pose.eye, &frame.streets);
             self.city_details
                 .draw(gpu, &mut pass, pose.eye, &frame.city_details);
+            self.railways
+                .draw(gpu, &mut pass, pose.eye, &frame.railways);
             self.buildings
                 .draw(gpu, &mut pass, pose.eye, &frame.buildings, frame.facades);
             self.remarkable

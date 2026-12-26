@@ -17,6 +17,7 @@ use earth_core::collision::Shown;
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::lod::{self, DrawTile, LodView, TileDetail};
 use earth_core::mesh::TerrainMesh;
+use earth_core::railways::RailwayStore;
 use earth_core::remarkable::RemarkableStore;
 use earth_core::solar::{Body, SolarSystem, greenwich_sidereal_angle};
 use earth_core::stars::StarCatalog;
@@ -58,6 +59,7 @@ use crate::menu::{Action, Menu, MenuKind};
 use crate::names::WorldNames;
 use crate::places::Place;
 use crate::quality::{Quality, Wanted};
+use crate::railways;
 use crate::remarkable::{self, CityBuildings};
 use crate::renderer::{Environment, Frame, Gpu, Renderer};
 use crate::search::PlaceSearch;
@@ -170,6 +172,7 @@ pub struct Viewer {
     buildings: TileStream<CityBuildings>,
     remarkable: TileStream<RemarkableStore>,
     city_details: TileStream<CityDetailsStore>,
+    railways: TileStream<RailwayStore>,
     solids: Solids,
     airports: TileStream<AirportStore>,
     streets: TileStream<StreetStore>,
@@ -274,9 +277,11 @@ impl Viewer {
             );
         let remarkable = RemarkableStore::open(&remarkable::regions_folder(&folders.regions))
             .map_err(|error| error.to_string())?;
+        let railways = RailwayStore::open(&railways::regions_folder(&folders.regions))
+            .map_err(|error| error.to_string())?;
         let buildings = CityBuildings {
             store: buildings,
-            replaced: remarkable.replaced(),
+            replaced: railways.replaced_with(&remarkable.replaced()),
         };
         let city_details =
             CityDetailsStore::open(&details_folder).map_err(|error| error.to_string())?;
@@ -346,6 +351,7 @@ impl Viewer {
             buildings: TileStream::start(buildings, ground.clone()),
             remarkable: TileStream::start(remarkable, ground.clone()),
             city_details: TileStream::start(city_details, ground.clone()),
+            railways: TileStream::start(railways, ground.clone()),
             solids: Solids::start(solids, ground.clone()),
             airports: TileStream::start(airports, ground.clone()),
             streets: TileStream::start(streets, ground.clone()),
@@ -795,6 +801,14 @@ impl Viewer {
             reductions,
             self.shows_streets && on_earth,
         );
+        self.railways.update(
+            gpu,
+            pose.eye,
+            &normals,
+            reach * railways::QUALITY.distance,
+            reductions,
+            self.shows_streets && on_earth,
+        );
         self.solids.update(gpu, pose.eye, on_earth);
         self.airports.update(
             gpu,
@@ -841,6 +855,7 @@ impl Viewer {
             + self.buildings.pending()
             + self.remarkable.pending()
             + self.city_details.pending()
+            + self.railways.pending()
             + self.solids.pending()
             + self.airports.pending()
             + self.streets.pending()
@@ -914,6 +929,7 @@ impl Viewer {
                 .collect(),
             buildings: self.buildings.casters(pose.eye, range),
             city_details: self.city_details.casters(pose.eye, range),
+            railways: self.railways.casters(pose.eye, range),
             remarkable: self.remarkable.casters(pose.eye, range),
             vegetation: {
                 let mut casters = settings::tree_casters(
@@ -954,6 +970,7 @@ impl Viewer {
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
             city_details: self.city_details.drawn().collect(),
+            railways: self.railways.drawn().collect(),
             remarkable: self.remarkable.drawn().collect(),
             airports: self.airports.drawn().collect(),
             streets: self

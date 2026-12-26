@@ -17,6 +17,7 @@ mod offscreen;
 mod options;
 mod places;
 mod quality;
+mod railways;
 mod remarkable;
 mod renderer;
 mod search;
