@@ -77,3 +77,20 @@ observed = [
     "Armazém 13: frente branca de duas águas com letreiro, varanda de vidro, térreo recuado e envidraçado com deck de madeira, e pilares brancos inclinados em toda a lateral",
     "Estátua de Naná Vasconcelos, em pedra clara, tocando berimbau, em pé sobre um pote de barro e quatro tambores empilhados, com couro claro, corda trançada e corpo verde e escuro, em base quadrada baixa",
 ]
+
+[[view]]
+name = "sculpture_park_from_the_user"
+link = "screenshot/coordinates/sculpture_park_1.png a sculpture_park_4.png"
+picture_date = "sem data, enviadas pelo usuário em 26/12/2026"
+observed = [
+    "Cerca de postes de madeira escura quadrados com duas cordas claras, na beira do porto",
+    "Aves de cor verde bronze em pedestais cúbicos de pedra ferrugem, uma a cada poucos metros",
+    "Chão de paralelepípedo em arcos ao sul e mosaico claro em arcos perto da coluna, sem areia nem mato",
+    "Faixa de concreto liso e muro corrido de concreto do lado do mar, com pedras grandes atrás",
+    "Figura feminina com véu, verde, em pedestal de blocos claros",
+    "Portal de cerâmica cinza-esverdeada com arco e um ovo escuro no topo",
+    "Painel baixo de azulejos bege com um mapa desenhado, junto ao muro",
+    "Pilares quadrados em degraus, de cerâmica cinza-esverdeada, encostados no muro",
+    "Plataforma de concreto com quatro colunas de cerâmica laranja e ocre, com anéis de bolas e ave ou busto no topo",
+    "Coluna de Cristal em bloco de cerâmica ferrugem com porta: base azul e branca com braços de animais, fuste com fitas grossas entrelaçadas em relevo e topo em forma de pinha",
+]
