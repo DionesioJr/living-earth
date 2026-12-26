@@ -157,6 +157,8 @@ pub struct DetailTile {
     pub wires: Vec<[LongitudeLatitude; 2]>,
     #[serde(default)]
     pub halls: Vec<Hall>,
+    #[serde(default)]
+    pub nearby_quays: Vec<[LongitudeLatitude; 2]>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -169,6 +171,16 @@ pub struct DetailMetadata {
 
 pub struct CityDetailsStore {
     layers: Vec<(PathBuf, DetailMetadata)>,
+}
+
+impl DetailTile {
+    pub fn every_quay(&self) -> Vec<[LongitudeLatitude; 2]> {
+        self.quays
+            .iter()
+            .chain(&self.nearby_quays)
+            .copied()
+            .collect()
+    }
 }
 
 impl DetailMetadata {
@@ -221,6 +233,7 @@ impl CityDetailsStore {
                 merged.crossings.extend(found.crossings);
                 merged.wires.extend(found.wires);
                 merged.halls.extend(found.halls);
+                merged.nearby_quays.extend(found.nearby_quays);
             }
         }
         Ok(merged)

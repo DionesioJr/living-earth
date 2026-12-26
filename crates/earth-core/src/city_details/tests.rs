@@ -77,6 +77,17 @@ fn every_kind_of_object_has_a_model() {
 }
 
 #[test]
+fn a_quay_of_the_next_block_also_keeps_the_ground_above_high_tide() {
+    let content: DetailTile = serde_json::from_str(
+        r#"{"floors":[],"roses":[],"bridges":[],"quays":[],"objects":[{"kind":"lamp","point":[-34.87081,-8.0631]}],
+        "nearby_quays":[[[-34.8708,-8.0634],[-34.8708,-8.0628]]]}"#,
+    )
+    .unwrap();
+    let mesh = DetailMesh::build(a_tile(), &content, &|_, _| 0.1);
+    assert!((mesh.placements[0].ground - 1.7).abs() < 0.01);
+}
+
+#[test]
 fn the_ground_stays_above_high_tide_only_beside_the_quay() {
     let content: DetailTile = serde_json::from_str(
         r#"{"floors":[],"roses":[],"bridges":[],"quays":[[[-34.8708,-8.0634],[-34.8708,-8.0628]]],

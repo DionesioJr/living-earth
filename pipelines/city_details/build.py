@@ -26,6 +26,7 @@ from pavements import (
     stone_floors,
     walk_floors,
 )
+from quay_levels import share_quays
 from quays import build_quays, stairs_of
 from regions import DATA, REGIONS, output_path, source_folder
 from shapely.geometry import Point, box
@@ -234,6 +235,7 @@ def main() -> None:
     for path in output.glob("*/*.bin"):
         path.unlink()
     size = 0
+    share_quays(tiles)
     for (x, y), content in tiles.items():
         (output / str(x)).mkdir(exist_ok=True)
         compressed = zlib.compress(json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode(), 9)

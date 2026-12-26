@@ -107,6 +107,7 @@ impl DetailMesh {
         site.quays = content
             .quays
             .iter()
+            .chain(&content.nearby_quays)
             .map(|quay| {
                 let ends = site.flatten(quay);
                 [ends[0], ends[1]]

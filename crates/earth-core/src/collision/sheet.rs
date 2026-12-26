@@ -213,6 +213,7 @@ impl Sheet {
         let props = DetailTile {
             bridges: content.bridges.clone(),
             objects: content.objects.clone(),
+            nearby_quays: content.every_quay(),
             ..DetailTile::default()
         };
         let placements = DetailMesh::build(tile, &props, ground_m).placements;
@@ -224,6 +225,7 @@ impl Sheet {
         for quay in &content.quays {
             let alone = DetailTile {
                 quays: vec![*quay],
+                nearby_quays: content.every_quay(),
                 ..DetailTile::default()
             };
             let mesh = DetailMesh::build(tile, &alone, ground_m);

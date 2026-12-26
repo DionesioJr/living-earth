@@ -14,6 +14,7 @@ from build import add_floor, land_cover, tile_of
 from geometry import Projection
 from halls import halls_of
 from pavements import SCROLLED_WALK_STREETS, Carriageways, painted_kerbs, walk_floors
+from quay_levels import share_quays
 from regions import DATA, REGIONS, source_folder
 from shapely.geometry import box
 from street_furniture import CITY_BOUNDS
@@ -77,6 +78,7 @@ def main() -> None:
     if not counts[SCROLLS]:
         raise SystemExit(f"nenhuma calçada desenhada: {sorted(SCROLLED_WALK_STREETS)} não está nas ruas lidas")
     shutil.rmtree(output, ignore_errors=True)
+    share_quays(tiles)
     for (x, y), content in tiles.items():
         (output / str(x)).mkdir(parents=True, exist_ok=True)
         compressed = zlib.compress(json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode(), 9)

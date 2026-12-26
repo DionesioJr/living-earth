@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- A maré alta não cobre mais o chão ao lado do cais: a altura do cais vale também nos blocos vizinhos do mapa, e não só naquele onde o trecho começa (`city_details/mesh.rs`, `pipelines/city_details/quay_levels.py`).
 - O relevo das fachadas e o mar completo só são preparados quando estão ligados nas configurações, para abrir mais rápido no modo leve (`startup/extras.rs`, `water/complete.rs`).
 - O mapa abre na hora, com tela de carregamento, e a janela responde enquanto terreno, ruas e prédios são preparados em paralelo. Sombras, nuvens e plantas chegam depois, e o que está desligado não é preparado (`startup/`, `window/loading.rs`).
 - Checagem automática das 20.542 ruas num raio de 20 km do Marco Zero, com dados do OpenStreetMap e da Prefeitura: nota, problemas e lacunas de cada rua em `street_checklist.csv` (`pipelines/streets/audit.py`).

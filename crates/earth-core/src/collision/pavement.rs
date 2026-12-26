@@ -73,6 +73,7 @@ impl Sheet {
     ) {
         let floors = DetailTile {
             floors: content.floors.clone(),
+            nearby_quays: content.every_quay(),
             roses: content.roses.clone(),
             ..DetailTile::default()
         };
