@@ -88,4 +88,5 @@ Vale só para a sessão do Windows, que coordena. Quem recebe uma tarefa executa
 - Tarefa iniciada termina na conta em que começou.
 - Duas tarefas nunca editam os mesmos arquivos ao mesmo tempo.
 - Conferir pelo mais barato primeiro: compilar, testes, clippy e fotos. Tarefa delegada não mede velocidade. A fluidez é medida uma vez só, no conjunto já junto, com o computador livre. Definido pelo usuário em 25/12/2026.
+- Tarefa concluída: depois do commit, apagar as cópias de trabalho e os arquivos temporários dela, sem perguntar de novo. Antes, conferir que o código está no Git, que os dados estão em `data/` e que as imagens de teste estão na pasta fixa, e guardar o script ou a lista que ainda serve. Nunca apagar o que é de tarefa em andamento. Regra do usuário, em 26/12/2026.
 - Espaço em disco: uma tarefa só para quando restar 1 GB livre. Acima disso, continua. Definido pelo usuário em 25/12/2026.
