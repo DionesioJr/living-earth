@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Rosa dos Ventos do Marco Zero refeita sobre fotos livres vistas de cima: quatro braços diferentes, dois verdes, 11 nomes no anel branco e a placa do Km 0. Junto, o armazém do artesanato com letreiro, 12 casarões da Rua da Aurora e a calçada da Marquês de Olinda (`city_details/rose.rs`, `hall.rs`). Dados em `data/staging/marco_zero`.
 - A pessoa caminhando não entra mais no chão: o corpo se apoia no asfalto, nas calçadas e nos pisos, desenhados de 33 a 70 cm acima do relevo (`earth-core::collision::pavement`).
 - A sombra das nuvens desliza com o vento. Antes ficava parada 4 segundos e pulava, e parecia que as sombras dos prédios se mexiam (`layers/clouds/shadow_pass.rs`).
 - O programa não espera mais a placa de vídeo a cada quadro. Um medidor de tempo temporário das nuvens tinha entrado por engano (`renderer.rs`).
