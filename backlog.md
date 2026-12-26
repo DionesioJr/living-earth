@@ -9,6 +9,112 @@
 
 Última atualização: 25/12/2026, 17h.
 
+## Checklist do ultrarrealismo
+
+Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que ainda caiba acabamento. **Em andamento**: uma tarefa está fazendo. Mapeado: já tem item e espera a vez. **Novo**: não estava mapeado e aguarda o usuário escolher. Atualizar a cada entrega.
+
+### 1. Relevo e chão
+
+| O que | Situação | Item |
+|---|---|---|
+| Relevo real, sem a altura dos prédios | **Pronto** |  |
+| Cor real do chão por satélite, com textura de perto | **Pronto** |  |
+| Areia da praia na cor real | **Pronto** |  |
+| Relevo que não enterra prédios nem guarda morro falso | Mapeado | 63 |
+| Manchas do chão entre prédios próximos | Mapeado | 33 |
+| Muros, quintais e terrenos baldios | **Novo** | 66 |
+| Barrancos, encostas e escadarias dos morros | **Novo** | 74 |
+
+### 2. Água
+
+| O que | Situação | Item |
+|---|---|---|
+| Maré real | **Pronto** |  |
+| Ondas pelo vento da previsão, espuma e água rasa transparente | **Pronto** |  |
+| Porto e rios planos, no nível da maré | **Pronto** |  |
+| Ondas com relevo de verdade perto da câmera e água acima de 4 m | Mapeado | 52 |
+| Cor real do mar do Recife e ondas quebrando nos recifes | Mapeado | 39 |
+| Margem dos rios com muro de cais fora do centro | Mapeado | 42 |
+
+### 3. Ruas
+
+| O que | Situação | Item |
+|---|---|---|
+| Ruas com faixas, sentido e nome | **Pronto** |  |
+| Setas só onde existem na fonte | **Pronto** |  |
+| Ruas do centro como são: piso da Aurora, pedra, ciclofaixa, calçada portuguesa, trilhos do bonde | Mapeado | 62 |
+| Pontes e viadutos com altura e pilares fora do centro | Mapeado | 40 |
+| Piso real de cada rua | **Novo** | 64 |
+| Desgaste do asfalto e das calçadas | **Novo** | 65 |
+| Metrô e trens | **Novo** | 67 |
+
+### 4. Prédios e casas
+
+| O que | Situação | Item |
+|---|---|---|
+| Forma e lugar reais de 1,7 milhão de prédios | **Pronto** |  |
+| Marco Zero e Rua do Bom Jesus, prédio a prédio | **Pronto** |  |
+| Altura e tipo de casa em toda a região | **Em andamento** | 53 |
+| Fachadas com profundidade e materiais reais | **Em andamento** | 59 |
+| Novotel: conferir medidas e dar material às paredes | Mapeado | 54 |
+| Vitarella e grandes indústrias com altura e detalhe | Mapeado | 55 |
+| Casario do centro: cores e tipos casa a casa | Mapeado | 50 |
+| Telhados com forma nos armazéns e galpões | Mapeado | 41 |
+| Letreiros de lojas | **Novo** | 68 |
+| Topo dos prédios: caixa d'água, antenas, ar-condicionado e painéis solares | **Novo** | 72 |
+
+### 5. Vegetação
+
+| O que | Situação | Item |
+|---|---|---|
+| Árvores com folhas e cascas reais, vento e palmeiras no lugar certo | **Pronto** |  |
+| Mangue | **Pronto** |  |
+| Capim, arbustos, flores e árvores melhores de perto | **Em andamento** | 56 |
+| Árvores que não cobrem calçadas e praças | Mapeado | 44 |
+
+### 6. Objetos da cidade
+
+| O que | Situação | Item |
+|---|---|---|
+| Praças e parques: pisos, quadras, parquinhos e monumentos | **Pronto** |  |
+| Postes alinhados, fios, placas, faixas de pedestres e lixeiras | **Em andamento** | 46 e 51 |
+| Bancos, lixeiras e trilhas que faltam nas praças | Mapeado | 45 |
+| Barcos parados no porto e nas praias (depende de um sim do usuário) | **Novo** | 70 |
+| Quiosques, barracas e guarda-sóis da orla | **Novo** | 73 |
+
+### 7. Céu e clima
+
+| O que | Situação | Item |
+|---|---|---|
+| Sol, Lua, estrelas e atmosfera na posição e hora reais | **Pronto** |  |
+| Neve e gelo atuais | **Pronto** |  |
+| Nuvens com volume, alturas e vento reais | **Em andamento** | 60 |
+| Chuva e chão molhado | **Novo** | 69 |
+
+### 8. Luz
+
+| O que | Situação | Item |
+|---|---|---|
+| Sombras do Sol real e cantos mais escuros | **Pronto** |  |
+| Janelas e postes acesos à noite | **Pronto** |  |
+| Luz natural igual em tudo, exposição do olho, névoa em camadas e raios de Sol | Mapeado | 57 |
+
+### 9. Sensação de estar lá
+
+| O que | Situação | Item |
+|---|---|---|
+| Câmera que não atravessa prédios | **Pronto** | 49, falta o usuário experimentar |
+| Painel de qualidade e desempenho | **Em andamento** | 58 |
+| Som do mar, do vento, da chuva e dos pássaros | **Novo** | 71 |
+
+### 10. Conferência com o real
+
+| O que | Situação | Item |
+|---|---|---|
+| Primeira comparação de seis ruas do centro com o Street View | **Pronto** |  |
+| Comparação de cada rua nova ou corrigida | Mapeado | 61 |
+| Fotos do usuário e do Mapillary como referência | Mapeado | 47 |
+
 ## Em andamento agora
 
 | Item | Conta | Sessão | Feito | Falta |
@@ -52,6 +158,9 @@
 | 69 | Chuva e chão molhado, com a precipitação que a previsão da NOAA já traz (`pipelines/weather/update.py`) | **Proposto** em 26/12/2026, aguardando o usuário escolher |
 | 70 | Barcos, navios e jangadas parados no porto e nas praias. Veículos estão fora por decisão do usuário (item 48): só com um sim dele | **Proposto** em 26/12/2026, aguardando o usuário escolher |
 | 71 | Som ambiente: mar, vento, chuva e pássaros | **Proposto** em 26/12/2026, aguardando o usuário escolher |
+| 72 | Topo dos prédios: caixa d'água, casa de máquinas, antenas, ar-condicionado e painéis solares, ilustrativos | **Proposto** em 26/12/2026, aguardando o usuário escolher |
+| 73 | Quiosques, barracas e guarda-sóis da orla, em posição com fonte onde existir | **Proposto** em 26/12/2026, aguardando o usuário escolher |
+| 74 | Barrancos, muros de arrimo e escadarias dos morros do Recife | **Proposto** em 26/12/2026, aguardando o usuário escolher |
 | 51 | Posição dos postes: o ponto da Prefeitura varia alguns metros (42% na pista desenhada, 5% dentro de prédios, sem desvio geral), e a correção poste a poste os deixou no meio da calçada. Tratar cada rua como um conjunto. Pedido em 25/12/2026 | **Em andamento** |
 | 46 | Mobiliário das ruas do Recife inteiro: postes, fiação, placas, faixas de pedestres, cones e lixeiras. Postes: 90.275 pontos da Prefeitura (os do centro já entram no item 44). Fiação: conferir se o campo `barrament0` liga um poste ao outro. Placas: o OpenStreetMap só tem 7, então procurar outra fonte, como as placas detectadas do Mapillary. Faixas de pedestres e lixeiras: OpenStreetMap e Prefeitura. Cones: não serão desenhados, porque nenhuma fonte tem a posição. Decidido pelo usuário em 25/12/2026. Pedido em 25/12/2026 | **Em andamento** |
 | 47 | Referência visual das ruas. O usuário autorizou em 25/12/2026 usar as fotos de `screenshot/coordinates` e consultar o Google Maps só para ver como o lugar é: imagem, textura, medida e posição do Google não entram no programa. Mapillary: comparar fotos reais de rua do Recife com o mapa, incluindo as árvores, e listar as diferenças. As fotos servem só para comparar e não entram no programa, decidido pelo usuário em 25/12/2026. A licença das fotos é CC BY-SA | **Aguardando** a chave gratuita de acesso do Mapillary, que exige conta do usuário |
