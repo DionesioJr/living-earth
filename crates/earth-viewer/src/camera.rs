@@ -13,6 +13,7 @@ use earth_core::geodesy::{Geodetic, wrap_longitude};
 use earth_core::solar::{Body, SolarSystem};
 use glam::DVec3;
 
+use crate::car::{CarView, Ride};
 use crate::walker::{Motion, Walker};
 pub use arrival::Sight;
 use flight::Flight;
@@ -49,11 +50,14 @@ pub enum CameraMode {
     Free,
     Ground,
     Helicopter,
+    Car,
 }
 
 #[derive(Clone)]
 pub struct Camera {
     walker: Option<Walker>,
+    ride: Option<Ride>,
+    car_view: CarView,
     view: View,
     target_range: f64,
     ground: Option<f64>,
@@ -68,6 +72,8 @@ impl Camera {
     pub fn new(latitude: f64, longitude: f64, altitude: f64, tilt: f64, heading: f64) -> Self {
         let mut camera = Self {
             walker: None,
+            ride: None,
+            car_view: CarView::default(),
             view: View {
                 body: Body::Earth,
                 latitude: latitude.clamp(-90.0, 90.0),
@@ -101,6 +107,7 @@ impl Camera {
 
     pub fn mode(&self) -> CameraMode {
         match self.walker {
+            _ if self.ride.is_some() => CameraMode::Car,
             None => CameraMode::Orbit,
             Some(walker) if walker.helicopter.is_some() => CameraMode::Helicopter,
             Some(walker) if walker.is_grounded => CameraMode::Ground,
@@ -109,7 +116,9 @@ impl Camera {
     }
 
     pub fn walking_speed(&self, surface: f64) -> Option<f64> {
-        self.walker.map(|walker| walker.speed(surface))
+        self.walker
+            .filter(|_| self.ride.is_none())
+            .map(|walker| walker.speed(surface))
     }
 
     pub fn update(&mut self, seconds: f64, ground: f64, surface: f64, motion: Motion) {
@@ -166,6 +175,9 @@ impl Camera {
     }
 
     pub fn pose(&self, system: &SolarSystem, height_below: impl Fn(f64, f64) -> f64) -> Pose {
+        if let Some(pose) = self.ride.and_then(|ride| ride.pose()) {
+            return pose;
+        }
         if let Some(walker) = &self.walker {
             return walker.pose(height_below(walker.latitude, walker.longitude));
         }

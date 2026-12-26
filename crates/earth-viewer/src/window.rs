@@ -233,7 +233,8 @@ impl App {
         }
         if button == MouseButton::Left && self.viewer.click_button() {
             self.clicked = None;
-            if self.viewer.camera.mode() == CameraMode::Ground {
+            let mode = self.viewer.camera.mode();
+            if matches!(mode, CameraMode::Ground | CameraMode::Car) {
                 self.take_mouse();
             }
             return;
@@ -337,6 +338,7 @@ impl App {
             Key::Named(NamedKey::Enter) => viewer.toggle_walking(),
             Key::Named(NamedKey::Tab) => viewer.open_main_menu(),
             Key::Named(NamedKey::F9) => viewer.toggle_settings(),
+            Key::Named(NamedKey::F10) => viewer.toggle_driving(),
             Key::Named(NamedKey::Space) => viewer.camera.toggle_helicopter_motion(),
             Key::Named(NamedKey::Backspace) => viewer.perform(Action::Reset),
             Key::Named(NamedKey::F1) => viewer.perform(Action::ToggleCredits),
@@ -367,7 +369,7 @@ impl App {
                 "t" => viewer.travel_to(Body::Earth),
                 "u" => viewer.perform(Action::ToggleStreets),
                 "y" => viewer.perform(Action::ToggleVegetation),
-                "v" => viewer.show_system(),
+                "v" => viewer.switch_view(),
                 "x" => viewer.perform(Action::ToggleShadows),
                 "+" | "=" => viewer.zoom_at_centre(1.0),
                 "-" | "_" => viewer.zoom_at_centre(-1.0),

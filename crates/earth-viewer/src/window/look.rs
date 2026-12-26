@@ -78,6 +78,7 @@ impl App {
         let keys = &mut self.viewer.keys;
         match event.physical_key {
             PhysicalKey::Code(KeyCode::KeyW) => keys.forward = is_down,
+            PhysicalKey::Code(KeyCode::Space) => keys.hand_brake = is_down,
             PhysicalKey::Code(KeyCode::KeyS) => keys.back = is_down,
             PhysicalKey::Code(KeyCode::KeyA) => keys.left = is_down,
             PhysicalKey::Code(KeyCode::KeyD) => keys.right = is_down,

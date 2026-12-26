@@ -3,6 +3,7 @@ pub mod buildings;
 pub mod city_details;
 pub mod collision;
 pub mod data_file;
+pub mod driving;
 pub mod geodesy;
 pub mod ground_color;
 pub mod ground_cover;

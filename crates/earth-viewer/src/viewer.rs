@@ -1,3 +1,5 @@
+mod car_hud;
+mod driving;
 mod heights;
 mod hud;
 mod icons;
@@ -133,6 +135,7 @@ pub struct Keys {
     pub turn_up: bool,
     pub turn_down: bool,
     pub control: bool,
+    pub hand_brake: bool,
 }
 
 pub struct Viewer {
@@ -180,6 +183,7 @@ pub struct Viewer {
     streets: TileStream<StreetStore>,
     vegetation: TileStream<VegetationStore>,
     meadow: Meadow,
+    garage: driving::Garage,
     world_names: WorldNames,
     known_places: KnownPlaces,
     search: PlaceSearch,
@@ -311,6 +315,7 @@ impl Viewer {
             regions: folders.regions.clone(),
             details: details_folder.clone(),
         };
+        let garage = driving::Garage::open(&folders.regions)?;
         let loader = Loader::start(folders, store, water.atlas.clone());
         let colors = loader.ground_color();
         let meadow = Meadow::start(&meadow_folders, ground.clone(), colors, water.atlas.clone())
@@ -361,6 +366,7 @@ impl Viewer {
             streets: TileStream::start(streets, ground.clone()),
             vegetation: TileStream::start(vegetation, ground),
             meadow,
+            garage,
             world_names,
             search: PlaceSearch::start(folders_places, landmarks.clone()),
             known_places: KnownPlaces::start(landmarks),
@@ -439,7 +445,8 @@ impl Viewer {
             CameraMode::Orbit => CameraMode::Free,
             CameraMode::Free => CameraMode::Ground,
             CameraMode::Ground => CameraMode::Helicopter,
-            CameraMode::Helicopter => CameraMode::Orbit,
+            CameraMode::Helicopter => CameraMode::Car,
+            CameraMode::Car => CameraMode::Orbit,
         });
     }
 
@@ -650,7 +657,9 @@ impl Viewer {
         self.viewport = Viewport { width, height };
         self.steer_with_arrows(seconds);
         self.change_camera(|camera, scene| camera.animate(seconds, scene));
-        if let Some(mut walker) = self.camera.flying_walker() {
+        let is_driving = self.camera.mode() == CameraMode::Car;
+        if is_driving {
+        } else if let Some(mut walker) = self.camera.flying_walker() {
             walker.fly_helicopter(seconds, self.keys.motion(), |latitude, longitude| {
                 self.surface_below(latitude, longitude)
             });
@@ -668,7 +677,11 @@ impl Viewer {
             let world = self
                 .solids
                 .world(self.camera.focus(), shown, self.exaggeration);
-            self.change_camera(|camera, scene| camera.collide(&world, seconds, scene));
+            if is_driving {
+                self.drive(seconds, &world);
+            } else {
+                self.change_camera(|camera, scene| camera.collide(&world, seconds, scene));
+            }
         }
         let pose = self.camera.pose(&system, |latitude, longitude| {
             self.floor_below(latitude, longitude)
@@ -886,6 +899,7 @@ impl Viewer {
             + self.streets.pending()
             + self.vegetation.pending()
             + self.meadow.pending()
+            + self.arriving()
             + usize::from(self.world_names.is_loading())
             + usize::from(self.known_places.is_loading())
             + usize::from(self.search.is_loading())
@@ -972,6 +986,7 @@ impl Viewer {
             reach,
         });
         let (shows_facades, facade_reach) = self.facade_detail();
+        let car = self.car_scene(&pose, &environment);
         let ground = self.ground_rings.frame(eye);
         if let Some(problem) = self.ground_rings.problem.take() {
             self.problem = Some(problem);
@@ -1014,6 +1029,7 @@ impl Viewer {
                 near: self.near_facades.view(pose.eye),
             },
             vegetation: self.vegetation.drawn().collect(),
+            car: car.as_ref(),
             plants: PlantView {
                 chunks: self.meadow.chunks(),
                 carpets: self.meadow.carpets(),

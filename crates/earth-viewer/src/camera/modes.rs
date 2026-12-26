@@ -2,12 +2,18 @@ use earth_core::geodesy::{Geodetic, intersect_ellipsoid};
 use earth_core::solar::Body;
 
 use super::{Camera, CameraMode, MAX_TILT_DEG, MIN_EARTH_RANGE_M, Pose, View, map};
+use crate::car::{Arrival, CarView, Driving, Ride, Stage};
 use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, Helicopter, STARTING_PITCH_DEG};
 use crate::places::{EyeHeight, Place};
 use crate::walker::Walker;
 
 impl Camera {
     pub fn enter_mode(&mut self, mode: CameraMode, pose: &Pose, ground: f64) {
+        if mode == CameraMode::Car {
+            self.enter_car(pose, ground);
+            return;
+        }
+        self.ride = None;
         match mode {
             CameraMode::Orbit => self.enter_orbit(pose, ground),
             CameraMode::Free => self.enter_free(pose),
@@ -29,11 +35,77 @@ impl Camera {
                 self.take_off(Helicopter::new(DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H));
                 self.look_ahead();
             }
+            CameraMode::Car => {}
         }
+    }
+
+    fn enter_car(&mut self, pose: &Pose, ground: f64) {
+        let from = self.mode();
+        let (latitude, longitude) = match self.walker {
+            Some(_) => (pose.geodetic.latitude_deg, pose.geodetic.longitude_deg),
+            None => self.focus(),
+        };
+        self.enter_free(pose);
+        self.forget_position();
+        if let Some(walker) = &mut self.walker {
+            walker.stand_at(latitude, longitude, ground);
+            let heading_deg = walker.heading;
+            self.start_car(latitude, longitude, heading_deg, from);
+        }
+    }
+
+    pub fn start_car(&mut self, latitude: f64, longitude: f64, heading_deg: f64, from: CameraMode) {
+        let arrival = Arrival {
+            latitude,
+            longitude,
+            heading_deg,
+            from,
+            frames: 0,
+        };
+        self.ride = Some(Ride::arriving(arrival, self.car_view));
+    }
+
+    pub fn ride(&self) -> Option<&Ride> {
+        self.ride.as_ref()
+    }
+
+    pub fn ride_mut(&mut self) -> Option<&mut Ride> {
+        self.ride.as_mut()
+    }
+
+    pub fn set_car_view(&mut self, view: CarView) {
+        self.car_view = view;
+        if let Some(ride) = &mut self.ride {
+            ride.view = view;
+        }
+    }
+
+    pub fn switch_car_view(&mut self) {
+        if let Some(ride) = &mut self.ride {
+            ride.switch_view();
+            self.car_view = ride.view;
+        }
+    }
+
+    pub fn carry(&mut self, driving: Driving) {
+        if let Some(walker) = &mut self.walker {
+            walker.stand_at(driving.latitude, driving.longitude, driving.car.height);
+            walker.heading = driving.car.heading.to_degrees();
+            walker.pitch = 0.0;
+        }
+        self.earth_focus = (driving.latitude, driving.longitude);
+        if let Some(ride) = &mut self.ride {
+            ride.stage = Stage::Driving(driving);
+        }
+    }
+
+    pub fn leave_car(&mut self) {
+        self.ride = None;
     }
 
     pub fn place_walker(&mut self, eye: Geodetic, heading: f64, pitch: f64) {
         self.forget_position();
+        self.ride = None;
         self.walker = Some(Walker::new(eye, heading, pitch));
     }
 
@@ -144,6 +216,7 @@ impl Camera {
         let mut walker = Walker::new(eye, place.heading(), place.pitch);
         walker.height_above_surface = offset;
         self.flight = None;
+        self.ride = None;
         self.map = map::State::default();
         self.forget_position();
         self.follow(walker);
