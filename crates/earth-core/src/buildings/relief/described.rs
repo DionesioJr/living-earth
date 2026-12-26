@@ -4,7 +4,7 @@ use super::plan::{Head, JOINERY, Opening, Paint, Plan, STONE, TRIM, linear};
 use super::walls::ReliefWall;
 
 pub(super) fn lay_out(plan: &mut Plan, wall: &ReliefWall, styles: &StyleBook) {
-    let style = styles.get(((wall.data() >> 3) & 63) as u16);
+    let style = styles.get(((wall.data() >> 3) & 127) as u16);
     let height = wall.height_m();
     let length = wall.length_m();
     let parapet = style.parapet_m as f32;

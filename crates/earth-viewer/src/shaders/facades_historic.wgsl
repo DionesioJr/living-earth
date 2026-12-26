@@ -8,7 +8,7 @@ struct FacadeStyle {
     floors: array<vec4<f32>, 20>,
 }
 
-@group(1) @binding(3) var<uniform> facade_styles: array<FacadeStyle, 64>;
+@group(1) @binding(3) var<uniform> facade_styles: array<FacadeStyle, 128>;
 
 const PILASTERS: u32 = 1u;
 const RUSTICATION: u32 = 2u;

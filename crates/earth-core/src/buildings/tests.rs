@@ -291,3 +291,15 @@ fn old_houses_get_clay_roofs_and_their_own_windows() {
         FacadeKind::Described
     );
 }
+
+#[test]
+fn last_style_survives_packing_and_the_styles_fit_a_uniform_buffer() {
+    let (_, content) = courtyard();
+    let mut facade = Facade::of(&content.buildings[0], 300.0);
+    facade.kind = FacadeKind::Described;
+    facade.style = MOST_STYLES as u16 - 1;
+    facade.seed = u32::MAX;
+    assert_eq!(facade.packed() & 7, FacadeKind::Described as u16);
+    assert_eq!((facade.packed() >> 3) & 127, facade.style);
+    assert!(MOST_STYLES * size_of::<StyleRecord>() <= 65_536);
+}

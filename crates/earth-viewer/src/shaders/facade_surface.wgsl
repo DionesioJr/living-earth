@@ -58,8 +58,8 @@ fn wall_of(at: vec2<f32>, footprint: vec2<f32>, length_m: f32, height_m: f32, da
     wall.length_m = length_m;
     wall.height_m = height_m;
     wall.floor_m = height_m / f32(max((data >> 3u) & 127u, 1u));
-    wall.style = (data >> 3u) & 63u;
-    wall.seed = hashed(select(data >> 10u, data >> 9u, wall.kind == DESCRIBED) + wall.kind * 128u);
+    wall.style = (data >> 3u) & 127u;
+    wall.seed = hashed((data >> 10u) + wall.kind * 128u);
     wall.id = id;
     wall.has_real_color = color.a;
     wall.lights = lights;

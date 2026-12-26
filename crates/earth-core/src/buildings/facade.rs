@@ -91,7 +91,7 @@ impl Facade {
         if self.kind == FacadeKind::Described {
             return (FacadeKind::Described as u16)
                 | (self.style << 3)
-                | (((self.seed >> 8) as u16 & 127) << 9);
+                | (((self.seed >> 8) as u16 & 63) << 10);
         }
         (self.kind as u16) | ((self.floors as u16) << 3) | (((self.seed >> 8) as u16 & 63) << 10)
     }

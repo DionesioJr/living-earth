@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::{HouseBook, SurfaceColor};
 
-pub const MOST_STYLES: usize = 64;
+pub const MOST_STYLES: usize = 128;
 pub const MOST_STYLE_FLOORS: usize = 10;
 const GENERIC_FLOORS: u16 = 10;
 const TALLEST_ORNATE_FLOORS: u16 = 6;
