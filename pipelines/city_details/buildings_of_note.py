@@ -6,18 +6,23 @@ import json
 import os
 from pathlib import Path
 
-from buildings_of_note_recife import ATTRIBUTION, PHOTOS, buildings, styles
+import buildings_of_note_jaboatao as jaboatao
+import buildings_of_note_recife as recife
 
 DATA = Path(os.environ.get("EARTH_BUILDINGS_OF_NOTE") or Path(__file__).resolve().parents[2] / "data")
-REGIONS = {"recife": (ATTRIBUTION, PHOTOS, styles, buildings)}
+REGIONS = {"recife": (recife, jaboatao)}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera a tabela dos prédios descritos um a um.")
     parser.add_argument("--region", choices=REGIONS, required=True)
     region = parser.parse_args().region
-    attribution, photos, region_styles, region_buildings = REGIONS[region]
-    found_styles, found_buildings = region_styles(), region_buildings()
+    attribution = ". ".join(part.ATTRIBUTION for part in REGIONS[region])
+    photos, found_styles, found_buildings = [], {}, {}
+    for part in REGIONS[region]:
+        photos += part.PHOTOS
+        found_styles |= part.styles()
+        found_buildings |= part.buildings()
     used = {entry["style"] for entry in found_buildings.values() if "style" in entry}
     used |= {front["style"] for entry in found_buildings.values() for front in entry.get("fronts", [])}
     if missing := used - found_styles.keys():

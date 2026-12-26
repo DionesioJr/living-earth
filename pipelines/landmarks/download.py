@@ -53,6 +53,9 @@ def build_query(bounds: tuple[float, float, float, float]) -> str:
   nwr["name"]["shop"];
   nwr["name"]["leisure"~"^(park|stadium)$"];
   nwr["name"]["place"="square"];
+  nwr["name"]["landuse"="industrial"]["wikidata"];
+  nwr["name"]["man_made"="works"]["wikidata"];
+  way["name"]["landuse"="industrial"](if: length() > 800);
 );
 out tags center qt;"""
 

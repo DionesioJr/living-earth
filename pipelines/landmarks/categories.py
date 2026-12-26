@@ -46,6 +46,7 @@ CHURCH_NAME = re.compile(
     r"\b(igreja|paroquia|capela|matriz|catedral|basilica|santuario|mosteiro|convento|sinagoga|mesquita|templo|"
     r"terreiro|centro espirita|assembleia de deus|salao do reino)\b"
 )
+INDUSTRIAL_DISTRICT = re.compile(r"\b(distrito|polo|zona|condominio|loteamento|parque|complexo|area) (industrial|empresarial|logistic\w+)\b")
 MALL_NAME = re.compile(r"\b(shopping|mall|galeria|center|centro comercial|plaza)\b")
 RESIDENCE_NAME = re.compile(r"\b(condominio|condomi nio|residencial|edificio|ed|empresarial|apartamentos?|flat)\b")
 
@@ -83,6 +84,10 @@ def popular_name(tags: dict[str, str]) -> str:
     return portuguese if "marco zero" in normalize(portuguese) else tags.get("name", "")
 
 
+def is_industrial(tags: dict[str, str]) -> bool:
+    return tags.get("landuse") == "industrial" or tags.get("man_made") == "works"
+
+
 def openstreetmap_kind(tags: dict[str, str]) -> str | None:
     amenity, tourism, shop = tags.get("amenity"), tags.get("tourism"), tags.get("shop")
     historic, plain = tags.get("historic"), normalize(tags.get("name", ""))
@@ -115,4 +120,6 @@ def openstreetmap_kind(tags: dict[str, str]) -> str | None:
         return "restaurant"
     if amenity == "pharmacy" or shop and shop not in ("vacant", "no"):
         return "shop"
+    if is_industrial(tags):
+        return None if INDUSTRIAL_DISTRICT.search(plain) else "landmark"
     return "landmark" if tourism == "artwork" and is_noted else None
