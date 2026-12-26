@@ -89,7 +89,7 @@ choice!(Clouds {
 choice!(Facades {
     Off => "off", "desligadas";
     Simple => "simple", "só fachadas";
-    Complete => "complete", "com interiores";
+    Complete => "complete", "com relevo e interiores";
 });
 
 choice!(Names {

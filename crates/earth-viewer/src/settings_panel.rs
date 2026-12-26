@@ -186,9 +186,10 @@ impl Setting {
             | Self::View
             | Self::Shadows
             | Self::Clouds
+            | Self::Facades
             | Self::Trees
             | Self::Plants => "pesado",
-            Self::Occlusion | Self::PhysicalSky | Self::Sea | Self::Facades => "médio",
+            Self::Occlusion | Self::PhysicalSky | Self::Sea => "médio",
             _ => "leve",
         }
     }
@@ -224,7 +225,7 @@ impl Setting {
                 "Quantidade e distância do capim, dos arbustos e das plantas rasteiras."
             }
             Self::Facades => {
-                "Janelas e portas desenhadas nos prédios. São ilustrativas: a fachada real é desconhecida."
+                "Janelas, portas e sacadas com profundidade perto da câmera. São ilustrativas: a fachada real é desconhecida."
             }
             Self::Names => {
                 "Principais: cidades, mar, rios e pontos conhecidos. Todos: também ruas e bairros."

@@ -5,6 +5,7 @@ mod houses;
 mod mesh;
 mod notes;
 mod outline;
+mod relief;
 mod roofs;
 mod runs;
 mod store;
@@ -15,6 +16,7 @@ pub use heritage::Heritage;
 pub use houses::{HouseBook, HouseType};
 pub use mesh::{BuildingDetail, BuildingMesh, BuildingVertex};
 pub use notes::{Design, Notes};
+pub use relief::{ReliefLimits, ReliefMesh, ReliefVertex, ReliefWall, WallSet};
 pub use store::{
     Building, BuildingMetadata, BuildingStore, BuildingTile, ColorMetadata, SurfaceColor,
 };

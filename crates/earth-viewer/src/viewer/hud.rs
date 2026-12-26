@@ -563,7 +563,7 @@ impl Viewer {
         }
         if self.facade_detail().0 && self.buildings.drawn().next().is_some() {
             credits.push("Fachadas: interior adaptado de three.js (MIT)".to_owned());
-            credits.push("Materiais das fachadas: ambientCG (CC0)".to_owned());
+            credits.push("Materiais das fachadas: ambientCG (CC0), PaintedPlaster017, Tiles132A, CorrugatedSteel005, Bricks059, Concrete034 e Wood049".to_owned());
             credits.push("Tipos de casa: desenhados a partir de fotos de D. M. de Andrade, LeRoc, chivunck, Paty Lavir e Rene Tigre (CC BY e CC BY-SA)".to_owned());
             credits.extend(
                 self.buildings

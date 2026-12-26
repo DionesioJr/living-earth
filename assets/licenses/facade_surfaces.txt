@@ -1,0 +1,4 @@
+Texturas de parede em assets/facades/pbr, geradas por pipelines/facade_materials/build.py
+(cor normalizada, normal, rugosidade e oclusão, 512x512) a partir do ambientCG (https://ambientcg.com):
+PaintedPlaster017, Tiles132A, CorrugatedSteel005, Bricks059, Concrete034 e Wood049.
+Licença: Creative Commons CC0 1.0 Universal, https://docs.ambientcg.com/license/

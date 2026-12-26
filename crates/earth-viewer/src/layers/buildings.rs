@@ -1,8 +1,12 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use bytemuck::{Pod, Zeroable};
-use earth_core::buildings::{BuildingMesh, BuildingVertex};
+use earth_core::buildings::{BuildingMesh, BuildingVertex, ReliefVertex, WallSet};
 use glam::{DVec3, Vec3};
 
 use super::facades::{FacadeView, Facades};
+use super::near_facades::NearView;
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
 
@@ -14,9 +18,22 @@ struct BlockInstance {
     east: Vec3,
     north: Vec3,
     up: Vec3,
+    near_reach: f32,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct NearInstance {
+    offset: Vec3,
+    up: Vec3,
+    reach: f32,
+}
+
+static BLOCKS: AtomicU64 = AtomicU64::new(1);
+
 pub struct BuildingBlock {
+    pub id: u64,
+    pub walls: Option<Arc<WallSet>>,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     index_count: u32,
@@ -27,6 +44,8 @@ pub struct BuildingBlock {
 
 pub struct BuildingLayer {
     pipeline: wgpu::RenderPipeline,
+    near_pipeline: wgpu::RenderPipeline,
+    casts: bool,
     facades: Facades,
 }
 
@@ -34,6 +53,8 @@ impl BuildingBlock {
     pub fn upload(gpu: &Gpu, mesh: &BuildingMesh) -> Option<Self> {
         let [east, north, up] = mesh.axes;
         (!mesh.indices.is_empty()).then(|| Self {
+            id: BLOCKS.fetch_add(1, Ordering::Relaxed),
+            walls: None,
             vertices: gpu.vertex_buffer(&mesh.vertices),
             indices: gpu.index_buffer(&mesh.indices),
             index_count: mesh.indices.len() as u32,
@@ -44,7 +65,8 @@ impl BuildingBlock {
     }
 
     pub fn bytes(&self) -> u64 {
-        self.vertices.size() + self.indices.size()
+        let walls = self.walls.as_ref().map_or(0, |walls| walls.bytes());
+        self.vertices.size() + self.indices.size() + walls
     }
 
     pub fn triangle_count(&self) -> usize {
@@ -59,15 +81,54 @@ impl BuildingLayer {
             0 => Snorm16x4, 1 => Snorm8x4, 7 => Unorm8x4, 8 => Uint16x4
         ];
         let block_attributes = wgpu::vertex_attr_array![
-            2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3
+            2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3,
+            9 => Float32
         ];
+        let near_attributes = wgpu::vertex_attr_array![
+            0 => Float32x3, 1 => Snorm8x4, 2 => Snorm8x4, 3 => Float32x2, 4 => Float32,
+            5 => Float32x4, 6 => Uint32x4, 7 => Unorm8x4, 8 => Unorm8x4
+        ];
+        let near_instance =
+            wgpu::vertex_attr_array![9 => Float32x3, 10 => Float32x3, 11 => Float32];
+        let near_source = if factory.casts {
+            include_str!("../shaders/facade_relief_shadow.wgsl")
+        } else {
+            concat!(
+                include_str!("../shaders/facades.wgsl"),
+                include_str!("../shaders/facades_historic.wgsl"),
+                include_str!("../shaders/facades_house.wgsl"),
+                include_str!("../shaders/facade_surface.wgsl"),
+                include_str!("../shaders/facade_relief.wgsl")
+            )
+        };
+        let near_pipeline = factory.build_with(
+            PipelineSpec {
+                source: near_source,
+                uses_tiles: false,
+                buffers: &[
+                    Some(vertex_layout::<ReliefVertex>(&near_attributes)),
+                    Some(instance_layout::<NearInstance>(&near_instance)),
+                ],
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: Some(wgpu::Face::Back),
+                surface: if factory.casts {
+                    SurfaceKind::Opaque
+                } else {
+                    SurfaceKind::Cutout
+                },
+            },
+            &facades.layout,
+        );
         Self {
+            near_pipeline,
+            casts: factory.casts,
             pipeline: factory.build_with(
                 PipelineSpec {
                     source: concat!(
                         include_str!("../shaders/facades.wgsl"),
                         include_str!("../shaders/facades_historic.wgsl"),
                         include_str!("../shaders/facades_house.wgsl"),
+                        include_str!("../shaders/facade_surface.wgsl"),
                         include_str!("../shaders/buildings.wgsl")
                     ),
                     uses_tiles: false,
@@ -93,7 +154,7 @@ impl BuildingLayer {
         blocks: &[&BuildingBlock],
         view: FacadeView<'_>,
     ) {
-        if blocks.is_empty() {
+        if blocks.is_empty() && view.near.is_none() {
             return;
         }
         let instances: Vec<BlockInstance> = blocks
@@ -104,9 +165,21 @@ impl BuildingLayer {
                 east: block.axes[0],
                 north: block.axes[1],
                 up: block.axes[2],
+                near_reach: view
+                    .near
+                    .filter(|near| near.mesh.blocks.contains(&block.id))
+                    .map_or(0.0, |near| near.reach_m),
             })
             .collect();
+        let near = view.near;
         self.facades.prepare(gpu, view);
+        pass.set_bind_group(1, &self.facades.group, &[]);
+        if let Some(near) = near {
+            self.draw_near(gpu, pass, eye, near);
+        }
+        if blocks.is_empty() {
+            return;
+        }
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(1, &self.facades.group, &[]);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&instances).slice(..));
@@ -114,6 +187,25 @@ impl BuildingLayer {
             pass.set_vertex_buffer(0, block.vertices.slice(..));
             pass.set_index_buffer(block.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..block.index_count, 0, index..index + 1);
+        }
+    }
+
+    fn draw_near(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass, eye: DVec3, near: NearView<'_>) {
+        let Some(vertices) = &near.mesh.vertices else {
+            return;
+        };
+        let instance = NearInstance {
+            offset: (near.mesh.origin - eye).as_vec3(),
+            up: near.mesh.origin.normalize().as_vec3(),
+            reach: near.reach_m,
+        };
+        pass.set_pipeline(&self.near_pipeline);
+        pass.set_vertex_buffer(0, vertices.slice(..));
+        pass.set_vertex_buffer(1, gpu.vertex_buffer(&[instance]).slice(..));
+        let inner = near.mesh.indices.as_ref().filter(|_| !self.casts);
+        for (indices, count) in inner.into_iter().chain(&near.mesh.casting) {
+            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..*count, 0, 0..1);
         }
     }
 }

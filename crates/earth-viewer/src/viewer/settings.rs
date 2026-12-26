@@ -3,6 +3,7 @@ use glam::DVec3;
 
 use super::{Rect, Viewer};
 use crate::layers::clouds::CloudDetail;
+use crate::layers::facade_quality::{FacadeLevel, FacadeQuality};
 use crate::layers::vegetation::TreeCluster;
 use crate::menu::{Menu, MenuKind, MenuState};
 use crate::quality::{Quality, Wanted};
@@ -432,6 +433,13 @@ impl Viewer {
             Facades::Off => (false, self.quality.reach()),
             Facades::Simple => (true, NO_INTERIOR_REACH),
             Facades::Complete => (true, self.quality.reach()),
+        }
+    }
+
+    pub(super) fn facade_quality(&self, reach: f64) -> FacadeQuality {
+        match self.settings.current.graphics.facades {
+            Facades::Complete => FacadeQuality::for_reach(reach),
+            Facades::Off | Facades::Simple => FacadeQuality::of(FacadeLevel::Simple, reach),
         }
     }
 }

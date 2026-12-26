@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use earth_core::buildings::{BuildingDetail, BuildingMesh};
+use earth_core::buildings::{BuildingDetail, BuildingMesh, WallSet};
 use earth_core::data_file::DataError;
 use earth_core::tile::TileId;
 
@@ -9,6 +10,7 @@ use crate::remarkable::CityBuildings;
 use crate::renderer::Gpu;
 use crate::tile_stream::TileSource;
 
+const DETAILS_WITH_WALLS: usize = 2;
 const REACHES_M: [f64; 5] = [600.0, 2_500.0, 5_000.0, 9_000.0, 20_000.0];
 const DETAILS: [BuildingDetail; 5] = [
     BuildingDetail::FULL,
@@ -86,6 +88,12 @@ impl TileSource for CityBuildings {
             self.style_book(),
             ground_m,
         );
-        Ok(BuildingBlock::upload(gpu, &mesh))
+        let mut block = BuildingBlock::upload(gpu, &mesh);
+        if detail < DETAILS_WITH_WALLS
+            && let Some(block) = &mut block
+        {
+            block.walls = Some(Arc::new(WallSet::of(&mesh)));
+        }
+        Ok(block)
     }
 }

@@ -1,6 +1,8 @@
 struct FacadeSettings {
     shown: f32,
     detail: f32,
+    level: f32,
+    relief_m: f32,
 }
 
 @group(1) @binding(0) var<uniform> facade_settings: FacadeSettings;
@@ -199,7 +201,11 @@ fn fill_room(surface: ptr<function, Surface>, wall: Wall, cell: vec2<f32>, origi
     var shade = average_interior(key);
     let close = 1.0 - smoothstep(0.05, 0.10, max(wall.footprint.x, wall.footprint.y) / facade_settings.detail);
     if close > 0.0 {
-        shade = mix(shade, room_interior(point, wall.ray, size, key, lit * wall.lights), close);
+        var room_shade = room_interior(point, wall.ray, size, key, lit * wall.lights);
+        if facade_settings.level > 0.5 {
+            room_shade = blinds(room_shade, point, size, key, wall.footprint.y);
+        }
+        shade = mix(shade, room_shade, close);
     } else {
         shade = mix(average_interior(wall.id), shade, sharp);
     }

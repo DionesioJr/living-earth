@@ -1,6 +1,9 @@
 use bytemuck::{Pod, Zeroable};
 use earth_core::buildings::{MOST_STYLES, StyleRecord};
 
+use super::facade_materials;
+use super::facade_quality::FacadeQuality;
+use super::near_facades::NearView;
 use crate::renderer::Gpu;
 
 const MATERIALS: &[u8] = include_bytes!("../../../../assets/facades/materials.png");
@@ -12,7 +15,8 @@ const MIP_LEVELS: u32 = MATERIAL_SIZE.ilog2() + 1;
 struct Settings {
     shown: f32,
     detail: f32,
-    unused: [f32; 2],
+    level: f32,
+    relief_m: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -20,6 +24,8 @@ pub struct FacadeView<'a> {
     pub shown: bool,
     pub reach: f64,
     pub styles: &'a [StyleRecord],
+    pub quality: FacadeQuality,
+    pub near: Option<NearView<'a>>,
 }
 
 pub struct Facades {
@@ -81,9 +87,13 @@ impl Facades {
                         min_binding_size: None,
                     },
                 ),
+                entry(4, material_array()),
+                entry(5, material_array()),
             ],
         });
         let materials = upload_materials(gpu);
+        let albedo = facade_materials::albedo(gpu);
+        let surface = facade_materials::surface(gpu);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("facades"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -114,6 +124,14 @@ impl Facades {
                     binding: 3,
                     resource: styles.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&albedo),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&surface),
+                },
             ],
         });
         Self {
@@ -128,7 +146,8 @@ impl Facades {
         let settings = Settings {
             shown: f32::from(u8::from(view.shown)),
             detail: view.reach as f32,
-            unused: [0.0; 2],
+            level: view.quality.level as u8 as f32,
+            relief_m: view.quality.relief_m as f32,
         };
         gpu.queue
             .write_buffer(&self.settings, 0, bytemuck::bytes_of(&settings));
@@ -136,6 +155,14 @@ impl Facades {
             gpu.queue
                 .write_buffer(&self.styles, 0, bytemuck::cast_slice(view.styles));
         }
+    }
+}
+
+fn material_array() -> wgpu::BindingType {
+    wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+        view_dimension: wgpu::TextureViewDimension::D2Array,
+        multisampled: false,
     }
 }
 

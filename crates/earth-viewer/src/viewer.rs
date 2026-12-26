@@ -48,6 +48,7 @@ use crate::layers::buildings::BuildingBlock;
 use crate::layers::clouds::CloudData;
 use crate::layers::facades::FacadeView;
 use crate::layers::ground_plants::{FARTHEST_PLANT_M, Meadow, MeadowFolders, PlantView};
+use crate::layers::near_facades::{MARGIN_M, NearFacades};
 use crate::layers::orbits::LineVertex;
 use crate::layers::shadows::{self, ShadowScene};
 use crate::layers::snow::SnowData;
@@ -171,6 +172,7 @@ pub struct Viewer {
     uploader: Uploader,
     buildings: TileStream<CityBuildings>,
     remarkable: TileStream<RemarkableStore>,
+    near_facades: NearFacades,
     city_details: TileStream<CityDetailsStore>,
     railways: TileStream<RailwayStore>,
     solids: Solids,
@@ -348,6 +350,7 @@ impl Viewer {
             ground_rings: GroundRings::start(loader.ground_color()),
             loader,
             uploader: Uploader::start(),
+            near_facades: NearFacades::start(buildings.style_book().clone()),
             buildings: TileStream::start(buildings, ground.clone()),
             remarkable: TileStream::start(remarkable, ground.clone()),
             city_details: TileStream::start(city_details, ground.clone()),
@@ -793,6 +796,18 @@ impl Viewer {
             reductions,
             self.shows_buildings && on_earth,
         );
+        let facade_quality = self.facade_quality(reach);
+        let relief_limits = facade_quality
+            .geometry_limits()
+            .filter(|_| self.facade_detail().0 && self.shows_buildings && on_earth)
+            .filter(|_| self.exaggeration == 1.0);
+        let relief_range = facade_quality.geometry_m + MARGIN_M;
+        self.near_facades.update(
+            gpu,
+            pose.eye,
+            self.buildings.casters(pose.eye, relief_range),
+            relief_limits,
+        );
         self.city_details.update(
             gpu,
             pose.eye,
@@ -854,6 +869,7 @@ impl Viewer {
             + uploading
             + self.buildings.pending()
             + self.remarkable.pending()
+            + self.near_facades.pending()
             + self.city_details.pending()
             + self.railways.pending()
             + self.solids.pending()
@@ -928,6 +944,7 @@ impl Viewer {
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
             buildings: self.buildings.casters(pose.eye, range),
+            near_facades: self.near_facades.view(pose.eye),
             city_details: self.city_details.casters(pose.eye, range),
             railways: self.railways.casters(pose.eye, range),
             remarkable: self.remarkable.casters(pose.eye, range),
@@ -984,6 +1001,8 @@ impl Viewer {
                 styles: self.buildings.source().styles(),
                 shown: shows_facades,
                 reach: facade_reach,
+                quality: facade_quality,
+                near: self.near_facades.view(pose.eye),
             },
             vegetation: self.vegetation.drawn().collect(),
             plants: PlantView {

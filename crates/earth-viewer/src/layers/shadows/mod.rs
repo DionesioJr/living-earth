@@ -12,6 +12,7 @@ use super::PipelineFactory;
 use super::buildings::{BuildingBlock, BuildingLayer};
 use super::city_details::{CityDetailsBlock, CityDetailsLayer};
 use super::facades::FacadeView;
+use super::near_facades::NearView;
 use super::railways::{RailwayBlock, RailwayLayer};
 use super::remarkable::{RemarkableBlock, RemarkableLayer};
 use super::snow::SnowTexture;
@@ -37,6 +38,7 @@ struct Uniform {
 pub struct ShadowScene<'a> {
     pub terrain: Vec<(&'a TileMesh, DrawTile)>,
     pub buildings: Casters<'a, BuildingBlock>,
+    pub near_facades: Option<NearView<'a>>,
     pub city_details: Casters<'a, CityDetailsBlock>,
     pub railways: Casters<'a, RailwayBlock>,
     pub remarkable: Casters<'a, RemarkableBlock>,
@@ -418,8 +420,12 @@ impl ShadowLayer {
         });
         pass.set_bind_group(0, &map.bind_group, &[]);
         self.terrain.draw(&mut pass, &tiles);
+        let facades = FacadeView {
+            near: scene.near_facades,
+            ..FacadeView::default()
+        };
         self.buildings
-            .draw(gpu, &mut pass, eye, &buildings, FacadeView::default());
+            .draw(gpu, &mut pass, eye, &buildings, facades);
         self.city_details
             .draw_casters(gpu, &mut pass, eye, &details, |position, radius| {
                 cascade.reaches(position, radius)
@@ -444,4 +450,10 @@ fn signature(scene: &ShadowScene) -> u64 {
         .wrapping_add(scene.city_details.signature.rotate_left(3))
         .wrapping_add(scene.remarkable.signature.rotate_left(4))
         .wrapping_add(scene.railways.signature.rotate_left(5))
+        .wrapping_add(
+            scene
+                .near_facades
+                .map_or(0, |near| near.mesh.generation)
+                .rotate_left(6),
+        )
 }
