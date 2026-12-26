@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Nuvens, segunda etapa: a quantidade no céu segue a previsão, os topos têm relevo e sombra vistos de cima, as bordas não são mais pontilhadas, e o desenho reaproveita os quadros anteriores para pesar menos (`layers/clouds/history.rs`, `coverage.rs`, `clouds_resolve.wgsl`). A previsão inteira se atualiza com um comando (`pipelines/weather/update.py`).
 - Câmera da pessoa caminhando, com botão "Caminhar" e a tecla Enter: altura dos olhos, balanço do passo, corrida a 16 km/h, e o ponto de partida é o chão livre mais perto, não o telhado (`walker.rs`, `camera/modes.rs`, `viewer/settings_view.rs`).
 - Trilhos antigos do Bairro do Recife só aparecem embutidos no piso. O metrô desenhava os mesmos trilhos de novo, com dormentes e pedra por cima da praça (`pipelines/railways/sources.py`, `build.py`).
 - O mouse vira a visão no voo livre, no chão e no helicóptero: clicar ou andar com W A S D prende o ponteiro, e Esc solta. Arrastar continua movendo o mapa no voo livre (`window/look.rs`, `viewer/navigation.rs`).
