@@ -84,5 +84,6 @@ fn on_a_slope_the_walls_start_at_the_floor_above_a_plinth_that_reaches_the_groun
     let lowest = heights.iter().copied().fold(f64::INFINITY, f64::min);
     assert!((highest - footing.floor_m - 12.0).abs() < 0.05, "{highest}");
     assert!(lowest < footing.lowest_m - 2.0, "{lowest}");
-    assert!(mesh.vertices.iter().any(|vertex| vertex.facade == [0; 4]));
+    let stone = |code: u16| code & 7 == 4 && (code >> 3) & 7 == 6 && (code >> 6) & 3 == 3;
+    assert!(mesh.vertices.iter().any(|vertex| stone(vertex.facade[3])));
 }

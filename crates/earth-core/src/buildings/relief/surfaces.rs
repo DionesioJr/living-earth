@@ -60,6 +60,9 @@ impl Roof {
 }
 
 fn covering_of(vertex: &BuildingVertex) -> Option<Covering> {
+    if vertex.has_known_height < 0 {
+        return None;
+    }
     let code = vertex.facade[3];
     let is_house = code & 7 == FacadeKind::House as u16 && (code >> 3) & 7 == ROOF_ROLE;
     if is_house {

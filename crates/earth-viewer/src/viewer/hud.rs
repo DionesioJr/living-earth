@@ -188,6 +188,16 @@ impl Viewer {
         }
         if self.buildings.drawn().next().is_some() {
             lines.push((self.heights_text(), MUTED_COLOR));
+            let (latitude, longitude) = self.camera.focus();
+            if self
+                .buildings
+                .source()
+                .lot_metadata()
+                .any(|metadata| metadata.contains(latitude, longitude))
+            {
+                let text = "Muros, portões, quintais, escadas e terrenos baldios: ilustrativos; só os muros do OpenStreetMap têm posição real";
+                lines.push((text.to_owned(), MUTED_COLOR));
+            }
             if self.facade_detail().0 {
                 let text = "Fachadas ilustrativas: a fachada real é desconhecida";
                 lines.push((text.to_owned(), MUTED_COLOR));
@@ -564,6 +574,11 @@ impl Viewer {
             for metadata in self.buildings.source().color_metadata() {
                 if metadata.area.contains(latitude, longitude) {
                     credits.push(metadata.area.attribution.to_string());
+                }
+            }
+            for metadata in self.buildings.source().lot_metadata() {
+                if metadata.contains(latitude, longitude) {
+                    credits.push(format!("Muros e quintais: {}", metadata.attribution));
                 }
             }
         }

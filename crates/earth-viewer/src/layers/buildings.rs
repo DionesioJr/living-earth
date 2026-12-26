@@ -103,6 +103,7 @@ impl BuildingLayer {
                     include_str!("../shaders/facade_dressing.wgsl"),
                     include_str!("../shaders/facades_historic.wgsl"),
                     include_str!("../shaders/facades_house.wgsl"),
+                    include_str!("../shaders/yard_surfaces.wgsl"),
                     include_str!("../shaders/facade_surface.wgsl"),
                     include_str!($glass),
                     include_str!("../shaders/buildings.wgsl")
@@ -156,6 +157,7 @@ impl BuildingLayer {
                 include_str!("../shaders/facade_dressing.wgsl"),
                 include_str!("../shaders/facades_historic.wgsl"),
                 include_str!("../shaders/facades_house.wgsl"),
+                include_str!("../shaders/yard_surfaces.wgsl"),
                 include_str!("../shaders/facade_surface.wgsl"),
                 include_str!("../shaders/facade_glass.wgsl"),
                 include_str!("../shaders/facade_details.wgsl"),

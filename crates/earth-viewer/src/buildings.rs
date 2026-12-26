@@ -16,6 +16,7 @@ const DETAILS: [BuildingDetail; 5] = [
     BuildingDetail::FULL,
     BuildingDetail {
         has_yards: false,
+        has_far_walls: true,
         ..BuildingDetail::FULL
     },
     BuildingDetail {
@@ -23,6 +24,7 @@ const DETAILS: [BuildingDetail; 5] = [
         smallest_outline_m: 20.0,
         has_ornaments: false,
         has_yards: false,
+        has_far_walls: false,
         is_solid: false,
     },
     BuildingDetail {
@@ -30,6 +32,7 @@ const DETAILS: [BuildingDetail; 5] = [
         smallest_outline_m: 40.0,
         has_ornaments: false,
         has_yards: false,
+        has_far_walls: false,
         is_solid: false,
     },
     BuildingDetail {
@@ -37,12 +40,20 @@ const DETAILS: [BuildingDetail; 5] = [
         smallest_outline_m: 60.0,
         has_ornaments: false,
         has_yards: false,
+        has_far_walls: false,
         is_solid: false,
     },
 ];
 
 pub fn notes_folder(regions: &Path) -> PathBuf {
     std::env::var_os("EARTH_BUILDINGS_OF_NOTE").map_or_else(
+        || regions.to_path_buf(),
+        |data| PathBuf::from(data).join("regions"),
+    )
+}
+
+pub fn lots_folder(regions: &Path) -> PathBuf {
+    std::env::var_os("EARTH_LOTS").map_or_else(
         || regions.to_path_buf(),
         |data| PathBuf::from(data).join("regions"),
     )

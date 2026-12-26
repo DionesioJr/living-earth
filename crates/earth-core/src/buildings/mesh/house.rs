@@ -1,12 +1,19 @@
 use glam::{DVec2, DVec3};
 
-use super::super::cut::{below, span};
+use super::super::cut::span;
 use super::super::houses::{Covering, Finish, HousePlace, HouseType, Zone, draw, pick};
 use super::super::{Building, FOUNDATION_M, StyleBook, SurfaceColor};
+use super::code::{Role, house_code};
+use super::lot::{Doorway, Frontage};
 use super::{BuildingDetail, Corner, Look, MeshBuilder, SHORTEST_WALL_M, area, decimetres};
 
+mod door;
 mod plinth;
+mod roof;
+mod steps;
 mod yard;
+
+use roof::{Piece, pieces};
 
 const COLONIAL_CODE: u16 = 3;
 const STOREY_M: f64 = 3.0;
@@ -20,42 +27,16 @@ const SMALLEST_TANK_HOUSE_M2: f64 = 30.0;
 const TANK_HALF_M: f64 = 0.6;
 const TANK_HEIGHT_M: f64 = 1.1;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Role {
-    Front,
-    Side,
-    Back,
-    Blind,
-    Shop,
-    Plain,
-    Gate,
-    Roof,
-}
-
-#[derive(Clone, Copy)]
-struct Slope {
-    axis: DVec2,
-    from: f64,
-    base: f64,
-    per_metre: f64,
-}
-
-impl Slope {
-    fn at(&self, point: DVec2) -> f64 {
-        self.base + (point.dot(self.axis) - self.from) * self.per_metre
-    }
-}
-
-struct Piece {
-    ring: Vec<DVec2>,
-    slope: Slope,
-    cut: Option<(DVec2, f64)>,
-}
-
 struct Panel {
     role: Role,
     finish: u16,
     color: SurfaceColor,
+}
+
+pub(super) struct Site<'a> {
+    pub heights: [f64; 3],
+    pub marks: &'a [(DVec2, f64)],
+    pub ground_m: &'a dyn Fn(f64, f64) -> f64,
 }
 
 struct House<'a> {
@@ -72,8 +53,7 @@ struct House<'a> {
 
 impl House<'_> {
     fn code(&self, role: Role, finish: u16) -> u16 {
-        let floors = (self.floors - 1) as u16;
-        4 | (role as u16) << 3 | finish << 6 | floors << 8 | ((self.seed >> 8) as u16 & 63) << 10
+        house_code(role, finish, (self.floors - 1) as u16, self.seed)
     }
 
     fn quadrant(&self, outward: DVec2) -> u8 {
@@ -127,80 +107,6 @@ fn counterclockwise(outline: &[DVec2]) -> Vec<DVec2> {
     ring
 }
 
-fn pieces(
-    body: &[DVec2],
-    covering: Covering,
-    front: DVec2,
-    seed: u32,
-    height: [f64; 2],
-) -> Vec<Piece> {
-    let [ground_eave, total] = height;
-    let [across, along] = [front, front.perp()].map(|axis| span(body, axis));
-    let flat = |base| {
-        vec![Piece {
-            ring: body.to_vec(),
-            slope: Slope {
-                axis: front,
-                from: 0.0,
-                base,
-                per_metre: 0.0,
-            },
-            cut: None,
-        }]
-    };
-    let rise = |width: f64| match covering {
-        Covering::ClayGable => (width * 0.17).min(1.5),
-        Covering::ClaySingle => (width * 0.12).min(1.1),
-        Covering::FibreSingle => (width * 0.09).min(0.8),
-        Covering::Slab => 0.0,
-    };
-    match covering {
-        Covering::Slab => flat(total),
-        Covering::ClaySingle | Covering::FibreSingle => {
-            let width = (across[1] - across[0]).max(0.5);
-            let rise = rise(width);
-            vec![Piece {
-                ring: body.to_vec(),
-                slope: Slope {
-                    axis: front,
-                    from: across[0],
-                    base: (total - rise).max(ground_eave),
-                    per_metre: rise / width,
-                },
-                cut: None,
-            }]
-        }
-        Covering::ClayGable => {
-            let ridge_follows_street = (along[1] - along[0]) * 1.15 >= across[1] - across[0]
-                || draw(seed, 11).is_multiple_of(3);
-            let (axis, [low, high]) = if ridge_follows_street {
-                (front, across)
-            } else {
-                (front.perp(), along)
-            };
-            let half = ((high - low) / 2.0).max(0.25);
-            let middle = low + half;
-            let rise = rise(high - low);
-            let eave = (total - rise * 0.6).max(ground_eave);
-            let found: Vec<Piece> = [(axis, low, middle), (-axis, -high, -middle)]
-                .into_iter()
-                .map(|(axis, from, limit)| Piece {
-                    ring: below(body, axis, limit),
-                    slope: Slope {
-                        axis,
-                        from,
-                        base: eave,
-                        per_metre: rise / half,
-                    },
-                    cut: Some((axis, limit)),
-                })
-                .filter(|piece| !piece.ring.is_empty())
-                .collect();
-            if found.is_empty() { flat(total) } else { found }
-        }
-    }
-}
-
 impl MeshBuilder {
     pub(super) fn add_house(
         &mut self,
@@ -208,9 +114,14 @@ impl MeshBuilder {
         building: &Building,
         detail: BuildingDetail,
         styles: &StyleBook,
-        ([bottom, ground, top], marks): ([f64; 3], &[(DVec2, f64)]),
+        site: Site,
         look: Look,
-    ) {
+    ) -> Frontage {
+        let Site {
+            heights: [bottom, ground, top],
+            marks,
+            ground_m,
+        } = site;
         let outline = counterclockwise(outline);
         let book = styles.houses();
         let height = top - ground;
@@ -245,7 +156,8 @@ impl MeshBuilder {
             bottom,
             foot: marks.iter().map(|mark| mark.1).fold(ground, f64::min) - FOUNDATION_M,
         };
-        let yard = (detail.has_yards && !detail.is_solid && house.kind.yard)
+        let has_front_yard = self.has_front_yard(building, &outline, house.front);
+        let yard = (detail.has_yards && !detail.is_solid && house.kind.yard && !has_front_yard)
             .then(|| yard::split(&outline, house.front, house.is_joined(0)))
             .flatten();
         let body = yard.as_ref().map_or(outline.as_slice(), |yard| &yard.body);
@@ -273,19 +185,35 @@ impl MeshBuilder {
         let covering = building
             .roof
             .unwrap_or_else(|| book.covering(house.kind.roof, seed));
+        let mut doorway = None;
         for piece in &roof {
-            self.add_house_walls(&house, piece, &roof, [&front, &other]);
+            let found = self.add_house_walls(&house, piece, &roof, [&front, &other]);
+            doorway = doorway.or(found);
             self.add_slope(&house, piece, covering);
         }
         if house.bottom >= ground {
             self.add_house_plinth(&house, body, &other);
         }
         if !detail.has_yards {
-            return;
+            return Frontage::default();
+        }
+        if let Some(doorway) = doorway.filter(|_| !detail.is_solid) {
+            let room = match &yard {
+                Some(yard) => yard.depth,
+                None => self.front_room(building, &outline, house.front),
+            };
+            let local = |at: DVec2| {
+                let (latitude, longitude) = self.geographic(at);
+                ground_m(latitude, longitude)
+            };
+            let below = local(doorway.door + doorway.outward * room.clamp(0.0, 1.5));
+            self.without_relief(|builder| {
+                builder.add_entrance(&house, &doorway, room, &move |_| below);
+            });
         }
         if let Some(yard) = &yard {
             let gate = pick(&book.gates, seed, 12);
-            self.add_yard(&house, yard, [front.color, gate]);
+            self.add_yard(&house, yard, [front.color, gate], doorway);
             if house.kind.porch {
                 self.add_porch(&house, yard, ground, covering);
             }
@@ -305,6 +233,10 @@ impl MeshBuilder {
                 .fold(f64::INFINITY, f64::min);
             self.add_tank(&house, at, base, pick(&book.tanks, seed, 14));
         }
+        Frontage {
+            doorway,
+            is_fenced: yard.is_some(),
+        }
     }
 
     fn add_house_walls(
@@ -313,7 +245,8 @@ impl MeshBuilder {
         piece: &Piece,
         roof: &[Piece],
         [front, other]: [&Panel; 2],
-    ) {
+    ) -> Option<Doorway> {
+        let mut doorway = None;
         let highest = roof
             .iter()
             .flat_map(|piece| piece.ring.iter().map(|point| piece.slope.at(*point)))
@@ -347,6 +280,19 @@ impl MeshBuilder {
                 };
                 let at_top = if rises { [wall_top; 2] } else { tops };
                 self.add_panel(house, [*start, end], house.bottom, at_top, outward, front);
+                let is_painted_door = front.role == Role::Front
+                    && front.finish != COLONIAL_CODE
+                    && along.length() >= 1.5;
+                if is_painted_door {
+                    let code = house.code(front.role, front.finish);
+                    let (door, garage) = door::openings([*start, end], outward, code);
+                    doorway = Some(Doorway {
+                        door,
+                        garage,
+                        outward,
+                        wall: [*start, end],
+                    });
+                }
                 if rises {
                     let back = Panel {
                         role: Role::Plain,
@@ -374,6 +320,7 @@ impl MeshBuilder {
             let tops = tops.map(|top| top + coping);
             self.add_panel(house, [*start, end], house.bottom, tops, outward, &panel);
         }
+        doorway
     }
 
     fn add_panel(

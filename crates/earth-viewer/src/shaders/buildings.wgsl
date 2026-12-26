@@ -76,7 +76,8 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let data = input.facade.z;
     let kind = data & 7u;
     let is_facade = facade_settings.shown > 0.5 && (is_wall > 0.5 || is_house_roof(data)) && kind > 0u;
-    if is_facade && is_wall > 0.99 && input.facade.x > 0u && faded_near(input.view_position, input.near_reach, input.clip.xy) {
+    let has_relief = input.has_known_height > -0.5;
+    if is_facade && has_relief && is_wall > 0.99 && input.facade.x > 0u && faded_near(input.view_position, input.near_reach, input.clip.xy) {
         discard;
     }
 
@@ -84,7 +85,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         if facade_settings.shown < 0.5 {
             let band = smoothstep(0.30, 0.30 + blur, fract(storey))
                 * (1.0 - smoothstep(0.75 - blur, 0.75, fract(storey)));
-            let visibility = is_wall * input.has_known_height * (1.0 - smoothstep(0.15, 0.45, blur));
+            let visibility = is_wall * max(input.has_known_height, 0.0) * (1.0 - smoothstep(0.15, 0.45, blur));
             tint *= 1.0 - 0.35 * band * visibility;
         }
         let light = sky.ambient + sky.sunny * sun_visibility(input.view_position, normal);

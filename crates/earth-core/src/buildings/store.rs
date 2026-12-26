@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
-use super::{Design, Heritage, Notes, StyleRecord};
+use super::lots::LotLayers;
+use super::{Design, Heritage, Lot, Notes, StyleRecord};
 use crate::data_file::{DataError, open_layers, region_folders};
 use crate::tile::TileId;
 use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
@@ -43,6 +44,8 @@ pub struct Building {
     pub is_historic: bool,
     #[serde(skip)]
     pub design: Option<Arc<Design>>,
+    #[serde(skip)]
+    pub lots: Vec<Lot>,
 }
 
 impl Building {
@@ -95,6 +98,7 @@ pub struct BuildingStore {
     colors: Vec<(PathBuf, ColorMetadata)>,
     heritage: Heritage,
     notes: Notes,
+    lots: LotLayers,
 }
 
 impl TryFrom<String> for SurfaceColor {
@@ -147,7 +151,17 @@ impl BuildingStore {
             )?,
             heritage: Heritage::default(),
             notes: Notes::default(),
+            lots: LotLayers::open(regions)?,
         })
+    }
+
+    pub fn with_lots(mut self, regions: &Path) -> Result<Self, DataError> {
+        self.lots = LotLayers::open(regions)?;
+        Ok(self)
+    }
+
+    pub fn lot_metadata(&self) -> impl Iterator<Item = &BuildingMetadata> {
+        self.lots.attributions()
     }
 
     pub fn with_heritage(mut self, heritage: Heritage) -> Self {
@@ -188,8 +202,9 @@ impl BuildingStore {
         let mut merged = BuildingTile::default();
         for (folder, metadata) in &self.layers {
             if metadata.touches(tile)
-                && let Some(found) = read_tile::<BuildingTile>(folder, tile)?
+                && let Some(mut found) = read_tile::<BuildingTile>(folder, tile)?
             {
+                self.lots.attach(folder, tile, &mut found.buildings)?;
                 merged.buildings.extend(found.buildings);
             }
         }

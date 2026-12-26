@@ -1,0 +1,12 @@
+Muros, portões, quintais e terrenos baldios (pipelines/lots, earth-core/src/buildings/mesh/lot)
+Desenhados pelo programa: a posição é ilustrativa.
+
+Dados: OpenStreetMap (ODbL), muros e cercas (barrier=*), ruas, água, praças e outras áreas abertas
+  Página: https://www.openstreetmap.org/copyright
+
+Aparência conferida em fotos com licença livre. Nenhum pixel delas entra no programa ou nos dados.
+
+Morro da Conceição - Recife, Pernambuco, Brasil.jpg
+  Autor: LeRoc
+  Licença: CC BY-SA 2.0
+  Página: https://commons.wikimedia.org/wiki/File:Morro_da_Concei%C3%A7%C3%A3o_-_Recife,_Pernambuco,_Brasil.jpg

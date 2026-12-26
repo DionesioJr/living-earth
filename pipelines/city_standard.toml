@@ -98,6 +98,13 @@ applies_to = "every city"
 steps = ["railways/download.py", "railways/build.py", "railways/verify.py"]
 metadata_has = ["kilometres", "stations"]
 
+[[subject]]
+folder = "lots"
+name = "Muros, portões, quintais e terrenos baldios das casas baixas (depois das casas com a frente para a rua)"
+applies_to = "every city"
+steps = ["lots/download.py", "lots/build.py", "lots/verify.py"]
+metadata_has = ["counts"]
+
 [delivery]
 rules = [
     "Todas as etapas de todos os assuntos passam na própria verificação, sem falhas.",

@@ -82,6 +82,7 @@ fn unknown_heights_are_marked_and_small_buildings_can_be_skipped() {
         smallest_outline_m: 25.0,
         has_ornaments: false,
         has_yards: false,
+        has_far_walls: false,
         is_solid: false,
     };
     let distant = BuildingMesh::build(
@@ -119,6 +120,7 @@ fn distant_buildings_become_a_box_in_the_same_direction() {
         smallest_outline_m: 100.0,
         has_ornaments: false,
         has_yards: false,
+        has_far_walls: false,
         is_solid: false,
     };
     let mesh = BuildingMesh::build(
@@ -195,6 +197,7 @@ fn colors_are_joined_by_id_and_missing_ones_stay_unmarked() {
         smallest_outline_m: 100.0,
         has_ornaments: false,
         has_yards: false,
+        has_far_walls: false,
         is_solid: false,
     };
     for detail in [BuildingDetail::FULL, boxes] {

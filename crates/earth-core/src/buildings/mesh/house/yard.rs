@@ -3,6 +3,7 @@ use glam::{DVec2, DVec3};
 use super::super::super::SurfaceColor;
 use super::super::super::cut::{below, span};
 use super::super::super::houses::{Finish, draw, pick};
+use super::super::lot::{Doorway, spans};
 use super::super::{MeshBuilder, area};
 use super::{House, ON_THE_CUT_M, Panel, Role};
 
@@ -26,7 +27,7 @@ pub(super) struct Yard {
     pub body: Vec<DVec2>,
     ring: Vec<DVec2>,
     line: f64,
-    depth: f64,
+    pub depth: f64,
 }
 
 pub(super) fn split(outline: &[DVec2], front: DVec2, is_front_joined: bool) -> Option<Yard> {
@@ -46,6 +47,38 @@ pub(super) fn split(outline: &[DVec2], front: DVec2, is_front_joined: bool) -> O
     })
 }
 
+fn gates(
+    house: &House,
+    [start, along]: [DVec2; 2],
+    length: f64,
+    doorway: Option<Doorway>,
+) -> Vec<(f64, f64)> {
+    let facing = |point: DVec2| {
+        let at = (point - start).dot(along);
+        (0.0..=length).contains(&at).then_some(at)
+    };
+    let mut wanted = Vec::new();
+    if let Some(doorway) = doorway {
+        wanted.extend(facing(doorway.door).map(|at| (at, DOOR_GATE_M)));
+        wanted.extend(
+            doorway
+                .garage
+                .and_then(facing)
+                .map(|at| (at, GARAGE_GATE_M)),
+        );
+    }
+    if wanted.is_empty() {
+        let share = [0.2, 0.5, 0.8][draw(house.seed, 16) as usize % 3];
+        let width = if length >= 5.5 && !draw(house.seed, 15).is_multiple_of(4) {
+            GARAGE_GATE_M
+        } else {
+            DOOR_GATE_M
+        };
+        wanted.push((length * share, width));
+    }
+    wanted
+}
+
 impl Yard {
     fn front_of_body(&self, front: DVec2) -> [f64; 2] {
         let aside = front.perp();
@@ -60,7 +93,13 @@ impl Yard {
 }
 
 impl MeshBuilder {
-    pub(super) fn add_yard(&mut self, house: &House, yard: &Yard, [wall, gate]: [SurfaceColor; 2]) {
+    pub(super) fn add_yard(
+        &mut self,
+        house: &House,
+        yard: &Yard,
+        [wall, gate]: [SurfaceColor; 2],
+        doorway: Option<Doorway>,
+    ) {
         let top = pick(&WALL_HEIGHTS_M, house.seed, 17);
         let plain = Panel {
             role: Role::Plain,
@@ -88,17 +127,12 @@ impl MeshBuilder {
                 self.add_fence(house, [*start, end], top, outward, &plain);
                 continue;
             }
-            let width = if length >= 5.5 && !draw(house.seed, 15).is_multiple_of(4) {
-                GARAGE_GATE_M
-            } else {
-                DOOR_GATE_M
-            };
-            let spare = length - width;
-            let from = spare * [0.12, 0.5, 0.88][draw(house.seed, 16) as usize % 3];
-            let [left, right] = [*start + along * from, *start + along * (from + width)];
-            self.add_fence(house, [*start, left], top, outward, &plain);
-            self.add_fence(house, [left, right], top, outward, &metal);
-            self.add_fence(house, [right, end], top, outward, &plain);
+            let wanted = gates(house, [*start, along], length, doorway);
+            for span in spans(length, &wanted) {
+                let edge = [*start + along * span.from, *start + along * span.to];
+                let panel = if span.is_gate { &metal } else { &plain };
+                self.add_fence(house, edge, top, outward, panel);
+            }
         }
     }
 

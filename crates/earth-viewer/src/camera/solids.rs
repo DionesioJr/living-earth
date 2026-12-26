@@ -14,7 +14,7 @@ use earth_core::vector_tiles::StreetStore;
 use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
 use glam::DVec3;
 
-use crate::buildings::{data_folder, notes_folder};
+use crate::buildings::{data_folder, lots_folder, notes_folder};
 use crate::railways;
 use crate::remarkable::regions_folder;
 use crate::renderer::Gpu;
@@ -45,6 +45,7 @@ impl SolidSource {
         let railways = RailwayStore::open(&railways::regions_folder(regions))?;
         Ok(Self {
             buildings: BuildingStore::open_split(regions, &data_folder(regions))?
+                .with_lots(&lots_folder(regions))?
                 .with_heritage(Heritage::open(details_folder)?)
                 .with_notes(Notes::open(&notes_folder(regions))?),
             details: CityDetailsStore::open(details_folder)?,

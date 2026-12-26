@@ -276,6 +276,7 @@ impl Viewer {
         let heritage = Heritage::open(&details_folder).map_err(|error| error.to_string())?;
         let heights_folder = buildings::data_folder(&folders.regions);
         let buildings = BuildingStore::open_split(&folders.regions, &heights_folder)
+            .and_then(|store| store.with_lots(&buildings::lots_folder(&folders.regions)))
             .map_err(|error| error.to_string())?
             .with_heritage(heritage)
             .with_notes(

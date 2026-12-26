@@ -214,6 +214,9 @@ fn house_wall(start: Surface, wall: Wall, data: u32) -> Surface {
     let role = house_role(data);
     let finish = (data >> 6u) & 3u;
     let floors = f32(((data >> 8u) & 3u) + 1u);
+    if is_yard_surface(role, finish) {
+        return yard_surface(surface, wall, role, (data >> 8u) & 3u, finish);
+    }
     if role == ROOF_ROLE {
         house_roof(&surface, wall, finish);
         return surface;

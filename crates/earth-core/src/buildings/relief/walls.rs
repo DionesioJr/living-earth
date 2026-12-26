@@ -98,7 +98,7 @@ impl Reader<'_> {
             .collect();
         let first = vertices[0];
         let [_, length, height, code] = first.facade;
-        if code & 7 == 0 || length == 0 || first.normal[2] != 0 {
+        if code & 7 == 0 || length == 0 || first.normal[2] != 0 || first.has_known_height < 0 {
             return None;
         }
         let normal = (self.axes[0] * f32::from(first.normal[0])

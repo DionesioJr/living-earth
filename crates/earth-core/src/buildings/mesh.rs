@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use bytemuck::{Pod, Zeroable};
 use earcut::Earcut;
 use glam::{DVec2, DVec3};
@@ -17,15 +19,21 @@ const SHORTEST_WALL_M: f64 = 0.01;
 const OVERLAP_STEP_M: f64 = 0.012;
 const LOWEST_HOUSE_M: f64 = 2.4;
 const SMALLEST_HOUSE_M2: f64 = 15.0;
+pub(super) const WITHOUT_RELIEF: i8 = -i8::MAX;
 
+mod code;
 mod domes;
+mod emit;
 mod footing;
 mod house;
+mod lot;
 mod measure;
 mod ornaments;
 mod roofing;
 
 use measure::{area, decimetres, spread};
+
+use lot::Frontage;
 
 pub use footing::Stance;
 
@@ -35,6 +43,7 @@ pub struct BuildingDetail {
     pub smallest_outline_m: f64,
     pub has_ornaments: bool,
     pub has_yards: bool,
+    pub has_far_walls: bool,
     pub is_solid: bool,
 }
 
@@ -88,6 +97,7 @@ struct MeshBuilder {
     earcut: Earcut<f64>,
     corners: Vec<Corner>,
     indices: Vec<u32>,
+    bare: Vec<Range<usize>>,
 }
 
 impl BuildingDetail {
@@ -96,6 +106,7 @@ impl BuildingDetail {
         smallest_outline_m: 0.0,
         has_ornaments: true,
         has_yards: true,
+        has_far_walls: false,
         is_solid: false,
     };
 }
@@ -115,16 +126,20 @@ impl BuildingMesh {
             earcut: Earcut::new(),
             corners: Vec::new(),
             indices: Vec::new(),
+            bare: Vec::new(),
         };
         for building in buildings {
-            builder.add(building, detail, styles, &ground_m);
+            let frontage = builder.add(building, detail, styles, &ground_m);
+            builder.without_relief(|builder| {
+                builder.add_lots(building, frontage, detail, styles, &ground_m);
+            });
         }
         let reach = builder
             .corners
             .iter()
             .fold(DVec3::ONE, |reach, corner| reach.max(corner.position.abs()));
         let quantize = |value: f64| (value.clamp(-1.0, 1.0) * f64::from(i16::MAX)).round() as i16;
-        let vertices = builder
+        let mut vertices: Vec<BuildingVertex> = builder
             .corners
             .iter()
             .map(|corner| BuildingVertex {
@@ -143,6 +158,9 @@ impl BuildingMesh {
                 facade: corner.facade,
             })
             .collect();
+        for index in builder.bare.into_iter().flatten() {
+            vertices[index].has_known_height = WITHOUT_RELIEF;
+        }
         Self {
             center: frame.origin,
             axes: [frame.east, frame.north, frame.up],
@@ -154,13 +172,19 @@ impl BuildingMesh {
 }
 
 impl MeshBuilder {
+    fn without_relief(&mut self, add: impl FnOnce(&mut Self)) {
+        let first = self.corners.len();
+        add(self);
+        self.bare.push(first..self.corners.len());
+    }
+
     fn add(
         &mut self,
         building: &Building,
         detail: BuildingDetail,
         styles: &StyleBook,
         ground_m: &impl Fn(f64, f64) -> f64,
-    ) {
+    ) -> Frontage {
         let height = building.height_m().unwrap_or(UNKNOWN_HEIGHT_M);
         let rings: Vec<Vec<DVec2>> = building
             .rings
@@ -168,7 +192,7 @@ impl MeshBuilder {
             .map(|ring| self.flatten(ring))
             .collect();
         let Some(outline) = rings.first().filter(|ring| ring.len() >= 3) else {
-            return;
+            return Frontage::default();
         };
         let (lowest, highest) = outline.iter().fold(
             (DVec2::INFINITY, DVec2::NEG_INFINITY),
@@ -176,7 +200,7 @@ impl MeshBuilder {
         );
         let size = (height * lowest.distance(highest)).sqrt();
         if size < detail.smallest_box_m {
-            return;
+            return Frontage::default();
         }
         let shape: Vec<Vec<DVec2>> = if size < detail.smallest_outline_m {
             vec![enclosing_rectangle(outline)]
@@ -214,7 +238,9 @@ impl MeshBuilder {
             && area(outline) >= SMALLEST_HOUSE_M2;
         if let Some(design) = building.design.as_deref() {
             if has_plinth {
-                self.add_plinth(&shape, [foot, ground], look(building.facade));
+                self.without_relief(|builder| {
+                    builder.add_plinth(&shape, [foot, ground], look(building.facade));
+                });
             }
             self.add_designed(
                 &shape,
@@ -224,34 +250,36 @@ impl MeshBuilder {
                 [bottom, ground, top],
                 look(None),
             );
-            return;
+            return Frontage::default();
         }
         let turret = (building.is_historic && building.clearance_m.is_none() && shape.len() == 1)
             .then(|| roofs::turret(&shape[0], height))
             .flatten();
         if has_plinth && (!is_house || turret.is_some()) {
-            self.add_plinth(&shape, [foot, ground], look(building.facade));
+            self.without_relief(|builder| {
+                builder.add_plinth(&shape, [foot, ground], look(building.facade));
+            });
         }
         if let Some((centre, radius)) = turret {
             self.add_walls(&shape[0], [bottom, top], look(building.facade));
             let slate = building.roof.unwrap_or(SurfaceColor(SLATE));
             self.add_roof(&shape, top, look(Some(slate)));
             self.add_turret_cap(centre, radius, top, slate, look(Some(slate)));
-            return;
+            return Frontage::default();
         }
         if is_house && building.clearance_m.is_none() {
-            self.add_house(
+            return self.add_house(
                 &shape[0],
                 building,
                 detail,
                 styles,
-                (
-                    [bottom, ground, top],
-                    &outline.iter().copied().zip(grounds).collect::<Vec<_>>(),
-                ),
+                house::Site {
+                    heights: [bottom, ground, top],
+                    marks: &outline.iter().copied().zip(grounds).collect::<Vec<_>>(),
+                    ground_m,
+                },
                 look(None),
             );
-            return;
         }
         let pitched = (building.is_historic
             && building.clearance_m.is_none()
@@ -267,7 +295,7 @@ impl MeshBuilder {
                 let style = styles.get(facade.style);
                 self.add_cornices(&shape[0], style, [ground, top], look(building.facade));
             }
-            return;
+            return Frontage::default();
         };
         let clay = building
             .roof
@@ -283,6 +311,7 @@ impl MeshBuilder {
             look(building.facade),
             look(Some(clay)),
         );
+        Frontage::default()
     }
 
     fn add_designed(
@@ -366,36 +395,6 @@ impl MeshBuilder {
         self.add_crowning(&found, design, style, [ground, top], look);
     }
 
-    fn add_run(&mut self, run: &Run, [bottom, top]: [f64; 2], style: u16, look: Look) {
-        let facade = Facade {
-            style,
-            ..look.facade
-        };
-        let length = decimetres(run.length_m);
-        for edge in &run.edges {
-            let first = self.corners.len() as u32;
-            let normal = edge.outward().extend(0.0);
-            let [from, to] = [edge.along_m, edge.along_m + edge.length()].map(decimetres);
-            for (point, along, height) in [
-                (edge.start, from, bottom),
-                (edge.end, to, bottom),
-                (edge.end, to, top),
-                (edge.start, from, top),
-            ] {
-                self.corners.push(Corner {
-                    facade: [along, length, facade.height_dm, facade.packed()],
-                    position: point.extend(height),
-                    above_ground: height - look.ground,
-                    normal,
-                    has_known_height: look.has_known_height,
-                    color: look.color,
-                });
-            }
-            self.indices
-                .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
-        }
-    }
-
     fn flatten(&self, ring: &[LongitudeLatitude]) -> Vec<DVec2> {
         let mut points: Vec<DVec2> = ring
             .iter()
@@ -408,84 +407,5 @@ impl MeshBuilder {
             points.pop();
         }
         points
-    }
-
-    fn add_walls(&mut self, ring: &[DVec2], [bottom, top]: [f64; 2], look: Look) {
-        for (index, start) in ring.iter().enumerate() {
-            let end = ring[(index + 1) % ring.len()];
-            let along = end - *start;
-            if along.length() < SHORTEST_WALL_M {
-                continue;
-            }
-            let normal = DVec2::new(along.y, -along.x).normalize().extend(0.0);
-            let first = self.corners.len() as u32;
-            let length = decimetres(along.length());
-            for (point, along_m, height) in [
-                (*start, 0, bottom),
-                (end, length, bottom),
-                (end, length, top),
-                (*start, 0, top),
-            ] {
-                self.corners.push(Corner {
-                    facade: [along_m, length, look.facade.height_dm, look.facade.packed()],
-                    position: point.extend(height),
-                    above_ground: height - look.ground,
-                    normal,
-                    has_known_height: look.has_known_height,
-                    color: look.color,
-                });
-            }
-            self.indices
-                .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
-        }
-    }
-
-    fn add_face(&mut self, points: &[DVec3], inside: DVec3, look: Look, facade: [u16; 4]) {
-        let normal = (points[1] - points[0])
-            .cross(points[2] - points[0])
-            .normalize_or_zero();
-        let centre = points.iter().sum::<DVec3>() / points.len() as f64;
-        let is_reversed = if normal.z.abs() > 1e-6 {
-            normal.z < 0.0
-        } else {
-            normal.dot(centre - inside) < 0.0
-        };
-        let outward = if is_reversed { -normal } else { normal };
-        self.add_polygon(points, inside, outward, look, facade);
-    }
-
-    fn add_polygon(
-        &mut self,
-        points: &[DVec3],
-        inside: DVec3,
-        outward: DVec3,
-        look: Look,
-        facade: [u16; 4],
-    ) {
-        let cross = (points[1] - points[0]).cross(points[2] - points[0]);
-        let is_reversed = if cross.length_squared() > 1e-12 {
-            cross.dot(outward) < 0.0
-        } else {
-            (points[0] - inside).dot(outward) < 0.0
-        };
-        let first = self.corners.len() as u32;
-        for point in points {
-            self.corners.push(Corner {
-                position: *point,
-                above_ground: point.z - look.ground,
-                normal: outward,
-                has_known_height: look.has_known_height,
-                color: look.color,
-                facade,
-            });
-        }
-        for index in 1..points.len() as u32 - 1 {
-            let order = if is_reversed {
-                [0, index + 1, index]
-            } else {
-                [0, index, index + 1]
-            };
-            self.indices.extend(order.map(|corner| first + corner));
-        }
     }
 }

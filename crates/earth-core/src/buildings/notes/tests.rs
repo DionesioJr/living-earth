@@ -93,6 +93,7 @@ fn shaped_details_face_outwards_and_only_appear_up_close() {
     let far = BuildingDetail {
         has_ornaments: false,
         has_yards: false,
+        has_far_walls: false,
         is_solid: false,
         ..BuildingDetail::FULL
     };

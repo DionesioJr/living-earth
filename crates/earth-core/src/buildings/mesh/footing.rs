@@ -1,8 +1,9 @@
 use glam::DVec2;
 
+use super::code::{Role, STONE_FINISH, house_code};
 use super::measure::percentile;
-use super::{Look, MeshBuilder};
-use crate::buildings::SurfaceColor;
+use super::{Corner, Look, MeshBuilder, SHORTEST_WALL_M, decimetres};
+use crate::buildings::{FOUNDATION_M, SurfaceColor};
 use crate::vector_tiles::LongitudeLatitude;
 
 const METRES_PER_DEGREE: f64 = 111_195.0;
@@ -101,12 +102,37 @@ impl MeshBuilder {
     pub(super) fn add_plinth(&mut self, shape: &[Vec<DVec2>], [foot, floor]: [f64; 2], look: Look) {
         let SurfaceColor(wall) = look.color.unwrap_or(SurfaceColor(BARE_PLINTH));
         let stone = SurfaceColor(wall.map(|part| (f64::from(part) * PLINTH_SHADE) as u8));
-        let first = self.corners.len();
+        let code = house_code(Role::Gate, STONE_FINISH, 0, look.facade.seed);
+        let lowest = foot + FOUNDATION_M;
         for ring in shape {
-            self.add_walls(ring, [foot, floor], look.painted(stone));
-        }
-        for corner in &mut self.corners[first..] {
-            corner.facade = [0; 4];
+            for (index, start) in ring.iter().enumerate() {
+                let end = ring[(index + 1) % ring.len()];
+                let along = end - *start;
+                if along.length() < SHORTEST_WALL_M {
+                    continue;
+                }
+                let normal = DVec2::new(along.y, -along.x).normalize().extend(0.0);
+                let first = self.corners.len() as u32;
+                let length = decimetres(along.length());
+                let tall = decimetres(floor - lowest);
+                for (point, along_dm, level) in [
+                    (*start, 0, foot),
+                    (end, length, foot),
+                    (end, length, floor),
+                    (*start, 0, floor),
+                ] {
+                    self.corners.push(Corner {
+                        position: point.extend(level),
+                        above_ground: level - lowest,
+                        normal,
+                        has_known_height: look.has_known_height,
+                        color: Some(stone),
+                        facade: [along_dm, length, tall, code],
+                    });
+                }
+                self.indices
+                    .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
+            }
         }
     }
 }
