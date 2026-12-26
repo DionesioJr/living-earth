@@ -19,6 +19,11 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- A pessoa caminhando não entra mais no chão: o corpo se apoia no asfalto, nas calçadas e nos pisos, desenhados de 33 a 70 cm acima do relevo (`earth-core::collision::pavement`).
+- A sombra das nuvens desliza com o vento. Antes ficava parada 4 segundos e pulava, e parecia que as sombras dos prédios se mexiam (`layers/clouds/shadow_pass.rs`).
+- O programa não espera mais a placa de vídeo a cada quadro. Um medidor de tempo temporário das nuvens tinha entrado por engano (`renderer.rs`).
+- Fachadas, segunda etapa: vidro claro que reflete o céu e os prédios vizinhos, sacadas com plantas, cadeiras, varal e ar-condicionado, persianas visíveis de longe, calhas, beirais e topo dos prédios com caixa d'água e equipamentos (`buildings/relief`, `facade_glass.wgsl`).
+- Vegetação, segunda etapa: tapete de plantas até 750 m, arbustos fechados, mais flores, e na colina de teste de 7,9 para 1,4 milhão de triângulos (`ground_plants/carpet.rs`).
 - Nuvens, segunda etapa: a quantidade no céu segue a previsão, os topos têm relevo e sombra vistos de cima, as bordas não são mais pontilhadas, e o desenho reaproveita os quadros anteriores para pesar menos (`layers/clouds/history.rs`, `coverage.rs`, `clouds_resolve.wgsl`). A previsão inteira se atualiza com um comando (`pipelines/weather/update.py`).
 - Câmera da pessoa caminhando, com botão "Caminhar" e a tecla Enter: altura dos olhos, balanço do passo, corrida a 16 km/h, e o ponto de partida é o chão livre mais perto, não o telhado (`walker.rs`, `camera/modes.rs`, `viewer/settings_view.rs`).
 - Trilhos antigos do Bairro do Recife só aparecem embutidos no piso. O metrô desenhava os mesmos trilhos de novo, com dormentes e pedra por cima da praça (`pipelines/railways/sources.py`, `build.py`).
