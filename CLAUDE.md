@@ -46,6 +46,8 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 
 - Toda rua feita ou alterada passa por um agente de comparação antes de ser dada como pronta, pedido e autorizado pelo usuário em 25/12/2026. Ele olha a mesma rua no Google Maps e no Street View, do mesmo ponto e direção, e lista as diferenças com o nosso mapa. Entrega grande é conferida pelas ruas principais de cada bairro e por uma amostra das outras.
 - O agente usa o navegador só para olhar, no ritmo de uma pessoa. Imagem, textura, cor, medida e posição do Google não são guardadas nem entram no programa: a correção vem de dado aberto, foto livre ou foto do usuário.
+- Não pedir fotos ao usuário: quando faltar referência, olhar o lugar no navegador. Pedido em 26/12/2026.
+- A lista de ruas num raio de 20 km do Marco Zero é [`street_checklist.csv`](./street_checklist.csv), gerada por `pipelines/streets/checklist.py`, que mantém o andamento. A conferência começa no Marco Zero e avança um quilômetro por vez, e a lista é atualizada a cada rua.
 - As diferenças entram no backlog por nota ICE, e a rua volta para correção até não sobrar diferença grande.
 
 ## Imagens de teste
@@ -89,4 +91,5 @@ Vale só para a sessão do Windows, que coordena. Quem recebe uma tarefa executa
 - Duas tarefas nunca editam os mesmos arquivos ao mesmo tempo.
 - Conferir pelo mais barato primeiro: compilar, testes, clippy e fotos. Tarefa delegada não mede velocidade. A fluidez é medida uma vez só, no conjunto já junto, com o computador livre. Definido pelo usuário em 25/12/2026.
 - Tarefa concluída: depois do commit, apagar as cópias de trabalho e os arquivos temporários dela, sem perguntar de novo. Antes, conferir que o código está no Git, que os dados estão em `data/` e que as imagens de teste estão na pasta fixa, e guardar o script ou a lista que ainda serve. Nunca apagar o que é de tarefa em andamento. Regra do usuário, em 26/12/2026.
+- Tarefa delegada tira no máximo 8 fotos finais. Mais que isso trava a fila da placa de vídeo e atrasa a entrega.
 - Espaço em disco: uma tarefa só para quando restar 1 GB livre. Acima disso, continua. Definido pelo usuário em 25/12/2026.
