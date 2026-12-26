@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Fachadas com profundidade de verdade perto da câmera: janelas recuadas com caixilho, peitoril e sombra, sacadas, grades, portas e brises em 3D, e seis materiais de parede reais (CC0), em todo o mapa. De longe continuam desenhadas, sem troca visível (`buildings/relief`, `layers/near_facades.rs`, `facade_surface.wgsl`). O nível se ajusta no painel.
 - Metrô, VLT e trilhos da região: via com dormentes e pedra, catenária, muros, viadutos com pilares e 37 estações com plataforma e cobertura, sem trens. Colisão incluída, e 34 estações na busca (`pipelines/railways`, `earth-core::railways`, `layers/railways.rs`). Alturas, coberturas e 11 plataformas são estimadas, e a tela avisa.
 - Ruas do centro corrigidas pela comparação com o Street View: o piso não cobre mais a pista (161 ruas), pedra escura e trilhos do bonde na Rua do Bom Jesus, calçada de pedra portuguesa na Rio Branco e cúpula cinza no Marco Zero (`pipelines/city_details/pavements.py`, `city_details_surface.wgsl`).
 - Plantas do chão em 3D: capim alto, arbustos, flores e folhas caídas, 20 tipos, com vento e sombra, que não nascem em rua, prédio, água nem praça (`layers/ground_plants`, `earth-core::vegetation::habitat`). Árvores com copas irregulares, raízes e flores, e afastadas de ruas e praças. A quantidade se ajusta no painel.
