@@ -88,7 +88,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 |---|---|---|
 | Sol, Lua, estrelas e atmosfera na posição e hora reais | **Pronto** |  |
 | Neve e gelo atuais | **Pronto** |  |
-| Nuvens com volume, alturas e vento reais | **Em andamento** | 60 |
+| Nuvens com volume, alturas e vento reais | **Pronto** | 60, segunda etapa para vistas de cima e peso |
 | Chuva e chão molhado | Mapeado | 69 |
 
 ### 8. Luz
@@ -124,7 +124,6 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Fachadas com profundidade (item 59) | Ubuntu | `Earth facade depth`, Sonnet médio | Iniciado | Materiais, recuos, sacadas, vidro, juntar depois das casas |
 | Piso real e desgaste das ruas (itens 64 e 65) | Windows | `Earth street surface`, Sonnet médio | Iniciado | Dados do piso, materiais, desgaste, ciclofaixa, juntar |
 | Vegetação ultrarrealista (item 56) | Debian | `Earth ultra vegetation`, Sonnet médio | Iniciado | Capim, arbustos, árvores de perto, luz nas folhas, juntar |
-| Nuvens reais (item 60) | Debian | `Earth real clouds`, Sonnet médio | Iniciado | Camadas, tipos, volume, vento, sombra, juntar |
 
 ## Na tela
 
@@ -146,7 +145,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | 57 | Luz natural e realista em tudo, como o planeta realmente é, decidido pelo usuário em 25/12/2026: a luz do Sol, do céu e da Lua sobre chão, prédios, água, nuvens e plantas sai da mesma atmosfera, com a hora, o lugar e o tempo reais. Hoje cada superfície tem uma cor fixa de Sol. Inclui exposição como a do olho, névoa em camadas, raios de Sol e o mar sem cor de areia no amanhecer. Sem filtro de cinema | **Aguardando** as casas (item 53) e a vegetação (item 56), que mexem nos mesmos shaders. Começa em seguida |
 | 58 | Painel de configurações para o usuário escolher entre desempenho e qualidade, com perfis e ajuste de cada item, salvo ao fechar. O usuário disse que é extremamente importante. Pedido em 25/12/2026 . Precisa servir aos dois usos do usuário: leve para validar os modelos nesta máquina, e um máximo que liga tudo o que o programa sabe desenhar, mesmo que fique lento. Entregue em 26/12/2026 (F9). Falta: ligar as plantas do chão quando a vegetação entrar (56), as fachadas (59) e as ruas (64); ajuste de detalhe das árvores; medir o peso de cada opção | **Parcial**, falta o usuário experimentar na janela |
 | 59 | Fachadas de todo o mapa no nível das duas referências do usuário (`data/reference/quality`): janelas e sacadas com profundidade de verdade perto da câmera, caixilhos, vidro com reflexo do entorno, guarda-corpo de vidro ou grade, persianas e brises de madeira, material de parede com juntas e manchas, calhas, rufos, entradas e jardim em volta. O usuário não aceita menos. Pedido em 25/12/2026. O nível de detalhe das fachadas entra no painel de configurações (item 58) | **Em andamento** desde 26/12/2026, em paralelo com as casas, sobre uma cópia do código delas |
-| 60 | Nuvens com alturas e texturas diferentes, movidas pelo vento. Hoje há uma camada só, lisa, sempre a 1.500 m, com o mesmo desenho e parada. Usar da NOAA (GFS) a cobertura baixa, média e alta, a altura da base e do topo e o vento em cada altitude, com volume e sombra no chão. Pedido em 25/12/2026 | **Em andamento** |
+| 60 | Nuvens com alturas e texturas diferentes, movidas pelo vento. Hoje há uma camada só, lisa, sempre a 1.500 m, com o mesmo desenho e parada. Usar da NOAA (GFS) a cobertura baixa, média e alta, a altura da base e do topo e o vento em cada altitude, com volume e sombra no chão. Pedido em 25/12/2026. Entregue em 26/12/2026, com quatro níveis no painel. Segunda etapa: peso na placa integrada (`shaders/clouds_march.wgsl`); topos brancos e lisos vistos de cima, que parecem cera; bordas pontilhadas, sem filtro temporal; mais céu coberto do que a previsão informa (9% no dado, bem mais na imagem do Novotel); a previsão guardada acaba em 27/12/2026 às 18h UTC e só é atualizada à mão (`pipelines/weather/update.py`) | **Parcial**, segunda etapa quando liberar uma vaga |
 | 61 | Comparação de cada rua feita com a rua real, por um agente. Primeira rodada: Rua do Bom Jesus, avenidas Marquês de Olinda, Rio Branco e Alfredo Lisboa, Rua da Moeda e Rua da Aurora. Pedido em 25/12/2026 . Primeira rodada concluída, com 13 diferenças, corrigidas no item 62. Cada entrega nova de rua repete a comparação | **Contínuo** |
 | 62 | Correções da comparação das seis ruas do centro, por nota ICE: piso cinza quebrado sobre a pista na Rua da Aurora (486); paralelepípedo escuro, e em leque na Rua da Moeda, no lugar do bloco bege (486); ciclofaixa da Aurora (378); calçada de pedra portuguesa (324); casarões com 4 a 5 pisos onde há 2 a 3 (315); eixo e largura da Alfredo Lisboa e o vazio na Rua do Bom Jesus (240); cores e fachadas casa a casa (216); trilhos de bonde (189); esferas, vasos e canteiros (168); ponte azul e laranja da Aurora (160); armazém com duas águas (144); cúpulas do Marco Zero (126). As setas pintadas sem fonte (504) já saíram. O piso atual da Rio Branco não foi confirmado: a foto é de 2015 | **Pronto para começar**: é o próximo quando liberar uma vaga |
 | 63 | Prédios, casas e galpões enterrados no relevo. Medido em 1.212.508 prédios da região: 161.410 (13%) têm um lado mais de 1 m abaixo do chão, 25.726 mais de 2 m, e em 3.776 o relevo fura o telhado, quase sempre galpão grande sem altura. Duas causas: o prédio é apoiado na média do chão dos cantos (`buildings/mesh.rs`), e o relevo ainda guarda parte do volume dos galpões. Correção: apoiar pelo lado mais alto, com a base aparente no lado baixo, e aplainar o relevo sob os prédios grandes usando o chão em volta. Repetir a medição depois. Pedido em 26/12/2026 | **Em andamento** (Ubuntu) desde 26/12/2026 |
@@ -155,7 +154,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | 66 | Lotes: muros entre casas, quintais e terrenos baldios fora do bairro que serve de modelo, para não sobrar chão liso entre os prédios | **Aprovado** em 26/12/2026. Começa depois dos prédios enterrados (63), que mexem no chão dos lotes |
 | 67 | Metrô e trens: trilhos, estações e muros da linha | **Em andamento** (Windows) desde 26/12/2026 |
 | 68 | Letreiros e fachadas de lojas nas ruas de comércio, com nomes que já temos em `data/regions/recife/landmarks`. Sem logotipo | **Aprovado** em 26/12/2026. Começa depois das fachadas (59) |
-| 69 | Chuva e chão molhado, com a precipitação que a previsão da NOAA já traz (`pipelines/weather/update.py`) | **Aprovado** em 26/12/2026. Começa depois das nuvens (60) |
+| 69 | Chuva e chão molhado, com a precipitação que a previsão da NOAA já traz (`pipelines/weather/update.py`) | **Aprovado** em 26/12/2026. Começa depois da segunda etapa das nuvens (60) |
 | 70 | Barcos, navios e jangadas parados no porto e nas praias. Veículos estão fora por decisão do usuário (item 48): só com um sim dele | **Aguardando** o usuário dizer se barco parado pode, porque veículos estão fora (item 48) |
 | 71 | Som ambiente: mar, vento, chuva, pássaros, noite e cidade, pelo lugar e pela hora. Entregue em 26/12/2026 (F7, F8 e painel). Falta: ouvir e ajustar os níveis; calar chuva e vento quando a previsão está velha (`sound/sensing.rs`); trocar gravações estrangeiras por brasileiras e a água de lago por uma de porto | **Parcial**, falta o usuário ouvir |
 | 72 | Topo dos prédios: caixa d'água, casa de máquinas, antenas, ar-condicionado e painéis solares, ilustrativos | **Aprovado** em 26/12/2026. Começa depois das fachadas (59) |
@@ -196,11 +195,10 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 
 | Item | Onde | I | C | F | Score |
 |---|---|---|---|---|---|
-| 4 arquivos com mais de 500 linhas, separar por responsabilidade: `viewer.rs`, `clouds.rs`, `hud.rs`, `renderer.rs` | `crates/earth-viewer/src` | 7 | 10 | 4 | 280 |
+| 3 arquivos com mais de 500 linhas, separar por responsabilidade: `viewer.rs`, `hud.rs`, `renderer.rs` | `crates/earth-viewer/src` | 7 | 10 | 4 | 280 |
 | Rotatórias quase sem setas de sentido | `crates/earth-viewer/src/shaders/streets.wgsl` | 6 | 9 | 7 | 378 |
 | Voo livre sem ajuste de velocidade, porque a roda virou zoom. O Shift acelera | `crates/earth-viewer/src/viewer/navigation.rs` | 5 | 8 | 8 | 320 |
 | Fluidez do conjunto novo não medida, com árvores mais pesadas. O usuário pediu qualidade antes de FPS nas árvores | `crates/earth-viewer` | 9 | 9 | 8 | 648 |
-| Previsão das nuvens vale 3 horas e só é atualizada à mão | `pipelines/weather/update.py` | 7 | 9 | 5 | 315 |
 | Na busca, a Boa Viagem do Recife aparece em 4º, depois de homônimas, e bairros sem marcação aparecem como "localidade" | `pipelines/places/search_records.py`, `search_brazil.py` | 7 | 8 | 5 | 280 |
 | Servidor público de ruas não serve para produto comercial | `pipelines/streets/download.py` | 8 | 9 | 4 | 288 |
 | Alturas de prédios suspeitas na fonte, como 26 andares com 2,87 m | `pipelines/buildings/build.py` | 6 | 8 | 6 | 288 |
@@ -221,5 +219,4 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Engasgo isolado ao carregar em voo | `crates/earth-viewer/src/tile_stream.rs` | 6 | 5 | 5 | 150 |
 | Nomes visíveis através dos prédios | `crates/earth-viewer/src/viewer/labels.rs` | 4 | 9 | 4 | 144 |
 | Pista do Recife 75 m mais curta no OpenStreetMap que no cadastro (2.932 m e 3.007 m) | `pipelines/airports` | 3 | 9 | 5 | 135 |
-| Leitura e texto de data repetidos entre neve e nuvens | `layers/snow.rs`, `layers/clouds.rs` | 2 | 9 | 7 | 126 |
 | Detalhe menor perto dos polos, mantido para poupar desempenho | `crates/earth-core/src/lod.rs` | 2 | 9 | 6 | 108 |

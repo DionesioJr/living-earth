@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Nuvens com volume em três camadas, com tipo, altura, quantidade e vento da previsão da NOAA de 3 em 3 horas, luz do céu real e sombra no chão e no mar. Antes era uma camada lisa e parada a 1.500 m (`earth-core::weather::clouds`, `layers/clouds`, `pipelines/weather/clouds.py`). O painel tem quatro níveis.
 - Postes do Recife inteiro alinhados rua por rua na beira da calçada, com fios, faixas de pedestres, semáforos, paradas, paraciclos, radares e outros objetos, só em posição com fonte (`pipelines/city_details/rows.py`, `lamp_posts.py`, `crossings.py`, `earth-core::city_details`). Os fios são ilustrativos, e a tela avisa.
 - Casas da região metropolitana, começando pelo Desterro: altura estimada em 1.225.441 prédios que não tinham (Google Open Buildings 2.5D, CC BY 4.0, erro mediano de 0,73 m) e tipos de casa com muro, portão, telhado de barro ou fibrocimento, tijolo aparente e caixa d'água, com a frente para a rua (`pipelines/building_heights`, `buildings/houses.rs`, `mesh/house.rs`). A tela avisa que a altura é estimada.
 - Som ambiente offline, com 12 gravações CC0: mar, água, vento, chuva, pássaros, noite e cidade, conforme o lugar, a altura, a hora e a previsão (`earth-core::soundscape`, `earth-viewer/src/sound`). F7 liga, F8 muda o volume, e a escolha fica salva no painel. Biblioteca de áudio `kira`.
