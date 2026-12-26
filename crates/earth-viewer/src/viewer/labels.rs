@@ -5,6 +5,7 @@ use super::{Rect, Viewer, icons};
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::names::{NameStyle, NamedPoint};
 use crate::renderer::{Anchor, Label, Panel};
+use crate::settings::Names;
 
 const CREDITS_HEIGHT: f64 = 270.0;
 const MOST_NAMES: usize = 60;
@@ -24,7 +25,8 @@ impl Viewer {
         (width, height): (f64, f64),
         panels: &mut Vec<Panel>,
     ) -> Vec<Label> {
-        if !self.shows_names {
+        let names = self.settings.current.names;
+        if names == Names::Off {
             return Vec::new();
         }
         let focal = height / (2.0 * (VERTICAL_FOV / 2.0).tan());
@@ -50,6 +52,9 @@ impl Viewer {
             .filter(|point| point.is_visible_from(pose.eye));
         let mut candidates: Vec<&NamedPoint> = world.chain(nearby).collect();
         candidates.sort_by_key(|point| point.priority);
+        if names == Names::Main {
+            candidates.retain(|point| !matches!(point.style, NameStyle::Street | NameStyle::Local));
+        }
 
         let status = self.status_area();
         let credits = Rect {
@@ -64,7 +69,7 @@ impl Viewer {
             top: height - FOOTER_HEIGHT * self.text_scale,
             bottom: height,
         };
-        let mut occupied = vec![status, footer];
+        let mut occupied = vec![status, footer, self.button_area(width)];
         if self.shows_credits {
             occupied.push(credits);
         }

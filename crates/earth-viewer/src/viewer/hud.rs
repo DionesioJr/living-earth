@@ -10,16 +10,16 @@ use crate::format;
 use crate::layers::upscaling;
 use crate::layers::water::SeaState;
 use crate::menu::{MenuKind, mode_name};
-use crate::quality::{LOWEST_RATE, QualityMode};
 use crate::renderer::{Anchor, Label, Panel};
+use crate::settings::{Names, Shadows};
 use earth_core::geodesy::Geodetic;
 
-const TEXT_COLOR: [f32; 4] = [0.93, 0.96, 1.0, 1.0];
-const MUTED_COLOR: [f32; 4] = [0.70, 0.76, 0.84, 1.0];
-const WARNING_COLOR: [f32; 4] = [1.0, 0.75, 0.35, 1.0];
-const SELECTED_COLOR: [f32; 4] = [1.0, 0.88, 0.45, 1.0];
-const PANEL_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.50];
-const MENU_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.82];
+pub(super) const TEXT_COLOR: [f32; 4] = [0.93, 0.96, 1.0, 1.0];
+pub(super) const MUTED_COLOR: [f32; 4] = [0.70, 0.76, 0.84, 1.0];
+pub(super) const WARNING_COLOR: [f32; 4] = [1.0, 0.75, 0.35, 1.0];
+pub(super) const SELECTED_COLOR: [f32; 4] = [1.0, 0.88, 0.45, 1.0];
+pub(super) const PANEL_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.50];
+pub(super) const MENU_COLOR: [f32; 4] = [0.0, 0.004, 0.012, 0.82];
 const LEVEL_ZERO_SPACING_M: f64 = 78_271.5;
 const DARK_DEPTH_M: f64 = -200.0;
 const MENU_WIDTH: f64 = 420.0;
@@ -27,6 +27,7 @@ const SEARCH_WIDTH: f64 = 640.0;
 const STATUS_INTERVAL_SECONDS: f64 = 0.1;
 const LINE_HEIGHT: f64 = 1.35;
 const STATUS_TEXT_SIZE: f64 = 16.0;
+const FOOTER_ROWS: f64 = 7.0;
 const CHARACTER_WIDTH: f64 = 0.41;
 const MAP_MOUSE_HINT: &str =
     "Arrastar: mover o mapa   Roda e + -: zoom   Duplo clique: aproximar (direito: afastar)";
@@ -53,18 +54,23 @@ impl Viewer {
         labels.extend(self.target_labels());
         let mut hud = Hud { labels, panels };
         if self.status_age >= STATUS_INTERVAL_SECONDS {
-            self.status = self.status_lines(cursor.as_ref(), pose, system);
+            let full = self.status_lines(cursor.as_ref(), pose, system);
+            self.status = match self.shows_hints() {
+                Some(true) => full,
+                Some(false) => self.short_status(full, pose),
+                None => Vec::new(),
+            };
             self.status_age = 0.0;
         }
         let scale = self.text_scale;
         let margin = 14.0 * scale;
-        hud.block(
-            &self.status,
-            (margin, margin),
-            STATUS_TEXT_SIZE * scale,
-            PANEL_COLOR,
-        );
+        let rows = self.status.len() as f64 + FOOTER_ROWS;
+        let size = (STATUS_TEXT_SIZE * scale).min(height / (rows * LINE_HEIGHT));
+        if !self.status.is_empty() {
+            hud.block(&self.status, (margin, margin), size, PANEL_COLOR);
+        }
         self.footer(&mut hud, (width, height));
+        self.draw_settings(&mut hud, (width, height));
         self.draw_menu(&mut hud, (width, height));
         hud
     }
@@ -87,7 +93,7 @@ impl Viewer {
         {
             lines.push((sea.line, TEXT_COLOR));
         }
-        if focused == Body::Earth && self.shows_clouds {
+        if focused == Body::Earth && self.settings.current.graphics.clouds {
             let (latitude, longitude) = self.camera.focus();
             if let Some((text, is_warning)) =
                 self.clouds.status(self.clock.now(), latitude, longitude)
@@ -169,7 +175,7 @@ impl Viewer {
             let height = format::number(UNKNOWN_HEIGHT_M, 0);
             let text = format!("Prédios em cinza: sem altura na fonte, marcados com {height} m");
             lines.push((text, MUTED_COLOR));
-            if self.shows_facades {
+            if self.facade_detail().0 {
                 let text = "Fachadas ilustrativas: a fachada real é desconhecida";
                 lines.push((text.to_owned(), MUTED_COLOR));
             }
@@ -209,21 +215,6 @@ impl Viewer {
         }
     }
 
-    fn quality_text(&self) -> String {
-        let reach = format::number(self.quality.reach() * 100.0, 0);
-        let mode = self.quality.mode();
-        let minimum = if mode == QualityMode::Automatic {
-            format!(" (mínimo {} FPS)", format::number(LOWEST_RATE, 0))
-        } else {
-            String::new()
-        };
-        let scale = format::number(self.quality.render_scale() * 100.0, 0);
-        format!(
-            "Qualidade: {}{minimum}, alcance {reach}%, resolução {scale}%",
-            mode.name()
-        )
-    }
-
     fn first_problem(&self) -> Option<&String> {
         self.problem
             .as_ref()
@@ -238,7 +229,7 @@ impl Viewer {
             .or(self.snow.problem.as_ref())
     }
 
-    fn date_line(&self) -> Line {
+    pub(super) fn date_line(&self) -> Line {
         let civil = self.clock.now().civil();
         let date = format!(
             "{:02}/{:02}/{} {:02}:{:02} UTC",
@@ -449,9 +440,7 @@ impl Viewer {
     }
 
     fn footer(&self, hud: &mut Hud, (width, height): (f64, f64)) {
-        let size = 13.0 * self.text_scale;
         let margin = 14.0 * self.text_scale;
-        let row_height = size * 1.5;
         let (latitude, longitude) = self.camera.focus();
         let movement: &[&str] = match self.camera.mode() {
             _ if self.camera.body() != Body::Earth => {
@@ -470,12 +459,21 @@ impl Viewer {
                 "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Arrastar: olhar   Setas: virar",
             ],
         };
-        let hints = std::iter::once(
-            "Tab: menu   G: buscar lugar   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Backspace: reiniciar",
+        let detailed = std::iter::once(
+            "F9: configurações   Tab: menu   G: buscar lugar   C: câmera   P: pausar   , e .: ritmo   J e K: hora (Shift: dia)   N: agora   Backspace: reiniciar",
         )
         .chain(movement.iter().copied())
         .map(str::to_owned)
-        .collect();
+        .collect::<Vec<_>>();
+        let hints = match self.shows_hints() {
+            Some(true) => detailed,
+            Some(false) => vec!["F9: configurações   Tab: menu".to_owned()],
+            None => Vec::new(),
+        };
+        let longest = hints.iter().map(|hint| hint.chars().count()).max();
+        let size = (13.0 * self.text_scale)
+            .min(width / (longest.unwrap_or(1).max(1) as f64 * HINT_CHARACTER_WIDTH));
+        let row_height = size * 1.5;
         let credits = if self.shows_credits {
             wrapped(&self.credits(latitude, longitude), CREDIT_COLUMNS)
         } else {
@@ -555,7 +553,7 @@ impl Viewer {
                 }
             }
         }
-        if self.shows_facades && self.buildings.drawn().next().is_some() {
+        if self.facade_detail().0 && self.buildings.drawn().next().is_some() {
             credits.push("Fachadas: interior adaptado de three.js (MIT)".to_owned());
             credits.push("Materiais das fachadas: ambientCG (CC0)".to_owned());
             credits.extend(
@@ -598,24 +596,21 @@ impl Viewer {
                 }
             }
         }
-        if let Some(attribution) = self
-            .world_names
-            .attribution
-            .as_ref()
-            .filter(|_| self.shows_names && self.camera.body() == Body::Earth)
-        {
+        if let Some(attribution) = self.world_names.attribution.as_ref().filter(|_| {
+            self.settings.current.names != Names::Off && self.camera.body() == Body::Earth
+        }) {
             credits.push(attribution.to_string());
         }
-        if self.shows_names && self.camera.body() == Body::Earth {
+        if self.settings.current.names != Names::Off && self.camera.body() == Body::Earth {
             credits.extend(self.known_places.attributions().iter().cloned());
         }
-        if self.shows_physical_sky {
+        if self.settings.current.graphics.physical_sky {
             credits.push(crate::layers::sky::CREDIT.to_owned());
         }
         if let Some(stars) = &self.stars {
             credits.push(stars.metadata.attribution.clone());
         }
-        if self.shows_clouds
+        if self.settings.current.graphics.clouds
             && self.camera.body() == Body::Earth
             && let Some(attribution) = self.clouds.attribution(self.clock.now())
         {
@@ -630,10 +625,12 @@ impl Viewer {
             credits.extend(snow.into_iter().map(str::to_owned));
         }
         credits.push(upscaling::CREDIT.to_owned());
-        if self.shows_occlusion && self.camera.body() == Body::Earth {
+        if self.settings.current.graphics.occlusion && self.camera.body() == Body::Earth {
             credits.push("Oclusão ambiente: XeGTAO, Intel (licença MIT)".to_owned());
         }
-        credits.push(SHADOW_CREDIT.to_owned());
+        if self.settings.current.graphics.shadows != Shadows::Off {
+            credits.push(SHADOW_CREDIT.to_owned());
+        }
         merged_credits(&credits)
     }
 
@@ -707,6 +704,7 @@ impl Viewer {
 
 const KNOWN_ISSUE_RADIUS_M: f64 = 8_000.0;
 const CREDIT_COLUMNS: usize = 120;
+const HINT_CHARACTER_WIDTH: f64 = 0.46;
 const SHADOW_CREDIT: &str = "Sombras: cascatas e filtro adaptados do Bevy (MIT ou Apache-2.0)";
 
 impl Hud {
@@ -753,7 +751,7 @@ fn merged_credits(credits: &[String]) -> String {
     kept.join("; ")
 }
 
-fn wrapped(text: &str, columns: usize) -> Vec<String> {
+pub(super) fn wrapped(text: &str, columns: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split_whitespace() {
         let is_full = lines

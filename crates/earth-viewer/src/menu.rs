@@ -5,7 +5,6 @@ use crate::body_style;
 use crate::camera::{CameraMode, Sight};
 use crate::helicopter::TOUR_NAME;
 use crate::places::{Place, matches, search};
-use crate::quality::QualityMode;
 use crate::search::RESULT_LIMIT;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,6 +16,7 @@ pub enum MenuKind {
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
     OpenPlaces,
+    OpenSettings,
     EnterMode(CameraMode),
     ToggleRealSun,
     ToggleSea,
@@ -73,7 +73,7 @@ pub struct MenuState {
     pub shows_waves: bool,
     pub shows_credits: bool,
     pub turns_earth: bool,
-    pub quality: QualityMode,
+    pub profile: &'static str,
     pub upscales: bool,
     pub shows_orbits: bool,
     pub exaggeration: f64,
@@ -187,7 +187,10 @@ pub fn mode_name(mode: CameraMode) -> &'static str {
 }
 
 fn main_items(state: &MenuState) -> Vec<MenuItem> {
-    let mut items = vec![item("Buscar lugar (G)", Action::OpenPlaces)];
+    let mut items = vec![
+        item("Buscar lugar (G)", Action::OpenPlaces),
+        item("Configurações (F9)", Action::OpenSettings),
+    ];
     for mode in [
         CameraMode::Orbit,
         CameraMode::Free,
@@ -261,7 +264,7 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
         format!("Alturas: aumentadas {}×, não reais (E)", state.exaggeration)
     };
     items.push(item(&heights, Action::CycleExaggeration));
-    let quality = format!("Qualidade: {} (Q muda)", state.quality.name());
+    let quality = format!("Perfil: {} (Q muda)", state.profile);
     items.push(item(&quality, Action::CycleQuality));
     items.push(switch(
         "Fluidez por ampliação FSR (F2)",

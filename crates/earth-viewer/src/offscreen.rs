@@ -11,8 +11,6 @@ use crate::format::number;
 use crate::renderer::{Gpu, Renderer};
 use crate::viewer::Viewer;
 
-const SCREENSHOT_WIDTH: u32 = 1600;
-const SCREENSHOT_HEIGHT: u32 = 1000;
 const BENCHMARK_SIZES: [(u32, u32); 2] = [(1920, 1030), (960, 515)];
 const BENCHMARK_FRAMES: usize = 120;
 const REFRESH_INTERVAL: Duration = Duration::from_micros(16_667);
@@ -122,11 +120,12 @@ fn request_gpu() -> Result<Gpu, String> {
     Ok(pollster::block_on(Gpu::request(&instance, None))?.0)
 }
 
-pub fn capture(mut viewer: Viewer, path: &Path) -> Result<(), String> {
-    let mut offscreen = Offscreen::open(request_gpu()?, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)?;
+pub fn capture(mut viewer: Viewer, path: &Path, size: (u32, u32)) -> Result<(), String> {
+    let mut offscreen = Offscreen::open(request_gpu()?, size.0, size.1)?;
     offscreen.settle(&mut viewer)?;
     let pixels = read_pixels(&offscreen.gpu, &offscreen.texture)?;
-    save(path, &pixels).map_err(|e| format!("Não foi possível salvar {}: {e}", path.display()))?;
+    save(path, size, &pixels)
+        .map_err(|e| format!("Não foi possível salvar {}: {e}", path.display()))?;
     println!("Imagem salva em {}", path.display());
     if !viewer.has_relief() {
         println!("Aviso: nenhum dado de relevo foi usado nesta imagem");
@@ -229,15 +228,15 @@ fn read_pixels(gpu: &Gpu, texture: &wgpu::Texture) -> Result<Vec<u8>, String> {
     Ok(mapped.to_vec())
 }
 
-fn save(path: &Path, pixels: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+fn save(
+    path: &Path,
+    (width, height): (u32, u32),
+    pixels: &[u8],
+) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let mut encoder = png::Encoder::new(
-        BufWriter::new(File::create(path)?),
-        SCREENSHOT_WIDTH,
-        SCREENSHOT_HEIGHT,
-    );
+    let mut encoder = png::Encoder::new(BufWriter::new(File::create(path)?), width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header()?.write_image_data(pixels)?;

@@ -8,7 +8,10 @@ use crate::camera::CameraMode;
 use crate::format::check_destination;
 use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, HEIGHTS_M, SPEEDS_KM_H};
 use crate::places::{Place, search};
-use crate::quality::QualityMode;
+use crate::settings::{Choice, Profile, TEXT_SIZES};
+
+const DEFAULT_SIZE: (u32, u32) = (1600, 1000);
+const WIDTH_STEP: u32 = 64;
 
 pub const USAGE: &str = "Uso: earth-viewer [opções]
   --lat <graus>          latitude inicial, de -90 a 90
@@ -25,8 +28,12 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --place <nome>         lugar da lista, por exemplo noronha
   --focus <astro>        sun, mercury, venus, earth, moon, mars, jupiter, saturn,
                          uranus, neptune ou system (sistema inteiro)
-  --quality <nível>      auto (automática, padrão), low (baixa), medium (média),
-                         high (alta) ou max (máxima)
+  --quality <nível>      low (desempenho), medium (equilibrado), high (qualidade),
+                         max (máximo realismo) ou auto (automático); vale só
+                         nesta execução e não é salvo
+  --settings             abre o painel de configurações
+  --text-size <%>        tamanho do texto: 90, 100, 125 ou 150
+  --size <LxA>           tamanho da imagem do --screenshot, padrão 1600x1000
   --search <texto>       abre a busca de lugares com o texto
   --no-facades           desliga as fachadas ilustrativas dos prédios
   --screenshot <arquivo.png> salva uma imagem e encerra
@@ -57,7 +64,10 @@ pub struct Options {
     pub place: Option<&'static Place>,
     pub benchmark: bool,
     pub shows_facades: bool,
-    pub quality: QualityMode,
+    pub quality: Option<Profile>,
+    pub shows_settings: bool,
+    pub text_size: Option<u32>,
+    pub size: (u32, u32),
     pub render_scale: Option<f64>,
     pub help: bool,
     pub search: Option<String>,
@@ -81,7 +91,10 @@ impl Options {
             place: None,
             benchmark: false,
             shows_facades: true,
-            quality: QualityMode::Automatic,
+            quality: None,
+            shows_settings: false,
+            text_size: None,
+            size: DEFAULT_SIZE,
             render_scale: None,
             help: false,
             search: None,
@@ -94,6 +107,10 @@ impl Options {
             }
             if name == "--no-facades" {
                 options.shows_facades = false;
+                continue;
+            }
+            if name == "--settings" {
+                options.shows_settings = true;
                 continue;
             }
             if name == "--benchmark" {
@@ -117,7 +134,9 @@ impl Options {
                 "--agl" => options.height_above_ground = number(&name, &value()?)?,
                 "--speed" => options.speed = number(&name, &value()?)?,
                 "--place" => options.place = Some(parse_place(&value()?)?),
-                "--quality" => options.quality = parse_quality(&value()?)?,
+                "--quality" => options.quality = Some(parse_quality(&value()?)?),
+                "--text-size" => options.text_size = Some(parse_text_size(&value()?)?),
+                "--size" => options.size = parse_size(&value()?)?,
                 "--render-scale" => options.render_scale = Some(number(&name, &value()?)?),
                 "--focus" => options.focus = Some(parse_focus(&value()?)?),
                 "--search" => options.search = Some(value()?),
@@ -173,8 +192,35 @@ fn parse_place(text: &str) -> Result<&'static Place, String> {
         .ok_or_else(|| format!("Lugar desconhecido: {text}"))
 }
 
-fn parse_quality(text: &str) -> Result<QualityMode, String> {
-    QualityMode::from_option(text).ok_or_else(|| format!("Qualidade desconhecida: {text}"))
+fn parse_quality(text: &str) -> Result<Profile, String> {
+    let key = match text {
+        "low" => "performance",
+        "medium" => "balanced",
+        "high" => "quality",
+        "max" => "maximum",
+        "auto" => "automatic",
+        _ => "",
+    };
+    Profile::from_key(key).ok_or_else(|| format!("Qualidade desconhecida: {text}"))
+}
+
+fn parse_text_size(text: &str) -> Result<u32, String> {
+    text.parse()
+        .ok()
+        .filter(|size| TEXT_SIZES.contains(size))
+        .ok_or_else(|| format!("Tamanho de texto inválido: {text}"))
+}
+
+fn parse_size(text: &str) -> Result<(u32, u32), String> {
+    let is_valid = |(width, height): &(u32, u32)| {
+        (640..=3840).contains(width)
+            && width.is_multiple_of(WIDTH_STEP)
+            && (360..=2160).contains(height)
+    };
+    text.split_once('x')
+        .and_then(|(width, height)| Some((width.parse().ok()?, height.parse().ok()?)))
+        .filter(is_valid)
+        .ok_or_else(|| format!("Tamanho de imagem inválido: {text}"))
 }
 
 fn parse_focus(text: &str) -> Result<Focus, String> {
@@ -235,10 +281,19 @@ mod tests {
     }
 
     #[test]
-    fn quality_is_automatic_unless_chosen() {
-        assert_eq!(parse("").unwrap().quality, QualityMode::Automatic);
+    fn the_saved_quality_stays_unless_the_command_line_chooses() {
+        assert_eq!(parse("").unwrap().quality, None);
         let chosen = parse("--quality high").unwrap();
-        assert_eq!(chosen.quality, QualityMode::High);
+        assert_eq!(chosen.quality, Some(Profile::Quality));
+        let automatic = parse("--quality auto").unwrap();
+        assert_eq!(automatic.quality, Some(Profile::Automatic));
+    }
+
+    #[test]
+    fn reads_the_options_of_the_panel_and_of_the_image() {
+        let options = parse("--settings --text-size 150 --size 1280x720").unwrap();
+        assert!(options.shows_settings);
+        assert_eq!((options.text_size, options.size), (Some(150), (1280, 720)));
     }
 
     #[test]
@@ -267,6 +322,8 @@ mod tests {
             "--agl 1",
             "--speed 5000",
             "--quality ultra",
+            "--text-size 200",
+            "--size 1281x720",
         ] {
             assert!(parse(text).is_err(), "{text}");
         }

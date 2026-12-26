@@ -1,3 +1,5 @@
+mod pacing;
+
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -19,9 +21,10 @@ use winit::{
 };
 
 use crate::body_style;
-use crate::menu::{Action, Menu, MenuKind};
+use crate::menu::{Action, MenuKind};
 use crate::renderer::{Gpu, Renderer};
 use crate::viewer::{Keys, Viewer};
+use pacing::{pace, panel_key, present_mode};
 
 const HIDDEN_PAUSE: Duration = Duration::from_millis(50);
 const IDLE_FRAME_INTERVAL: Duration = Duration::from_millis(250);
@@ -113,7 +116,7 @@ impl Display {
         {
             config.format = format;
         }
-        config.present_mode = wgpu::PresentMode::AutoVsync;
+        config.present_mode = present_mode(true);
         surface.configure(&gpu.device, &config);
         let renderer = Renderer::new(&gpu, config.format, config.width, config.height)?;
         println!("Placa de vídeo: {}", gpu.adapter_name);
@@ -135,6 +138,11 @@ impl Display {
     }
 
     fn draw(&mut self, viewer: &mut Viewer, seconds: f64) -> Result<(), String> {
+        let wanted = present_mode(viewer.settings.current.vsync);
+        if wanted != self.config.present_mode {
+            self.config.present_mode = wanted;
+            self.surface.configure(&self.gpu.device, &self.config);
+        }
         let size = self.window.inner_size();
         if size.width == 0 || size.height == 0 {
             thread::sleep(HIDDEN_PAUSE);
@@ -176,11 +184,13 @@ impl App {
         if self.dragging.is_some() {
             self.moved_at = Instant::now();
             self.viewer.drag_by(dx, dy);
+        } else {
+            self.viewer.hover_settings();
         }
     }
 
     fn press_button(&mut self, button: MouseButton) {
-        if self.viewer.start_drag(button) {
+        if self.viewer.ui.panel.is_some() || self.viewer.start_drag(button) {
             self.dragging = Some(button);
             self.drag_distance = 0.0;
         }
@@ -202,6 +212,17 @@ impl App {
             }
             return;
         }
+        if self.viewer.ui.panel.is_some() {
+            self.clicked = None;
+            if button == MouseButton::Left {
+                self.viewer.click_settings();
+            }
+            return;
+        }
+        if button == MouseButton::Left && self.viewer.click_button() {
+            self.clicked = None;
+            return;
+        }
         let (x, y) = self.viewer.cursor;
         let is_second = self.clicked.take().is_some_and(|(at, previous, (px, py))| {
             previous == button
@@ -219,14 +240,18 @@ impl App {
     }
 
     fn turn_wheel(&mut self, notches: f64) {
-        if self.viewer.menu.is_none() {
+        if self.viewer.menu.is_none() && self.viewer.ui.panel.is_none() {
             self.viewer.wheel(notches);
             return;
         }
         self.scrolled += notches;
         let steps = self.scrolled.trunc();
         self.scrolled -= steps;
-        self.viewer.move_menu_selection(-steps as isize);
+        if self.viewer.ui.panel.is_some() {
+            self.viewer.scroll_settings(steps);
+        } else {
+            self.viewer.move_menu_selection(-steps as isize);
+        }
     }
 
     fn click(&mut self) {
@@ -273,6 +298,12 @@ impl App {
             self.press_menu_key(event);
             return;
         }
+        if self.viewer.ui.panel.is_some()
+            && let Some(key) = panel_key(&event.logical_key)
+        {
+            self.viewer.press_settings_key(key);
+            return;
+        }
         self.viewer.notice = None;
         let keeps_motion = matches!(
             event.physical_key,
@@ -286,7 +317,8 @@ impl App {
         }
         let viewer = &mut self.viewer;
         match event.logical_key.as_ref() {
-            Key::Named(NamedKey::Tab) => viewer.menu = Some(Menu::open(MenuKind::Main)),
+            Key::Named(NamedKey::Tab) => viewer.open_main_menu(),
+            Key::Named(NamedKey::F9) => viewer.toggle_settings(),
             Key::Named(NamedKey::Space) => viewer.camera.toggle_helicopter_motion(),
             Key::Named(NamedKey::Backspace) => viewer.perform(Action::Reset),
             Key::Named(NamedKey::F1) => viewer.perform(Action::ToggleCredits),
@@ -332,7 +364,9 @@ impl App {
     }
 
     fn track_movement(&mut self, event: &KeyEvent) {
-        let is_down = event.state.is_pressed() && self.viewer.menu.is_none();
+        let is_down = event.state.is_pressed()
+            && self.viewer.menu.is_none()
+            && self.viewer.ui.panel.is_none();
         let keys = &mut self.viewer.keys;
         match event.physical_key {
             PhysicalKey::Code(KeyCode::KeyW) => keys.forward = is_down,
@@ -379,7 +413,7 @@ impl ApplicationHandler for App {
         }
         match Display::open(event_loop) {
             Ok(display) => {
-                self.viewer.text_scale = display.window.scale_factor();
+                self.viewer.ui.dpi_scale = display.window.scale_factor();
                 let (width, height) = display.renderer.size();
                 self.viewer.cursor = (width / 2.0, height / 2.0);
                 display.window.request_redraw();
@@ -409,7 +443,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.viewer.text_scale = scale_factor;
+                self.viewer.ui.dpi_scale = scale_factor;
             }
             WindowEvent::CursorMoved { position, .. } => self.move_cursor(position),
             WindowEvent::MouseInput { state, button, .. } => match state {
@@ -435,6 +469,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::RedrawRequested => {
+                pace(self.last_frame, self.viewer.settings.current.rate_limit);
                 let elapsed = self.last_frame.elapsed().as_secs_f64();
                 let seconds = elapsed.min(0.1);
                 self.last_frame = Instant::now();

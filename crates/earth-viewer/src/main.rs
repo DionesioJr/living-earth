@@ -20,6 +20,8 @@ mod quality;
 mod remarkable;
 mod renderer;
 mod search;
+mod settings;
+mod settings_panel;
 mod streets;
 mod tile_stream;
 mod uploader;
@@ -38,6 +40,8 @@ use earth_core::geodesy::Geodetic;
 use helicopter::Helicopter;
 use loader::TerrainFolders;
 use options::{Focus, Options, USAGE};
+use settings::file::{Store, user_file};
+use settings::{Facades, Settings};
 use viewer::Viewer;
 
 fn main() -> ExitCode {
@@ -92,19 +96,40 @@ fn start() -> Result<(), String> {
     if let Some(place) = options.place.filter(|_| standing.is_none()) {
         viewer.visit(place);
     }
-    viewer.quality.change_mode(options.quality);
+    let is_window = options.screenshot.is_none() && !options.benchmark;
+    let mut store = Store::open(is_window.then(user_file).flatten());
+    store.for_this_run(|settings| override_settings(settings, &options));
+    viewer.load_settings(store);
     if let Some(text) = &options.search {
         viewer.open_search(text);
     }
-    if let Some(percent) = options.render_scale {
-        viewer.quality.pin_scale(percent / 100.0);
+    viewer
+        .quality
+        .pin_scale(options.render_scale.map(|percent| percent / 100.0));
+    if options.shows_settings {
+        viewer.open_settings();
     }
-    viewer.shows_facades = options.shows_facades;
     viewer.camera.finish_flight();
     match &options.screenshot {
         _ if options.benchmark => offscreen::benchmark(viewer),
-        Some(path) => offscreen::capture(viewer, path),
+        Some(path) => offscreen::capture(viewer, path, options.size),
         None => window::run(viewer),
+    }
+}
+
+fn override_settings(settings: &mut Settings, options: &Options) {
+    if let Some(profile) = options.quality {
+        settings.apply(profile);
+    }
+    if let Some(percent) = options.render_scale {
+        settings.graphics.render_scale = percent.round() as u32;
+        settings.graphics.upscales = true;
+    }
+    if !options.shows_facades {
+        settings.graphics.facades = Facades::Off;
+    }
+    if let Some(size) = options.text_size {
+        settings.text_size = size;
     }
 }
 

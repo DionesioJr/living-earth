@@ -3,6 +3,8 @@ mod icons;
 mod labels;
 mod navigation;
 mod search;
+mod settings;
+mod settings_view;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -50,13 +52,15 @@ use crate::layers::stars::StarFrame;
 use crate::layers::tiles::TileMesh;
 use crate::layers::water::WaterData;
 use crate::loader::{Job, LoadedTile, Loader, LoaderEvent, TerrainFolders};
-use crate::menu::{Action, Menu, MenuKind, MenuState};
+use crate::menu::{Action, Menu, MenuKind};
 use crate::names::WorldNames;
 use crate::places::Place;
-use crate::quality::{Quality, QualityMode};
+use crate::quality::{Quality, Wanted};
 use crate::remarkable::{self, CityBuildings};
 use crate::renderer::{Environment, Frame, Gpu, Renderer};
 use crate::search::PlaceSearch;
+use crate::settings::file::Store;
+use crate::settings::{Names, Sea, Shadows};
 use crate::tile_stream::TileStream;
 use crate::uploader::Uploader;
 use crate::walker::Motion;
@@ -131,6 +135,8 @@ pub struct Viewer {
     pub text_scale: f64,
     pub frames_per_second: Option<f64>,
     pub quality: Quality,
+    pub settings: Store,
+    pub ui: settings::SettingsUi,
     pub menu: Option<Menu>,
     pub notice: Option<String>,
     pub clock: Clock,
@@ -142,19 +148,11 @@ pub struct Viewer {
     shows_sea: bool,
     shows_buildings: bool,
     shows_streets: bool,
-    shows_vegetation: bool,
-    shows_occlusion: bool,
-    shows_shadows: bool,
-    pub shows_facades: bool,
-    shows_names: bool,
-    shows_clouds: bool,
     turns_earth: bool,
     last_instant: Option<Instant>,
     stars: Option<StarCatalog>,
     clouds: CloudData,
     shows_snow: bool,
-    shows_physical_sky: bool,
-    shows_waves: bool,
     shows_credits: bool,
     snow: SnowData,
     menu_areas: Vec<Rect>,
@@ -300,7 +298,9 @@ impl Viewer {
             cursor: (0.0, 0.0),
             text_scale: 1.0,
             frames_per_second: None,
-            quality: Quality::new(QualityMode::Automatic),
+            quality: Quality::new(Wanted::from(&Store::in_memory().current)),
+            settings: Store::in_memory(),
+            ui: Default::default(),
             menu: None,
             notice: None,
             clock,
@@ -312,19 +312,11 @@ impl Viewer {
             shows_sea: true,
             shows_buildings: true,
             shows_streets: true,
-            shows_vegetation: true,
-            shows_occlusion: true,
-            shows_shadows: true,
-            shows_facades: true,
-            shows_names: true,
-            shows_clouds: true,
             turns_earth: true,
             last_instant: None,
             stars,
             clouds,
             shows_snow: true,
-            shows_physical_sky: true,
-            shows_waves: true,
             shows_credits: false,
             snow,
             menu_areas: Vec::new(),
@@ -425,26 +417,30 @@ impl Viewer {
     pub fn perform(&mut self, action: Action) {
         self.menu = None;
         self.notice = None;
+        if matches!(action, Action::OpenPlaces) {
+            self.ui.panel = None;
+        }
         match action {
             Action::OpenPlaces => self.open_search(""),
             Action::EnterMode(mode) => self.enter_mode(mode),
             Action::ToggleRealSun => self.uses_real_sun = !self.uses_real_sun,
             Action::ToggleSea => self.shows_sea = !self.shows_sea,
             Action::ToggleBuildings => self.shows_buildings = !self.shows_buildings,
-            Action::ToggleVegetation => self.shows_vegetation = !self.shows_vegetation,
-            Action::ToggleShadows => self.shows_shadows = !self.shows_shadows,
-            Action::ToggleFacades => self.shows_facades = !self.shows_facades,
+            Action::ToggleVegetation => self.toggle_trees(),
+            Action::ToggleShadows => self.toggle_shadows(),
+            Action::ToggleFacades => self.toggle_facades(),
             Action::ToggleStreets => self.shows_streets = !self.shows_streets,
-            Action::ToggleOcclusion => self.shows_occlusion = !self.shows_occlusion,
-            Action::ToggleNames => self.shows_names = !self.shows_names,
-            Action::ToggleClouds => self.shows_clouds = !self.shows_clouds,
+            Action::ToggleOcclusion => self.toggle_occlusion(),
+            Action::ToggleNames => self.toggle_names(),
+            Action::ToggleClouds => self.toggle_clouds(),
             Action::ToggleSnow => self.shows_snow = !self.shows_snow,
-            Action::TogglePhysicalSky => self.shows_physical_sky = !self.shows_physical_sky,
-            Action::ToggleWaves => self.shows_waves = !self.shows_waves,
+            Action::TogglePhysicalSky => self.toggle_physical_sky(),
+            Action::ToggleWaves => self.toggle_waves(),
             Action::ToggleCredits => self.shows_credits = !self.shows_credits,
-            Action::ToggleUpscaling => self.quality.toggle_upscaling(),
+            Action::ToggleUpscaling => self.toggle_upscaling(),
             Action::ToggleEarthTurning => self.turns_earth = !self.turns_earth,
-            Action::CycleQuality => self.quality.change_mode(self.quality.mode().next()),
+            Action::CycleQuality => self.cycle_profile(),
+            Action::OpenSettings => self.open_settings(),
             Action::ToggleOrbits => self.shows_orbits = !self.shows_orbits,
             Action::CycleExaggeration => self.cycle_exaggeration(),
             Action::ReturnToNow => self.clock.return_to_now(),
@@ -511,33 +507,6 @@ impl Viewer {
         }
     }
 
-    fn menu_state(&self) -> MenuState {
-        MenuState {
-            mode: self.camera.mode(),
-            uses_real_sun: self.uses_real_sun,
-            inverts_mouse: self.inverts_mouse,
-            shows_sea: self.shows_sea,
-            shows_buildings: self.shows_buildings,
-            shows_streets: self.shows_streets,
-            shows_vegetation: self.shows_vegetation,
-            shows_occlusion: self.shows_occlusion,
-            shows_shadows: self.shows_shadows,
-            shows_facades: self.shows_facades,
-            shows_names: self.shows_names,
-            shows_clouds: self.shows_clouds,
-            shows_snow: self.shows_snow,
-            shows_physical_sky: self.shows_physical_sky,
-            shows_waves: self.shows_waves,
-            shows_credits: self.shows_credits,
-            turns_earth: self.turns_earth,
-            quality: self.quality.mode(),
-            upscales: self.quality.upscales(),
-            shows_orbits: self.shows_orbits,
-            exaggeration: self.exaggeration,
-            is_live: self.clock.is_live(),
-        }
-    }
-
     pub fn body_under_cursor(&self) -> Option<Body> {
         let (x, y) = self.cursor;
         self.targets
@@ -559,9 +528,11 @@ impl Viewer {
             .map(BuildingBlock::triangle_count)
             .sum();
         format!(
-            "Alcance: {}%, resolução: {}%, blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões, prédios: {} milhões, blocos de prédios e ruas processados: {}",
+            "Alcance: {}%, resolução: {}%, plantas do chão: {} até {} m, blocos desenhados: {}, blocos em cache: {}, triângulos: {} milhões, prédios: {} milhões, blocos de prédios e ruas processados: {}",
             format::number(self.quality.reach() * 100.0, 0),
             format::number(self.quality.render_scale() * 100.0, 0),
+            format::number(self.ground_plants().density, 1),
+            format::number(self.ground_plants().reach_m, 0),
             self.drawn.len(),
             self.tiles.len(),
             format::number(triangles as f64 / 1.0e6, 1),
@@ -576,6 +547,7 @@ impl Viewer {
 
     pub fn observe_rate(&mut self, frames_per_second: f64) {
         self.frames_per_second = Some(frames_per_second);
+        self.watch_rate(frames_per_second);
         let waiting = self.buildings.pending() + self.streets.pending();
         let eye = self.last_pose.map_or(DVec3::ZERO, |pose| pose.eye);
         self.quality
@@ -618,6 +590,8 @@ impl Viewer {
         self.frame_number += 1;
         self.receive(gpu);
         self.status_age += seconds;
+        self.apply_settings();
+        let graphics = self.settings.current.graphics;
 
         self.clock.advance(seconds);
         self.water.advance(seconds);
@@ -658,7 +632,7 @@ impl Viewer {
             let shown = Shown {
                 buildings: self.shows_buildings,
                 details: self.shows_streets,
-                trees: self.shows_vegetation,
+                trees: graphics.trees,
             };
             let world = self
                 .solids
@@ -709,7 +683,7 @@ impl Viewer {
             };
             let detail = |tile| self.tiles.get(&tile).map(|entry| &entry.detail);
             let selection = lod::select(&view, detail, |tile| self.can_refine(tile));
-            if self.shows_shadows && shadows::casting_range_m(clearance) > 0.0 {
+            if graphics.shadows == Shadows::Complete && shadows::casting_range_m(clearance) > 0.0 {
                 let around = LodView {
                     frustum_normals: [DVec3::ZERO; 5],
                     ..view
@@ -799,7 +773,7 @@ impl Viewer {
             reductions,
             self.shows_streets && on_earth,
         );
-        let needs_streets = self.shows_streets || self.shows_names;
+        let needs_streets = self.shows_streets || self.settings.current.names == Names::All;
         self.streets.update(
             gpu,
             pose.eye,
@@ -812,9 +786,9 @@ impl Viewer {
             gpu,
             pose.eye,
             &normals,
-            reach,
+            graphics.tree_reach(reach),
             reductions,
-            self.shows_vegetation && on_earth,
+            graphics.trees && on_earth,
         );
         self.world_names.receive();
         self.known_places.receive();
@@ -871,7 +845,7 @@ impl Viewer {
                     self.uses_real_sun,
                 )
             });
-            let clouds = (self.shows_clouds && earth_radius_pixels >= MARKER_BELOW_PIXELS)
+            let clouds = (graphics.clouds && earth_radius_pixels >= MARKER_BELOW_PIXELS)
                 .then(|| {
                     self.clouds
                         .frame(instant, pose.eye, self.exaggeration, reach)
@@ -888,9 +862,9 @@ impl Viewer {
             })
             .flatten();
         let occlusion =
-            (self.shows_occlusion && on_earth && !environment.is_underwater).then_some(reach);
+            (graphics.occlusion && on_earth && !environment.is_underwater).then_some(reach);
         let range = shadows::casting_range_m(clearance);
-        let shadows = self.shows_shadows.then(|| ShadowScene {
+        let shadows = self.shadow_reach().map(|(reach, is_complete)| ShadowScene {
             terrain: casting
                 .iter()
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
@@ -898,11 +872,17 @@ impl Viewer {
             buildings: self.buildings.casters(pose.eye, range),
             city_details: self.city_details.casters(pose.eye, range),
             remarkable: self.remarkable.casters(pose.eye, range),
-            vegetation: self.vegetation.casters(pose.eye, range),
+            vegetation: settings::tree_casters(
+                &self.vegetation,
+                is_complete && graphics.trees,
+                pose.eye,
+                range,
+            ),
             height_above_ground_m: clearance,
             exaggeration: self.exaggeration,
             reach,
         });
+        let (shows_facades, facade_reach) = self.facade_detail();
         let ground = self.ground_rings.frame(eye);
         if let Some(problem) = self.ground_rings.problem.take() {
             self.problem = Some(problem);
@@ -938,8 +918,8 @@ impl Viewer {
             buildings: self.buildings.drawn().collect(),
             facades: FacadeView {
                 styles: self.buildings.source().styles(),
-                shown: self.shows_facades,
-                reach,
+                shown: shows_facades,
+                reach: facade_reach,
             },
             vegetation: self.vegetation.drawn().collect(),
             bodies,
@@ -1044,7 +1024,7 @@ impl Viewer {
             waves: self
                 .water
                 .waves(eye, pose.eye, self.quality.reach())
-                .switched(self.shows_waves),
+                .switched(self.settings.current.graphics.sea == Sea::Complete),
             sun_direction,
             uses_real_sun: self.uses_real_sun && !is_underwater,
             daylight,
@@ -1059,7 +1039,8 @@ impl Viewer {
             haze_color,
             haze_density,
             background,
-            physical_sky: (self.shows_physical_sky && !is_underwater).then(|| self.quality.reach()),
+            physical_sky: (self.settings.current.graphics.physical_sky && !is_underwater)
+                .then(|| self.quality.reach()),
         }
     }
 
