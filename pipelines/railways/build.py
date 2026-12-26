@@ -18,7 +18,7 @@ import lineside
 import stations as station_parts
 from network import OPERATIONAL, Plane, Roads, mark_crossings, raise_tracks, read_tracks
 from places import TrackIndex
-from sources import REGIONS, ROOT, output_path, read_source
+from sources import REGIONS, ROOT, is_in_the_pavement, output_path, read_source
 
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
@@ -73,7 +73,7 @@ class Tiles:
             (output / str(x) / f"{y}.bin").write_bytes(zlib.compress(raw, 9))
 
 
-def add_tracks(tiles: Tiles, tracks: list, index: TrackIndex) -> None:
+def add_tracks(tiles: Tiles, region: str, tracks: list, index: TrackIndex) -> None:
     for track in tracks:
         if track.tunnel:
             continue
@@ -83,18 +83,21 @@ def add_tracks(tiles: Tiles, tracks: list, index: TrackIndex) -> None:
             beds.append("deck" if track.elevated else "crossing" if crossed else "ballast")
         places = [index.place(p, float(track.lift[i]), track.span) for i, p in enumerate(track.points)]
         kind = "rail" if track.kind == "narrow_gauge" else track.kind
+        if kind == "disused":
+            beds = ["pavement" if is_in_the_pavement(region, places[i]) else bed for i, bed in enumerate(beds)]
         start = 0
         for point_index in range(1, len(beds) + 1):
             done = point_index == len(beds)
             if not done and beds[point_index] == beds[start] and tile_of(places[point_index]) == tile_of(places[start]):
                 continue
-            tiles.add("tracks", places[start], {
-                "kind": kind,
-                "gauge": track.gauge,
-                "power": track.power,
-                "bed": beds[start],
-                "points": places[start: point_index + 1],
-            })
+            if beds[start] != "pavement":
+                tiles.add("tracks", places[start], {
+                    "kind": kind,
+                    "gauge": track.gauge,
+                    "power": track.power,
+                    "bed": beds[start],
+                    "points": places[start: point_index + 1],
+                })
             start = point_index
 
 
@@ -162,7 +165,7 @@ def main() -> None:
     index = TrackIndex(tracks, plane) if any(not t.tunnel for t in tracks) else None
     tiles, report, replaced = Tiles(REGIONS[region]), [], []
     if index:
-        add_tracks(tiles, tracks, index)
+        add_tracks(tiles, region, tracks, index)
         report, replaced, platforms = add_stations(tiles, region, elements, plane, tracks, index)
         for mast in lineside.masts(tracks, index):
             tiles.add("masts", mast["place"], mast)

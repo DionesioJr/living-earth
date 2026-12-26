@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Trilhos antigos do Bairro do Recife só aparecem embutidos no piso. O metrô desenhava os mesmos trilhos de novo, com dormentes e pedra por cima da praça (`pipelines/railways/sources.py`, `build.py`).
 - O mouse vira a visão no voo livre, no chão e no helicóptero: clicar ou andar com W A S D prende o ponteiro, e Esc solta. Arrastar continua movendo o mapa no voo livre (`window/look.rs`, `viewer/navigation.rs`).
 - Piso de cada rua pelo OpenStreetMap: asfalto, concreto, paralelepípedo, bloco, terra e cascalho, com ciclofaixas vermelhas e desgaste ilustrativo (remendos, trincas, bueiros, areia). Onde a fonte não informa, continua asfalto ou é estimado pelos vizinhos, com aviso (`streets/surface.rs`, `street_floor.wgsl`, `street_wear.wgsl`).
 - Prédios não ficam mais enterrados: o piso se apoia no lado alto do terreno, a base aparece no lado baixo, e 144 morros falsos sob galpões saíram do relevo. Com um lado mais de 1 m abaixo do chão, de 13,3% para 0,5% de 1,2 milhão de prédios (`mesh/footing.rs`, `pipelines/terrain/ground/false_hills.py`).
