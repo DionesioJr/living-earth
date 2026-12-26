@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use glam::{DVec2, DVec3};
 
-use crate::buildings::{Building, BuildingDetail, BuildingMesh};
+use crate::buildings::{Building, BuildingDetail, BuildingMesh, StyleBook};
 use crate::city_details::{
     Bridge, DetailMesh, DetailPlacement, DetailTile, DetailVertex, PropKind, PropModel, models,
 };
@@ -146,13 +146,19 @@ impl Sheet {
         &mut self,
         tile: TileId,
         buildings: &[Building],
+        styles: &StyleBook,
         ground_m: impl Fn(f64, f64) -> f64,
     ) {
         for building in buildings {
             let mesh = BuildingMesh::build(
                 tile,
                 std::slice::from_ref(building),
-                BuildingDetail::FULL,
+                BuildingDetail {
+                    has_ornaments: false,
+                    is_solid: true,
+                    ..BuildingDetail::FULL
+                },
+                styles,
                 &ground_m,
             );
             let scale = |value: i16, reach: f64| f64::from(value) / f64::from(i16::MAX) * reach;

@@ -1,16 +1,21 @@
 mod facade;
 mod heritage;
 mod mesh;
+mod notes;
 mod outline;
 mod roofs;
+mod runs;
 mod store;
+mod style;
 
 pub use facade::{Facade, FacadeKind};
 pub use heritage::Heritage;
 pub use mesh::{BuildingDetail, BuildingMesh, BuildingVertex};
+pub use notes::{Design, Notes};
 pub use store::{
     Building, BuildingMetadata, BuildingStore, BuildingTile, ColorMetadata, SurfaceColor,
 };
+pub use style::{FacadeStyle, MOST_STYLES, StyleBook, StyleRecord};
 
 pub const UNKNOWN_HEIGHT_M: f64 = 3.0;
 const FOUNDATION_M: f64 = 3.0;

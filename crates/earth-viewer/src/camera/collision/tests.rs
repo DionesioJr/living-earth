@@ -2,7 +2,7 @@ mod real_data;
 
 use std::sync::Arc;
 
-use earth_core::buildings::Building;
+use earth_core::buildings::{Building, StyleBook};
 use earth_core::collision::{Sheet, Shown};
 use earth_core::geodesy::Geodetic;
 use earth_core::solar::SolarSystem;
@@ -58,6 +58,7 @@ fn block(height: f64, west: f64, south: f64, east: f64, north: f64) -> Building 
         roof: None,
         facade: None,
         is_historic: false,
+        design: None,
     }
 }
 
@@ -71,7 +72,7 @@ impl Stage {
     fn new(buildings: &[Building]) -> Self {
         let tile = TileId::containing(14, LATITUDE, LONGITUDE);
         let mut sheet = Sheet::new(tile);
-        sheet.add_buildings(tile, buildings, |_, _| 0.0);
+        sheet.add_buildings(tile, buildings, &StyleBook::default(), |_, _| 0.0);
         Self {
             sheets: vec![Arc::new(sheet)],
             system: system(),

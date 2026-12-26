@@ -5,7 +5,7 @@ use std::sync::Arc;
 use glam::DVec2;
 
 use super::{Footing, Sheet, Shown, World};
-use crate::buildings::Building;
+use crate::buildings::{Building, StyleBook};
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 
@@ -55,12 +55,13 @@ fn building(height: f64, rings: &[Vec<(f64, f64)>], is_historic: bool) -> Buildi
         roof: None,
         facade: None,
         is_historic,
+        design: None,
     }
 }
 
 fn built(buildings: &[Building]) -> World {
     let mut sheet = Sheet::new(tile());
-    sheet.add_buildings(tile(), buildings, |_, _| 0.0);
+    sheet.add_buildings(tile(), buildings, &StyleBook::default(), |_, _| 0.0);
     world_of(sheet)
 }
 
@@ -288,7 +289,12 @@ fn the_way_out_from_inside_a_building_is_free_and_short() {
 #[test]
 fn hidden_layers_do_not_collide() {
     let mut sheet = Sheet::new(tile());
-    sheet.add_buildings(tile(), &[block(9.0, -5.0, -5.0, 5.0, 5.0)], |_, _| 0.0);
+    sheet.add_buildings(
+        tile(),
+        &[block(9.0, -5.0, -5.0, 5.0, 5.0)],
+        &StyleBook::default(),
+        |_, _| 0.0,
+    );
     let origin = Geodetic::from_ecef(frame().origin);
     let shown = Shown {
         buildings: false,

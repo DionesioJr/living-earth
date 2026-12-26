@@ -112,7 +112,7 @@ pub struct Frame<'a> {
     pub airports: Vec<&'a AirportPavement>,
     pub streets: Vec<&'a StreetRibbons>,
     pub buildings: Vec<&'a BuildingBlock>,
-    pub facades: FacadeView,
+    pub facades: FacadeView<'a>,
     pub city_details: Vec<&'a CityDetailsBlock>,
     pub vegetation: Vec<&'a TreeCluster>,
     pub shadows: Option<ShadowScene<'a>>,

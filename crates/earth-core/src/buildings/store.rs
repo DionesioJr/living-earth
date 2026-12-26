@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
 
-use super::Heritage;
+use super::{Design, Heritage, Notes, StyleRecord};
 use crate::data_file::{DataError, open_layers, region_folders};
 use crate::tile::TileId;
 use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
@@ -26,6 +27,8 @@ pub struct Building {
     pub facade: Option<SurfaceColor>,
     #[serde(skip)]
     pub is_historic: bool,
+    #[serde(skip)]
+    pub design: Option<Arc<Design>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -69,6 +72,7 @@ pub struct BuildingStore {
     layers: Vec<(PathBuf, BuildingMetadata)>,
     colors: Vec<(PathBuf, ColorMetadata)>,
     heritage: Heritage,
+    notes: Notes,
 }
 
 impl TryFrom<String> for SurfaceColor {
@@ -116,12 +120,30 @@ impl BuildingStore {
                 |metadata: &ColorMetadata| encoding_problem(&metadata.area.encoding),
             )?,
             heritage: Heritage::default(),
+            notes: Notes::default(),
         })
     }
 
     pub fn with_heritage(mut self, heritage: Heritage) -> Self {
         self.heritage = heritage;
         self
+    }
+
+    pub fn with_notes(mut self, notes: Notes) -> Self {
+        self.notes = notes;
+        self
+    }
+
+    pub fn notes(&self) -> &Notes {
+        &self.notes
+    }
+
+    pub fn styles(&self) -> &[StyleRecord] {
+        self.notes.styles.records()
+    }
+
+    pub fn style_book(&self) -> &super::StyleBook {
+        &self.notes.styles
     }
 
     pub fn metadata(&self) -> impl Iterator<Item = &BuildingMetadata> {
@@ -147,6 +169,7 @@ impl BuildingStore {
         }
         self.paint(tile, &mut merged.buildings)?;
         self.heritage.apply(&mut merged.buildings);
+        self.notes.apply(&mut merged.buildings);
         Ok(merged)
     }
 

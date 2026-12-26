@@ -90,7 +90,7 @@ impl BuildingLayer {
         pass: &mut wgpu::RenderPass,
         eye: DVec3,
         blocks: &[&BuildingBlock],
-        view: FacadeView,
+        view: FacadeView<'_>,
     ) {
         if blocks.is_empty() {
             return;

@@ -93,7 +93,8 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     wall.length_m = f32(input.facade.x) * 0.1;
     wall.height_m = f32(input.facade.y) * 0.1;
     wall.floor_m = wall.height_m / f32(max((data >> 3u) & 127u, 1u));
-    wall.seed = hashed((data >> 10u) + kind * 64u);
+    wall.style = (data >> 3u) & 63u;
+    wall.seed = hashed(select(data >> 10u, data >> 9u, kind == DESCRIBED) + kind * 128u);
     wall.id = input.facade.w;
     wall.has_real_color = input.color.a;
     wall.lights = lights;

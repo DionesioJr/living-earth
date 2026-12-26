@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use earth_core::airports::AirportStore;
-use earth_core::buildings::{BuildingStore, Heritage};
+use earth_core::buildings::{BuildingStore, Heritage, Notes};
 use earth_core::city_details::CityDetailsStore;
 use earth_core::collision::Shown;
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
@@ -26,6 +26,7 @@ use earth_core::vegetation::VegetationStore;
 use glam::{DVec3, Vec3};
 
 use crate::body_style::{self, SATURN_RING_OUTER_M};
+use crate::buildings;
 use crate::camera::{
     Camera, CameraMode, LOW_ORBIT_TOP_M, MIN_CLEARANCE_M, Pose, VERTICAL_FOV, Viewport,
 };
@@ -259,7 +260,11 @@ impl Viewer {
         let heritage = Heritage::open(&details_folder).map_err(|error| error.to_string())?;
         let buildings = BuildingStore::open(&folders.regions)
             .map_err(|error| error.to_string())?
-            .with_heritage(heritage);
+            .with_heritage(heritage)
+            .with_notes(
+                Notes::open(&buildings::notes_folder(&folders.regions))
+                    .map_err(|error| error.to_string())?,
+            );
         let city_details =
             CityDetailsStore::open(&details_folder).map_err(|error| error.to_string())?;
         let airports = AirportStore::open(&folders.regions).map_err(|error| error.to_string())?;
@@ -911,6 +916,7 @@ impl Viewer {
                 .collect(),
             buildings: self.buildings.drawn().collect(),
             facades: FacadeView {
+                styles: self.buildings.source().styles(),
                 shown: self.shows_facades,
                 reach,
             },

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use earth_core::buildings::{BuildingStore, Heritage};
+use earth_core::buildings::{BuildingStore, Heritage, Notes};
 use earth_core::city_details::CityDetailsStore;
 use earth_core::collision::{Sheet, Shown, World};
 use earth_core::data_file::DataError;
@@ -10,6 +10,7 @@ use earth_core::tile::TileId;
 use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
 use glam::DVec3;
 
+use crate::buildings::notes_folder;
 use crate::renderer::Gpu;
 use crate::tile_stream::{TileSource, TileStream};
 
@@ -30,7 +31,9 @@ pub struct SolidSource {
 impl SolidSource {
     pub fn open(regions: &Path, details_folder: &Path) -> Result<Self, DataError> {
         Ok(Self {
-            buildings: BuildingStore::open(regions)?.with_heritage(Heritage::open(details_folder)?),
+            buildings: BuildingStore::open(regions)?
+                .with_heritage(Heritage::open(details_folder)?)
+                .with_notes(Notes::open(&notes_folder(regions))?),
             details: CityDetailsStore::open(details_folder)?,
             trees: VegetationStore::open(regions)?,
         })
@@ -43,7 +46,12 @@ impl SolidSource {
     ) -> Result<Sheet, DataError> {
         let mut sheet = Sheet::new(tile);
         if self.buildings.covers(tile) {
-            sheet.add_buildings(tile, &self.buildings.load(tile)?.buildings, ground_m);
+            sheet.add_buildings(
+                tile,
+                &self.buildings.load(tile)?.buildings,
+                self.buildings.style_book(),
+                ground_m,
+            );
         }
         if self.details.covers(tile) {
             sheet.add_details(tile, &self.details.load(tile)?, ground_m);

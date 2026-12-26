@@ -558,6 +558,13 @@ impl Viewer {
         if self.shows_facades && self.buildings.drawn().next().is_some() {
             credits.push("Fachadas: interior adaptado de three.js (MIT)".to_owned());
             credits.push("Materiais das fachadas: ambientCG (CC0)".to_owned());
+            credits.extend(
+                self.buildings
+                    .source()
+                    .notes()
+                    .attributions()
+                    .map(str::to_owned),
+            );
         }
         if self.city_details.drawn().next().is_some() {
             for metadata in self.city_details.source().metadata() {

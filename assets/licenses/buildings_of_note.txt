@@ -1,0 +1,92 @@
+Fachadas, cúpulas e cores de earth/pipelines/city_details/buildings_of_note_recife.py
+Descritas olhando as fotos abaixo. Nenhum pixel das fotos entra no programa ou nos dados.
+
+Recife Antigo, Recife (PE).jpg
+  Autor: Original: Portal da Copa/ME Cropped: Marquinhos talk 13:28, 22 March 2021 (UTC)
+  Licença: CC BY 3.0 br
+  Página: https://commons.wikimedia.org/wiki/File:Recife_Antigo,_Recife_(PE).jpg
+
+CAIXA Cultural - Recife - Pernambuco - Brasil.jpg
+  Autor: Portal da Copa/ME
+  Licença: CC BY 3.0 br
+  Página: https://commons.wikimedia.org/wiki/File:CAIXA_Cultural_-_Recife_-_Pernambuco_-_Brasil.jpg
+
+Former Bolsa de Valores building, now Caixa Cultural, at Marco Zero, Recife.jpg
+  Autor: Wilfredo Rodríguez (Wilfredor)
+  Licença: CC0
+  Página: https://commons.wikimedia.org/wiki/File:Former_Bolsa_de_Valores_building,_now_Caixa_Cultural,_at_Marco_Zero,_Recife.jpg
+
+Antiga Bolsa de Valores, hoje Caixa Cultural..jpg
+  Autor: Lais Castro
+  Licença: CC BY-SA 3.0
+  Página: https://commons.wikimedia.org/wiki/File:Antiga_Bolsa_de_Valores,_hoje_Caixa_Cultural..jpg
+
+Caixa Cultural, Recife (PE).jpg
+  Autor: Marcos Elias de Oliveira Júnior
+  Licença: CC0
+  Página: https://commons.wikimedia.org/wiki/File:Caixa_Cultural,_Recife_(PE).jpg
+
+Associação Comercial de Pernambuco building at Marco Zero, Recife.jpg
+  Autor: Wilfredo Rodríguez (Wilfredor)
+  Licença: CC0
+  Página: https://commons.wikimedia.org/wiki/File:Associa%C3%A7%C3%A3o_Comercial_de_Pernambuco_building_at_Marco_Zero,_Recife.jpg
+
+Fachadas da Associação Comercial de Pernambuco e da Caixa Cultural no Recife.JPG
+  Autor: Karlavidal
+  Licença: CC BY-SA 4.0
+  Página: https://commons.wikimedia.org/wiki/File:Fachadas_da_Associa%C3%A7%C3%A3o_Comercial_de_Pernambuco_e_da_Caixa_Cultural_no_Recife.JPG
+
+Praça Rio Branco (Recife).jpg
+  Autor: Wilfredo Rodríguez (Wilfredor)
+  Licença: CC0
+  Página: https://commons.wikimedia.org/wiki/File:Pra%C3%A7a_Rio_Branco_(Recife).jpg
+
+"2022-07-31" Praça Rio Branco (Recife).jpg
+  Autor: Leonaardog
+  Licença: CC BY-SA 4.0
+  Página: https://commons.wikimedia.org/wiki/File:%222022-07-31%22_Pra%C3%A7a_Rio_Branco_(Recife).jpg
+
+Praça Rio Branco, Recife (PE).jpg
+  Autor: Marcos Elias de Oliveira Júnior
+  Licença: CC0
+  Página: https://commons.wikimedia.org/wiki/File:Pra%C3%A7a_Rio_Branco,_Recife_(PE).jpg
+
+Synagogue Kahal Zua Israel, Rua Bom Jesus, Recife Antigo, Recife.jpg
+  Autor: Antoine Guillas
+  Licença: CC BY-SA 4.0
+  Página: https://commons.wikimedia.org/wiki/File:Synagogue_Kahal_Zua_Israel,_Rua_Bom_Jesus,_Recife_Antigo,_Recife.jpg
+
+Sobrados na Rua do Bom Jesus, Recife.JPG
+  Autor: Pedro P. Palazzo
+  Licença: CC BY-SA 3.0
+  Página: https://commons.wikimedia.org/wiki/File:Sobrados_na_Rua_do_Bom_Jesus,_Recife.JPG
+
+Casarios antigos na Rua do Bom Jesus no Recife.jpg
+  Autor: Karlavidal
+  Licença: CC BY-SA 4.0
+  Página: https://commons.wikimedia.org/wiki/File:Casarios_antigos_na_Rua_do_Bom_Jesus_no_Recife.jpg
+
+Rua do Bom Jesus (2013) 1.jpg
+  Autor: Joelkaula
+  Licença: CC BY-SA 4.0
+  Página: https://commons.wikimedia.org/wiki/File:Rua_do_Bom_Jesus_(2013)_1.jpg
+
+Bom Jesus street, Old Recife - Recife, Pernambuco, Brazil(2).jpg
+  Autor: A. Júnior
+  Licença: CC BY 2.0
+  Página: https://commons.wikimedia.org/wiki/File:Bom_Jesus_street,_Old_Recife_-_Recife,_Pernambuco,_Brazil(2).jpg
+
+Rua do Bom Jesus - Recife Antigo - Recife, Pernambuco, Brasil (8646644308).jpg
+  Autor: Abdias Jr
+  Licença: CC BY 2.0
+  Página: https://commons.wikimedia.org/wiki/File:Rua_do_Bom_Jesus_-_Recife_Antigo_-_Recife,_Pernambuco,_Brasil_(8646644308).jpg
+
+Torre malakoff.jpg
+  Autor: Ricardo André Frantz (User:Tetraktys)
+  Licença: CC BY-SA 3.0
+  Página: https://commons.wikimedia.org/wiki/File:Torre_malakoff.jpg
+
+(1) Marco Zero (Recife).jpg
+  Autor: Leonaardog
+  Licença: CC BY-SA 3.0
+  Página: https://commons.wikimedia.org/wiki/File:(1)_Marco_Zero_(Recife).jpg

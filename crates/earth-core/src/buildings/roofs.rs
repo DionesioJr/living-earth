@@ -2,6 +2,7 @@ use glam::DVec2;
 
 use super::outline::enclosing_rectangle;
 
+const LARGEST_OVERHANG_M: f64 = 0.2;
 const RECTANGULAR: f64 = 0.8;
 const SMALLEST_M2: f64 = 25.0;
 const LARGEST_M2: f64 = 3_000.0;
@@ -42,6 +43,19 @@ pub enum RoofShape {
         inner: Vec<DVec2>,
         rise_m: f64,
     },
+}
+
+impl RoofShape {
+    pub fn stays_over(&self, outline: &[DVec2]) -> bool {
+        match self {
+            Self::Pitched { corners, .. } => corners.iter().all(|corner| {
+                outline
+                    .iter()
+                    .any(|point| point.distance(*corner) < LARGEST_OVERHANG_M)
+            }),
+            Self::Inset { .. } => true,
+        }
+    }
 }
 
 pub fn suits(footprint_m2: f64, height_m: f64, rings: usize) -> bool {

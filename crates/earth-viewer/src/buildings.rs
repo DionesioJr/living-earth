@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use earth_core::buildings::{BuildingDetail, BuildingMesh, BuildingStore};
 use earth_core::data_file::DataError;
 use earth_core::tile::TileId;
@@ -12,16 +14,29 @@ const DETAILS: [BuildingDetail; 4] = [
     BuildingDetail {
         smallest_box_m: 0.0,
         smallest_outline_m: 20.0,
+        has_ornaments: false,
+        is_solid: false,
     },
     BuildingDetail {
         smallest_box_m: 8.0,
         smallest_outline_m: 40.0,
+        has_ornaments: false,
+        is_solid: false,
     },
     BuildingDetail {
         smallest_box_m: 15.0,
         smallest_outline_m: 60.0,
+        has_ornaments: false,
+        is_solid: false,
     },
 ];
+
+pub fn notes_folder(regions: &Path) -> PathBuf {
+    std::env::var_os("EARTH_BUILDINGS_OF_NOTE").map_or_else(
+        || regions.to_path_buf(),
+        |data| PathBuf::from(data).join("regions"),
+    )
+}
 
 impl TileSource for BuildingStore {
     type Block = BuildingBlock;
@@ -46,7 +61,13 @@ impl TileSource for BuildingStore {
         ground_m: &dyn Fn(f64, f64) -> f64,
     ) -> Result<Option<BuildingBlock>, DataError> {
         let content = self.load(tile)?;
-        let mesh = BuildingMesh::build(tile, &content.buildings, DETAILS[detail], ground_m);
+        let mesh = BuildingMesh::build(
+            tile,
+            &content.buildings,
+            DETAILS[detail],
+            self.style_book(),
+            ground_m,
+        );
         Ok(BuildingBlock::upload(gpu, &mesh))
     }
 }

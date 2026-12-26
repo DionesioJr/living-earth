@@ -24,7 +24,13 @@ fn position(mesh: &BuildingMesh, index: u32) -> DVec3 {
 #[test]
 fn triangles_face_the_same_way_as_their_normals() {
     let (tile, content) = courtyard();
-    let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 5.0);
+    let mesh = BuildingMesh::build(
+        tile,
+        &content.buildings,
+        BuildingDetail::FULL,
+        &StyleBook::default(),
+        |_, _| 5.0,
+    );
     let mut roof_area = 0.0;
     for triangle in mesh.indices.as_chunks::<3>().0 {
         let [a, b, c] = triangle.map(|index| position(&mesh, index));
@@ -42,7 +48,13 @@ fn triangles_face_the_same_way_as_their_normals() {
 #[test]
 fn stands_on_the_ground_with_the_height_from_the_source() {
     let (tile, content) = courtyard();
-    let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 5.0);
+    let mesh = BuildingMesh::build(
+        tile,
+        &content.buildings,
+        BuildingDetail::FULL,
+        &StyleBook::default(),
+        |_, _| 5.0,
+    );
     let heights: Vec<f64> = (0..mesh.vertices.len() as u32)
         .map(|index| position(&mesh, index).z)
         .collect();
@@ -57,13 +69,27 @@ fn stands_on_the_ground_with_the_height_from_the_source() {
 fn unknown_heights_are_marked_and_small_buildings_can_be_skipped() {
     let (tile, mut content) = courtyard();
     content.buildings[0].source_height_m = None;
-    let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 0.0);
+    let mesh = BuildingMesh::build(
+        tile,
+        &content.buildings,
+        BuildingDetail::FULL,
+        &StyleBook::default(),
+        |_, _| 0.0,
+    );
     assert!(mesh.vertices.iter().all(|v| v.has_known_height == 0));
     let only_large = BuildingDetail {
         smallest_box_m: 25.0,
         smallest_outline_m: 25.0,
+        has_ornaments: false,
+        is_solid: false,
     };
-    let distant = BuildingMesh::build(tile, &content.buildings, only_large, |_, _| 0.0);
+    let distant = BuildingMesh::build(
+        tile,
+        &content.buildings,
+        only_large,
+        &StyleBook::default(),
+        |_, _| 0.0,
+    );
     assert!(distant.indices.is_empty());
 }
 
@@ -90,8 +116,16 @@ fn distant_buildings_become_a_box_in_the_same_direction() {
     let boxes = BuildingDetail {
         smallest_box_m: 0.0,
         smallest_outline_m: 100.0,
+        has_ornaments: false,
+        is_solid: false,
     };
-    let mesh = BuildingMesh::build(tile, &content.buildings, boxes, |_, _| 5.0);
+    let mesh = BuildingMesh::build(
+        tile,
+        &content.buildings,
+        boxes,
+        &StyleBook::default(),
+        |_, _| 5.0,
+    );
     assert_eq!(mesh.indices.len(), 10 * 3);
 }
 
@@ -157,9 +191,11 @@ fn colors_are_joined_by_id_and_missing_ones_stay_unmarked() {
     let boxes = BuildingDetail {
         smallest_box_m: 0.0,
         smallest_outline_m: 100.0,
+        has_ornaments: false,
+        is_solid: false,
     };
     for detail in [BuildingDetail::FULL, boxes] {
-        let mesh = BuildingMesh::build(tile, &buildings, detail, |_, _| 0.0);
+        let mesh = BuildingMesh::build(tile, &buildings, detail, &StyleBook::default(), |_, _| 0.0);
         for vertex in &mesh.vertices {
             let is_roof = vertex.normal[2] > 0;
             let expected = if is_roof { [200, 100, 50, 255] } else { [0; 4] };
@@ -182,7 +218,13 @@ fn real_boa_viagem_has_tall_buildings() {
     let store = BuildingStore::open(&real_data().join("regions")).unwrap();
     let tile = TileId::containing(14, -8.12, -34.899);
     let content = store.load(tile).unwrap();
-    let mesh = BuildingMesh::build(tile, &content.buildings, BuildingDetail::FULL, |_, _| 0.0);
+    let mesh = BuildingMesh::build(
+        tile,
+        &content.buildings,
+        BuildingDetail::FULL,
+        &StyleBook::default(),
+        |_, _| 0.0,
+    );
     assert!(content.buildings.len() > 500);
     assert!((80.0..200.0).contains(&mesh.reach.z), "{}", mesh.reach.z);
     assert!(mesh.reach.truncate().max_element() < 2_000.0);
@@ -216,8 +258,15 @@ fn old_houses_get_clay_roofs_and_their_own_windows() {
     let tile = TileId::containing(14, -8.1199, -34.89998);
     let mut old = content.buildings.clone();
     old[0].is_historic = true;
-    let [plain, historic] = [&content.buildings, &old]
-        .map(|buildings| BuildingMesh::build(tile, buildings, BuildingDetail::FULL, |_, _| 0.0));
+    let [plain, historic] = [&content.buildings, &old].map(|buildings| {
+        BuildingMesh::build(
+            tile,
+            buildings,
+            BuildingDetail::FULL,
+            &StyleBook::default(),
+            |_, _| 0.0,
+        )
+    });
     let highest = |mesh: &BuildingMesh| {
         (0..mesh.vertices.len() as u32)
             .map(|index| position(mesh, index).z)
@@ -231,9 +280,9 @@ fn old_houses_get_clay_roofs_and_their_own_windows() {
             .map(f64::from);
         assert!((b - a).cross(c - a).dot(DVec3::from_array(normal)) > 0.0);
     }
-    assert_eq!(Facade::of(&old[0], 110.0).kind, FacadeKind::Historic);
+    assert_eq!(Facade::of(&old[0], 110.0).kind, FacadeKind::Described);
     assert_ne!(
         Facade::of(&content.buildings[0], 110.0).kind,
-        FacadeKind::Historic
+        FacadeKind::Described
     );
 }

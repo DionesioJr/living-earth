@@ -1,4 +1,5 @@
 use bytemuck::{Pod, Zeroable};
+use earth_core::buildings::{MOST_STYLES, StyleRecord};
 
 use crate::renderer::Gpu;
 
@@ -15,15 +16,17 @@ struct Settings {
 }
 
 #[derive(Clone, Copy, Default)]
-pub struct FacadeView {
+pub struct FacadeView<'a> {
     pub shown: bool,
     pub reach: f64,
+    pub styles: &'a [StyleRecord],
 }
 
 pub struct Facades {
     pub layout: wgpu::BindGroupLayout,
     pub group: wgpu::BindGroup,
     settings: wgpu::Buffer,
+    styles: wgpu::Buffer,
 }
 
 impl Facades {
@@ -32,6 +35,12 @@ impl Facades {
         let settings = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("facades"),
             size: size_of::<Settings>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let styles = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("facade styles"),
+            size: (MOST_STYLES * size_of::<StyleRecord>()) as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -64,6 +73,14 @@ impl Facades {
                     2,
                     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 ),
+                entry(
+                    3,
+                    wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                ),
             ],
         });
         let materials = upload_materials(gpu);
@@ -93,12 +110,17 @@ impl Facades {
                     binding: 2,
                     resource: wgpu::BindingResource::Sampler(&sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: styles.as_entire_binding(),
+                },
             ],
         });
         Self {
             layout,
             group,
             settings,
+            styles,
         }
     }
 
@@ -110,6 +132,10 @@ impl Facades {
         };
         gpu.queue
             .write_buffer(&self.settings, 0, bytemuck::bytes_of(&settings));
+        if !view.styles.is_empty() {
+            gpu.queue
+                .write_buffer(&self.styles, 0, bytemuck::cast_slice(view.styles));
+        }
     }
 }
 

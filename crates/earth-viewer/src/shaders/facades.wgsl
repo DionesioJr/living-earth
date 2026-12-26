@@ -13,7 +13,7 @@ const OLD_LOW_RISE: u32 = 3u;
 const HOUSE: u32 = 4u;
 const SHED: u32 = 5u;
 const RIBBON_TOWER: u32 = 6u;
-const HISTORIC: u32 = 7u;
+const DESCRIBED: u32 = 7u;
 
 const PLASTER: i32 = 0;
 const SMALL_TILES: i32 = 1;
@@ -29,6 +29,7 @@ struct Wall {
     height_m: f32,
     floor_m: f32,
     kind: u32,
+    style: u32,
     seed: u32,
     id: u32,
     base: vec3<f32>,
@@ -425,8 +426,8 @@ fn facade(wall: Wall) -> Surface {
     if wall.length_m < 1.5 {
         return surface;
     }
-    if wall.kind == HISTORIC {
-        return historic(surface, wall);
+    if wall.kind == DESCRIBED {
+        return described(surface, wall);
     }
     let first = select(0.0, wall.floor_m, wall.kind != HOUSE && wall.kind != SHED);
     let upper = covered(wall.at.y, first, wall.height_m - 0.15, wall.footprint.y);

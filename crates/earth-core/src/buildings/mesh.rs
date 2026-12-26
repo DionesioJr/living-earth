@@ -2,24 +2,28 @@ use bytemuck::{Pod, Zeroable};
 use earcut::Earcut;
 use glam::{DVec2, DVec3};
 
+use super::notes::{Design, RoofKind};
 use super::outline::{enclosing_rectangle, simplified};
 use super::roofs::{self, CLAY, RoofShape, SLATE};
-use super::{Building, FOUNDATION_M, Facade, SurfaceColor, UNKNOWN_HEIGHT_M};
+use super::runs::{Run, difference, runs};
+use super::{Building, FOUNDATION_M, Facade, StyleBook, SurfaceColor, UNKNOWN_HEIGHT_M};
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::LongitudeLatitude;
 
 const SHORTEST_WALL_M: f64 = 0.01;
 const OVERLAP_STEP_M: f64 = 0.012;
-const DOME_STEPS: u32 = 4;
-const DOME_SIDES: u32 = 12;
-const DOME_SHARE: f64 = 0.95;
-const DOME_HEIGHT: f64 = 1.3;
+
+mod domes;
+mod ornaments;
+mod roofing;
 
 #[derive(Clone, Copy, Debug)]
 pub struct BuildingDetail {
     pub smallest_box_m: f64,
     pub smallest_outline_m: f64,
+    pub has_ornaments: bool,
+    pub is_solid: bool,
 }
 
 #[repr(C)]
@@ -58,6 +62,15 @@ struct Look {
     facade: Facade,
 }
 
+impl Look {
+    fn painted(self, color: SurfaceColor) -> Self {
+        Self {
+            color: Some(color),
+            ..self
+        }
+    }
+}
+
 struct MeshBuilder {
     frame: EnuFrame,
     earcut: Earcut<f64>,
@@ -69,6 +82,8 @@ impl BuildingDetail {
     pub const FULL: Self = Self {
         smallest_box_m: 0.0,
         smallest_outline_m: 0.0,
+        has_ornaments: true,
+        is_solid: false,
     };
 }
 
@@ -77,6 +92,7 @@ impl BuildingMesh {
         tile: TileId,
         buildings: &[Building],
         detail: BuildingDetail,
+        styles: &StyleBook,
         ground_m: impl Fn(f64, f64) -> f64,
     ) -> Self {
         let bounds = tile.bounds();
@@ -88,7 +104,7 @@ impl BuildingMesh {
             indices: Vec::new(),
         };
         for building in buildings {
-            builder.add(building, detail, &ground_m);
+            builder.add(building, detail, styles, &ground_m);
         }
         let reach = builder
             .corners
@@ -129,6 +145,7 @@ impl MeshBuilder {
         &mut self,
         building: &Building,
         detail: BuildingDetail,
+        styles: &StyleBook,
         ground_m: &impl Fn(f64, f64) -> f64,
     ) {
         let height = building.source_height_m.unwrap_or(UNKNOWN_HEIGHT_M);
@@ -172,6 +189,17 @@ impl MeshBuilder {
             color,
         };
         let shape = spread(shape, f64::from(facade.seed % 8) * OVERLAP_STEP_M);
+        if let Some(design) = building.design.as_deref() {
+            self.add_designed(
+                &shape,
+                design,
+                styles,
+                detail,
+                [bottom, ground, top],
+                look(None),
+            );
+            return;
+        }
         let turret = (building.is_historic && building.clearance_m.is_none() && shape.len() == 1)
             .then(|| roofs::turret(&shape[0], height))
             .flatten();
@@ -179,7 +207,7 @@ impl MeshBuilder {
             self.add_walls(&shape[0], [bottom, top], look(building.facade));
             let slate = building.roof.unwrap_or(SurfaceColor(SLATE));
             self.add_roof(&shape, top, look(Some(slate)));
-            self.add_dome(centre, radius, top, look(Some(slate)));
+            self.add_turret_cap(centre, radius, top, slate, look(Some(slate)));
             return;
         }
         let pitched = (building.is_historic
@@ -192,41 +220,136 @@ impl MeshBuilder {
                 self.add_walls(ring, [bottom, top], look(building.facade));
             }
             self.add_roof(&shape, top, look(building.roof));
+            if building.is_historic && detail.has_ornaments && building.clearance_m.is_none() {
+                let style = styles.get(facade.style);
+                self.add_cornices(&shape[0], style, [ground, top], look(building.facade));
+            }
             return;
         };
         let clay = building
             .roof
             .unwrap_or(SurfaceColor(CLAY[(facade.seed >> 4) as usize % CLAY.len()]));
+        if detail.has_ornaments {
+            let style = styles.get(facade.style);
+            self.add_cornices(&shape[0], style, [ground, top], look(building.facade));
+        }
+        self.add_covering(
+            &shape[0],
+            pitched,
+            [bottom, top],
+            look(building.facade),
+            look(Some(clay)),
+        );
+    }
+
+    fn add_designed(
+        &mut self,
+        shape: &[Vec<DVec2>],
+        design: &Design,
+        styles: &StyleBook,
+        detail: BuildingDetail,
+        [bottom, ground, top]: [f64; 3],
+        look: Look,
+    ) {
+        let style = styles.get(design.style);
+        if let Some(dome) = &design.dome {
+            let outline = &shape[0];
+            let centre = outline.iter().sum::<DVec2>() / outline.len() as f64;
+            let from = design.from_m.map_or(ground, |height| ground + height);
+            self.add_dome(
+                centre,
+                dome,
+                detail.has_ornaments,
+                [from.min(top - 1.0), top],
+                look,
+            );
+            return;
+        }
+        let bottom = design.from_m.map_or(bottom, |height| ground + height);
+        let roof = look.painted(design.roof.unwrap_or(style.plinth));
+        let found: Vec<Run> = shape.iter().flat_map(|ring| runs(ring)).collect();
+        let styled: Vec<(&Run, u16)> = found
+            .iter()
+            .map(|run| {
+                let bearing = run.bearing();
+                let index = design
+                    .fronts
+                    .iter()
+                    .find(|front| difference(bearing, front.toward) <= front.spread / 2.0)
+                    .map_or(design.style, |front| front.style);
+                (run, index)
+            })
+            .collect();
+        for (run, index) in &styled {
+            self.add_run(
+                run,
+                [bottom, top],
+                *index,
+                look.painted(styles.get(*index).wall),
+            );
+        }
+        let pitched = (design.roof_kind != RoofKind::Flat && shape.len() == 1)
+            .then(|| roofs::shape(&shape[0], design.roof_kind == RoofKind::Hip))
+            .flatten()
+            .filter(|roof| !detail.is_solid || roof.stays_over(&shape[0]));
         match pitched {
-            RoofShape::Pitched {
+            Some(RoofShape::Pitched {
                 corners,
                 ridge,
                 rise_m,
-            } => {
-                self.add_walls(&corners, [bottom, top], look(building.facade));
-                self.add_pitched(
-                    corners,
-                    ridge,
-                    [top, top + rise_m],
-                    look(building.facade),
-                    look(Some(clay)),
+            }) => {
+                let gable = look.painted(style.wall);
+                self.add_roof(shape, top - 0.02, roof);
+                self.add_pitched(corners, ridge, [top, top + rise_m], gable, roof);
+            }
+            Some(inset) => {
+                self.add_covering(
+                    &shape[0],
+                    inset,
+                    [top - 0.01, top],
+                    look.painted(style.wall),
+                    roof,
                 );
             }
-            RoofShape::Inset { inner, rise_m } => {
-                self.add_walls(&shape[0], [bottom, top], look(building.facade));
-                let count = inner.len();
-                for index in 0..count {
-                    let next = (index + 1) % count;
-                    let slope = [
-                        shape[0][index].extend(top),
-                        shape[0][next].extend(top),
-                        inner[next].extend(top + rise_m),
-                        inner[index].extend(top + rise_m),
-                    ];
-                    self.add_face(&slope, slope[0], look(Some(clay)), [0; 4]);
-                }
-                self.add_roof(&[inner], top + rise_m, look(Some(clay)));
+            None => self.add_roof(shape, top - style.parapet_m.min(0.9), roof),
+        }
+        if !detail.has_ornaments {
+            return;
+        }
+        self.add_cornices(&shape[0], style, [ground, top], look);
+        for (run, index) in &styled {
+            self.add_balconies(run, styles.get(*index), [ground, top], look);
+        }
+        self.add_crowning(&found, design, style, [ground, top], look);
+    }
+
+    fn add_run(&mut self, run: &Run, [bottom, top]: [f64; 2], style: u16, look: Look) {
+        let facade = Facade {
+            style,
+            ..look.facade
+        };
+        let length = decimetres(run.length_m);
+        for edge in &run.edges {
+            let first = self.corners.len() as u32;
+            let normal = edge.outward().extend(0.0);
+            let [from, to] = [edge.along_m, edge.along_m + edge.length()].map(decimetres);
+            for (point, along, height) in [
+                (edge.start, from, bottom),
+                (edge.end, to, bottom),
+                (edge.end, to, top),
+                (edge.start, from, top),
+            ] {
+                self.corners.push(Corner {
+                    facade: [along, length, facade.height_dm, facade.packed()],
+                    position: point.extend(height),
+                    above_ground: height - look.ground,
+                    normal,
+                    has_known_height: look.has_known_height,
+                    color: look.color,
+                });
             }
+            self.indices
+                .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
         }
     }
 
@@ -274,65 +397,8 @@ impl MeshBuilder {
         }
     }
 
-    fn add_dome(&mut self, centre: DVec2, radius: f64, base: f64, look: Look) {
-        let level = |step: u32| {
-            let angle = f64::from(step) / f64::from(DOME_STEPS) * std::f64::consts::FRAC_PI_2;
-            let narrowed = radius * DOME_SHARE * angle.cos();
-            (
-                narrowed,
-                base + radius * DOME_SHARE * DOME_HEIGHT * angle.sin(),
-            )
-        };
-        let inside = centre.extend(base);
-        for step in 0..DOME_STEPS {
-            let [(low, floor), (high, ceiling)] = [level(step), level(step + 1)];
-            for side in 0..DOME_SIDES {
-                let around = |side: u32| {
-                    DVec2::from_angle(
-                        f64::from(side) / f64::from(DOME_SIDES) * std::f64::consts::TAU,
-                    )
-                };
-                let [from, to] = [around(side), around(side + 1)];
-                let face = [
-                    (centre + from * low).extend(floor),
-                    (centre + to * low).extend(floor),
-                    (centre + to * high).extend(ceiling),
-                    (centre + from * high).extend(ceiling),
-                ];
-                self.add_face(&face, inside, look, [0; 4]);
-            }
-        }
-    }
-
-    fn add_pitched(
-        &mut self,
-        [a, b, c, d]: [DVec2; 4],
-        [near, far]: [DVec2; 2],
-        [eave, crest]: [f64; 2],
-        wall: Look,
-        roof: Look,
-    ) {
-        let [low_a, low_b, low_c, low_d] = [a, b, c, d].map(|point| point.extend(eave));
-        let [near_top, far_top] = [near, far].map(|point| point.extend(crest));
-        let inside = ((near + far) / 2.0).extend(eave);
-        let is_hipped = near.distance((a + d) / 2.0) > SHORTEST_WALL_M;
-        let (end_look, facade) = if is_hipped {
-            (roof, [0; 4])
-        } else {
-            let height = wall.facade.height_dm;
-            (
-                wall,
-                [0, decimetres(a.distance(d)), height, wall.facade.packed()],
-            )
-        };
-        self.add_face(&[low_a, low_b, far_top, near_top], inside, roof, [0; 4]);
-        self.add_face(&[low_c, low_d, near_top, far_top], inside, roof, [0; 4]);
-        self.add_face(&[low_b, low_c, far_top], inside, end_look, facade);
-        self.add_face(&[low_d, low_a, near_top], inside, end_look, facade);
-    }
-
     fn add_face(&mut self, points: &[DVec3], inside: DVec3, look: Look, facade: [u16; 4]) {
-        let mut normal = (points[1] - points[0])
+        let normal = (points[1] - points[0])
             .cross(points[2] - points[0])
             .normalize_or_zero();
         let centre = points.iter().sum::<DVec3>() / points.len() as f64;
@@ -341,15 +407,30 @@ impl MeshBuilder {
         } else {
             normal.dot(centre - inside) < 0.0
         };
-        if is_reversed {
-            normal = -normal;
-        }
+        let outward = if is_reversed { -normal } else { normal };
+        self.add_polygon(points, inside, outward, look, facade);
+    }
+
+    fn add_polygon(
+        &mut self,
+        points: &[DVec3],
+        inside: DVec3,
+        outward: DVec3,
+        look: Look,
+        facade: [u16; 4],
+    ) {
+        let cross = (points[1] - points[0]).cross(points[2] - points[0]);
+        let is_reversed = if cross.length_squared() > 1e-12 {
+            cross.dot(outward) < 0.0
+        } else {
+            (points[0] - inside).dot(outward) < 0.0
+        };
         let first = self.corners.len() as u32;
         for point in points {
             self.corners.push(Corner {
                 position: *point,
                 above_ground: point.z - look.ground,
-                normal,
+                normal: outward,
                 has_known_height: look.has_known_height,
                 color: look.color,
                 facade,
@@ -363,40 +444,6 @@ impl MeshBuilder {
             };
             self.indices.extend(order.map(|corner| first + corner));
         }
-    }
-
-    fn add_roof(&mut self, rings: &[Vec<DVec2>], top: f64, look: Look) {
-        let points: Vec<[f64; 2]> = rings
-            .iter()
-            .flatten()
-            .map(|point| point.to_array())
-            .collect();
-        let holes: Vec<u32> = rings
-            .iter()
-            .scan(0, |count, ring| {
-                *count += ring.len() as u32;
-                Some(*count)
-            })
-            .take(rings.len() - 1)
-            .collect();
-        let mut triangles: Vec<u32> = Vec::new();
-        self.earcut.earcut_slice(&points, &holes, &mut triangles);
-        let first = self.corners.len() as u32;
-        for [a, b, c] in triangles.as_chunks::<3>().0 {
-            let [start, middle, end] =
-                [a, b, c].map(|index| DVec2::from_array(points[*index as usize]));
-            let is_counterclockwise = (middle - start).perp_dot(end - start) > 0.0;
-            let (b, c) = if is_counterclockwise { (b, c) } else { (c, b) };
-            self.indices.extend([a, b, c].map(|index| first + index));
-        }
-        self.corners.extend(points.iter().map(|point| Corner {
-            position: DVec2::from_array(*point).extend(top),
-            facade: [0; 4],
-            above_ground: top - look.ground,
-            normal: DVec3::Z,
-            has_known_height: look.has_known_height,
-            color: look.color,
-        }));
     }
 }
 
