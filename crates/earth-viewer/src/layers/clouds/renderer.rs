@@ -251,6 +251,7 @@ impl CloudLayer {
         let wanted = Anchor {
             eye: frame.eye,
             seconds: frame.seconds,
+            wind_m_s: frame.low_wind(&place),
             sun: scene.sun,
             exaggeration: frame.exaggeration,
             shade: shading,

@@ -17,8 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::thread;
 
+use earth_core::geodesy::Geodetic;
 use earth_core::time::Instant;
-use earth_core::weather::clouds::{CloudForecast, Moment};
+use earth_core::weather::clouds::{CloudField, CloudForecast, Moment};
 use glam::DVec3;
 
 pub use renderer::{CloudLayer, CloudScene};
@@ -78,6 +79,23 @@ pub struct CloudFrame<'a> {
     eye: DVec3,
     exaggeration: f64,
     detail: CloudDetail,
+}
+
+impl CloudFrame<'_> {
+    fn low_wind(&self, place: &Geodetic) -> DVec3 {
+        let speed = |field: CloudField| {
+            let at = |step: usize| {
+                self.sky
+                    .forecast
+                    .sample_step(field, step, place.latitude_deg, place.longitude_deg)
+                    .unwrap_or(0.0)
+            };
+            let (first, second) = (at(self.moment.first), at(self.moment.second));
+            first + (second - first) * self.moment.part
+        };
+        let frame = place.enu_frame();
+        frame.east * speed(CloudField::WindEast850) + frame.north * speed(CloudField::WindNorth850)
+    }
 }
 
 impl CloudDetail {

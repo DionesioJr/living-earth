@@ -18,6 +18,7 @@ const NEAR_SUN: f64 = 0.999;
 pub struct Anchor {
     pub eye: DVec3,
     pub seconds: f64,
+    pub wind_m_s: DVec3,
     pub sun: DVec3,
     pub exaggeration: f64,
     pub shade: ShadeUniform,
@@ -43,9 +44,10 @@ impl Anchor {
             || self.sun.dot(wanted.sun) < NEAR_SUN
     }
 
-    fn shade_from(&self, eye: DVec3) -> ShadeUniform {
+    fn shade_from(&self, wanted: &Anchor) -> ShadeUniform {
+        let blown = self.wind_m_s * (wanted.seconds - self.seconds);
         ShadeUniform {
-            offset: (eye - self.eye).as_vec3().extend(0.0),
+            offset: (wanted.eye - self.eye - blown).as_vec3().extend(0.0),
             ..self.shade
         }
     }
@@ -173,8 +175,32 @@ impl ShadowPass {
             gpu.queue.write_buffer(
                 &shade.uniform,
                 0,
-                bytemuck::bytes_of(&current.shade_from(wanted.eye)),
+                bytemuck::bytes_of(&current.shade_from(&wanted)),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shadow_slides_with_the_wind_between_two_maps() {
+        let anchor = Anchor {
+            eye: DVec3::new(10.0, 0.0, 0.0),
+            seconds: 100.0,
+            wind_m_s: DVec3::new(-6.0, 2.0, 0.0),
+            sun: DVec3::Z,
+            exaggeration: 1.0,
+            shade: ShadeUniform::zeroed(),
+        };
+        let later = Anchor {
+            eye: DVec3::new(13.0, 0.0, 0.0),
+            seconds: 102.0,
+            ..anchor
+        };
+        let offset = anchor.shade_from(&later).offset;
+        assert_eq!(offset.truncate(), glam::Vec3::new(15.0, -4.0, 0.0));
     }
 }

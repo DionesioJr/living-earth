@@ -159,6 +159,7 @@ fn shadow_map_is_reused_near_where_it_was_made() {
     let made = Anchor {
         eye,
         seconds: 0.0,
+        wind_m_s: DVec3::ZERO,
         sun: DVec3::X,
         exaggeration: 1.0,
         shade: uniform::shade(eye, DVec3::X, true, 0.0),
