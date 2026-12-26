@@ -34,6 +34,12 @@ CITY_FILES = {
         "download/academia-da-cidade.csv",
         "gyms_recife.csv": "0119c2c6-60c0-4b41-86ff-2fd419dc9c91/resource/db9cfac3-a78b-43d5-9f5e-0fb26220364e/"
         "download/academias-recife.csv",
+        "bike_racks.geojson": "c2b09099-ae9b-4985-8c4b-dc5b14ba6545/resource/a290b35f-0f2f-440a-a437-ad478a9076ff/"
+        "download/paraciclos-implantados-no-recife.geojson",
+        "recycling_points.csv": "b666164e-b813-4ab7-9842-f3bbdcdda07e/resource/bab62397-be40-436a-bc9c-fe7c7bacc0c6/"
+        "download/pontos-de-coleta.csv",
+        "traffic_cameras.csv": "9acffb30-ed06-4b16-84ff-710478f18760/resource/36c2b47b-f439-4895-8b65-3f3dda36a4a7/"
+        "download/lista-de-equipamentos-de-fiscalizacao-de-transito.csv",
         "preservation_zones.geojson": "15f7cb41-d759-4b23-8ea6-eb832abd91c5/resource/"
         "01e27248-d764-405d-94bf-396d4da3b749/download/zona-especial-de-patrimonio-historico-cultural.geojson",
     }
@@ -78,6 +84,20 @@ area["boundary"="administrative"]["admin_level"="8"]["name"="Recife"]->.city;
 out body geom qt;"""
 
 
+def build_furniture_query() -> str:
+    return """[out:json][timeout:300][maxsize:536870912];
+area["boundary"="administrative"]["admin_level"="8"]["name"="Recife"]->.city;
+(
+  node["highway"~"^(crossing|stop|give_way|traffic_signals|street_lamp|bus_stop)$"](area.city);
+  node["traffic_sign"](area.city);
+  nwr["amenity"~"^(waste_basket|recycling|post_box|bicycle_parking)$"](area.city);
+  node["barrier"~"^(bollard|gate)$"](area.city);
+  node["entrance"](area.city);
+  node["emergency"="fire_hydrant"](area.city);
+);
+out body center qt;"""
+
+
 def fetch(url: str, path: Path, data: bytes | None = None) -> None:
     request = urllib.request.Request(url, data=data, headers={"User-Agent": CLIENT})
     for attempt in range(1, ATTEMPTS + 1):
@@ -120,7 +140,9 @@ def main() -> None:
     folder = source_folder(options.region)
     query = urllib.parse.urlencode({"data": build_query(REGIONS[options.region])}).encode()
     squares_query = urllib.parse.urlencode({"data": build_squares_query()}).encode()
+    furniture_query = urllib.parse.urlencode({"data": build_furniture_query()}).encode()
     jobs = [(folder / "osm.json", OVERPASS, query, check_openstreetmap),
+            (folder / "osm_furniture.json", OVERPASS, furniture_query, check_openstreetmap),
             (folder / "osm_squares.json", OVERPASS, squares_query, check_openstreetmap)]
     jobs += [(folder / name, f"{PORTAL}/{url}", None, lambda path: None)
              for name, url in CITY_FILES.get(options.region, {}).items()]

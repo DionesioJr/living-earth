@@ -3,19 +3,18 @@ import json
 import math
 
 from geometry import area_of
-from objects import furniture_of, lamps_of, number, street_lines
+from objects import furniture_of, number, street_lines
 from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
 from shapely.prepared import prep
 
-LAMP_REACH_M = 3.0
 GYM_REACH_M = 30.0
 SAME_PLACE_M = 15.0
 SAME_GYM_M = 40.0
 IRON_FOUNTAIN_NAME = "Fonte"
 IRON_FOUNTAIN_REACH_M = 6.0
 NEW_KINDS = ("waste_basket", "shelter", "bandstand", "playground", "fitness_station")
-STREET_FURNITURE = {"bus_stop", "recife_sign", "crab"}
+STREET_FURNITURE = {"recife_sign", "crab"}
 
 
 def centre_point(element: dict, projection):
@@ -138,12 +137,10 @@ def apart(items: list, distances: dict) -> list:
 
 
 def square_objects(squares, elements: list, source, projection, keep_out, centre) -> list:
-    outside = prep(squares.near(LAMP_REACH_M).difference(centre))
     furnished = prep(squares.near(1.5).difference(centre).difference(keep_out))
     streets = street_lines(elements, projection)
-    objects = lamps_of(source / "lighting.csv", projection, outside, skip_spotlights=True)
-    objects += [item for item in furniture_of(elements, streets, projection, furnished)
-                if item["kind"] not in STREET_FURNITURE]
+    objects = [item for item in furniture_of(elements, streets, projection, furnished)
+               if item["kind"] not in STREET_FURNITURE]
     fixtures = list(fixtures_of(squares, elements, projection, keep_out, centre))
     fixtures += listed_gyms([source / "gyms_city.csv", source / "gyms_recife.csv"], squares, projection, keep_out)
     objects += apart(fixtures, {"gym": SAME_GYM_M, "playground": SAME_PLACE_M})

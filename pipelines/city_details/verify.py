@@ -17,10 +17,12 @@ KINDS = {
     "lamp", "arm", "lantern", "globe", "petal", "floodlight", "signal", "bench", "bus_stop", "statue", "bust",
     "rio_branco", "obelisk", "monument", "fountain", "crab", "crystal_column", "flagpole", "recife_sign",
     "water_stairs", "gate", "waste_bin", "gazebo", "bandstand", "playground", "gym", "sculpture", "goal",
-    "goal_large", "hoop", "net", "baobab", "iron_fountain",
+    "goal_large", "hoop", "net", "baobab", "iron_fountain", "twin_arm", "stop_sign", "give_way_sign", "speed_sign",
+    "road_sign", "speed_camera", "recycling_bin", "post_box", "bollard", "hydrant", "bike_rack",
 }
 EDGES = {"kerb", "rim", "fence", "wall"}
 SECTIONS = ("floors", "quays", "roses", "bridges", "objects")
+REPLACED_KINDS = {"lamp", "arm", "twin_arm", "lantern", "globe", "petal", "floodlight", "signal", "bus_stop"}
 SAMPLES = {
     "recife": {
         "objects": (("rio_branco", (-34.87092, -8.06287)), ("recife_sign", (-34.87114, -8.06345)),
@@ -46,7 +48,8 @@ def items_of(folder: Path) -> Counter:
         tile = json.loads(zlib.decompress(path.read_bytes()))
         for section in SECTIONS:
             found.update((path.parent.name, path.name, section, json.dumps(item, sort_keys=True))
-                         for item in tile[section])
+                         for item in tile[section]
+                         if section != "objects" or item["kind"] not in REPLACED_KINDS)
     return found
 
 

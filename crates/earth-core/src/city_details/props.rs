@@ -1,4 +1,5 @@
 mod monuments;
+mod roadside;
 mod sign;
 mod squares;
 
@@ -54,6 +55,17 @@ pub enum PropKind {
     Net,
     Baobab,
     IronFountain,
+    TwinArm,
+    StopSign,
+    GiveWaySign,
+    SpeedSign,
+    RoadSign,
+    SpeedCamera,
+    RecyclingBin,
+    PostBox,
+    Bollard,
+    Hydrant,
+    BikeRack,
 }
 
 pub struct PropModel {
@@ -65,7 +77,7 @@ pub struct PropModel {
 }
 
 impl PropKind {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 44] = [
         Self::Lamp,
         Self::Arm,
         Self::Lantern,
@@ -99,11 +111,27 @@ impl PropKind {
         Self::Net,
         Self::Baobab,
         Self::IronFountain,
+        Self::TwinArm,
+        Self::StopSign,
+        Self::GiveWaySign,
+        Self::SpeedSign,
+        Self::RoadSign,
+        Self::SpeedCamera,
+        Self::RecyclingBin,
+        Self::PostBox,
+        Self::Bollard,
+        Self::Hydrant,
+        Self::BikeRack,
     ];
 
     pub fn reach_m(self) -> f64 {
         match self {
-            Self::Lamp | Self::Arm | Self::Lantern | Self::Globe | Self::Petal => 420.0,
+            Self::Lamp | Self::Arm | Self::Lantern | Self::Globe | Self::Petal | Self::TwinArm => {
+                420.0
+            }
+            Self::StopSign | Self::GiveWaySign | Self::SpeedSign | Self::RoadSign => 300.0,
+            Self::SpeedCamera | Self::RecyclingBin => 300.0,
+            Self::PostBox | Self::Bollard | Self::Hydrant | Self::BikeRack => 180.0,
             Self::Signal | Self::Bench | Self::BusStop | Self::Fountain => 380.0,
             Self::Statue | Self::Bust | Self::Monument | Self::Crab | Self::WaterStairs => 900.0,
             Self::RioBranco | Self::Flagpole | Self::Floodlight | Self::RecifeSign => 1_200.0,
@@ -131,7 +159,7 @@ impl PropKind {
         match self {
             Self::Lantern | Self::Globe => 6.0,
             Self::Lamp | Self::Arm => 9.0,
-            Self::Petal => 12.0,
+            Self::Petal | Self::TwinArm => 12.0,
             Self::Floodlight => 28.0,
             _ => 0.0,
         }
@@ -331,6 +359,7 @@ pub fn models() -> PropModel {
                 street_furniture(builder, *kind);
                 monuments::draw(builder, *kind);
                 squares::draw(builder, *kind);
+                roadside::draw(builder, *kind);
                 if *kind == PropKind::RecifeSign {
                     sign::draw(builder);
                 }

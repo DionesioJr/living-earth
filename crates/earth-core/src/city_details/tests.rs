@@ -104,3 +104,24 @@ fn a_square_has_its_floors_kerbs_and_fence() {
     assert!(!bare.indices.is_empty());
     assert!(edged.indices.len() > bare.indices.len() + 500);
 }
+
+#[test]
+fn a_crossing_is_painted_and_wires_hang_between_posts() {
+    let content: DetailTile = serde_json::from_str(
+        r#"{"floors":[],"roses":[],"bridges":[],"quays":[],"objects":[],
+        "crossings":[{"point":[-34.871,-8.063],"heading":90.0,"width_m":8.0,"length_m":3.0,"order":11,"stop":"both","patch_m":[-3.5,3.5]}],
+        "wires":[[[-34.8712,-8.063],[-34.8709,-8.063]]]}"#,
+    )
+    .unwrap();
+    let mesh = DetailMesh::build(a_tile(), &content, &|_, _| 2.0);
+    assert!(mesh.upright_from > 60);
+    assert_eq!(mesh.indices.len() as u32, mesh.upright_from);
+    assert_eq!(mesh.wires.len(), 3 * 8 * 6);
+    let lowest = mesh
+        .wires
+        .iter()
+        .take(8 * 6)
+        .map(|vertex| vertex.position[2])
+        .fold(f32::MAX, f32::min);
+    assert!(lowest < 6.5 && lowest > 5.8, "sag: {lowest}");
+}

@@ -21,11 +21,7 @@ pub fn lift(kind: FloorKind, order: u8) -> f64 {
         FloorKind::Urban => URBAN_LIFT_M,
         FloorKind::Plaza => PLAZA_LIFT_M,
         FloorKind::MarcoZero => MARCO_ZERO_LIFT_M,
-        FloorKind::Paver | FloorKind::Sett => {
-            STREET_LIFT_M
-                + STREET_LIFT_BY_CLASS_M * f64::from(order) / HIGHEST_STREET_ORDER
-                + ABOVE_STREET_M
-        }
+        FloorKind::Paver | FloorKind::Sett => street_lift(order) + ABOVE_STREET_M,
         FloorKind::Earth => 0.37,
         FloorKind::Lawn => 0.38,
         FloorKind::Bed => 0.385,
@@ -40,6 +36,10 @@ pub fn lift(kind: FloorKind, order: u8) -> f64 {
         FloorKind::Paint => 0.455,
         FloorKind::Deck => 0.50,
     }
+}
+
+pub fn street_lift(order: u8) -> f64 {
+    STREET_LIFT_M + STREET_LIFT_BY_CLASS_M * f64::from(order) / HIGHEST_STREET_ORDER
 }
 
 fn look(kind: FloorKind) -> (Color, u8, f64) {

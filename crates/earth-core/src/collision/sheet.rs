@@ -261,7 +261,10 @@ impl Sheet {
         let above = f64::from(placement.position[2]) + base.length_squared() / CURVE_DIAMETER_M;
         let post = match placement.kind {
             PropKind::Lamp => Some(7.0),
-            PropKind::Arm => Some(9.0),
+            PropKind::Arm | PropKind::TwinArm => Some(9.0),
+            PropKind::StopSign | PropKind::GiveWaySign => Some(2.7),
+            PropKind::SpeedSign | PropKind::RoadSign => Some(2.7),
+            PropKind::SpeedCamera => Some(4.5),
             PropKind::Lantern => Some(4.2),
             PropKind::Globe => Some(4.4),
             PropKind::Petal => Some(10.0),

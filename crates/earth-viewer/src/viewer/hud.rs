@@ -139,6 +139,9 @@ impl Viewer {
         if self.city_details.drawn().next().is_some() {
             let text = "Centro e praças: alturas, telhados, pontes, monumentos e equipamentos ilustrativos";
             lines.push((text.to_owned(), MUTED_COLOR));
+            let text =
+                "Ruas: fios ilustrativos; posição dos postes ajustada para a beira da calçada";
+            lines.push((text.to_owned(), MUTED_COLOR));
         }
         if self.airports.drawn().next().is_some() {
             let text = "Aeroporto: pintura e largura do táxi no padrão da aviação, não medidas";

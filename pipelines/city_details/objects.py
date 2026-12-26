@@ -1,45 +1,20 @@
-import csv
 import itertools
 import math
 
-from floors import STREET_WIDTH_M, width_of
+from floors import STREET_WIDTH_M
 from geometry import area_of
 from shapely.geometry import LineString, Point
 
-LAMPS = {"LAMPIÃO": "lantern", "GLOBO": "globe", "PÉTALA": "petal", "REFLETOR": "floodlight"}
-SKIPPED_LAMPS = {"PAREDE", "ARANDELA", "PISO DECORATIVO", "RGB", "RGB PROJETOR"}
-ARM_POLES = {"POSTE GIRAFA", "POSTE GIRAFA DUPLO", "POSTE CURIA", "PONTA DE BRAÇO"}
-MERGE_M = 1.5
-SPOTLIGHT_W = 60.0
 BUSTS = {"bust"}
 NAMED_KINDS = {
     "Barão do Rio Branco": "rio_branco",
     "Coluna de Cristal": "crystal_column",
     "Caranguejo da Rua da Aurora": "crab",
 }
-SIGNAL_KERB_M = 0.8
 
 
 def number(text: str) -> float:
     return float(text.strip().rstrip(",").replace(",", "."))
-
-
-def lamps_of(path, projection, frame, skip_spotlights=False):
-    seen = {}
-    with path.open(encoding="utf-8-sig", newline="") as content:
-        for row in csv.DictReader(content, delimiter=";"):
-            try:
-                point = projection.metres(number(row["longitude"]), number(row["latitude"]))
-            except ValueError:
-                continue
-            if not frame.contains(Point(point)) or row["tipo_lampa"] == "DESATIVADO" or row["tipo_lumin"] in SKIPPED_LAMPS:
-                continue
-            if skip_spotlights and row["tipo_lumin"] == "REFLETOR" and number(row["potencia"] or "0") <= SPOTLIGHT_W:
-                continue
-            key = round(point[0] / MERGE_M), round(point[1] / MERGE_M)
-            kind = LAMPS.get(row["tipo_lumin"]) or ("arm" if row["tipo_de_po"] in ARM_POLES else "lamp")
-            seen.setdefault(key, {"kind": kind, "point": point})
-    return list(seen.values())
 
 
 def nearest_segment(point, lines):
@@ -54,22 +29,6 @@ def nearest_segment(point, lines):
 
 def heading_degrees(angle: float) -> float:
     return round(math.degrees(angle) % 360, 1)
-
-
-def signals_of(elements, streets, projection, frame):
-    for element in elements:
-        tags = element.get("tags", {})
-        if element["type"] != "node" or tags.get("highway") != "traffic_signals":
-            continue
-        point = projection.metres(element["lon"], element["lat"])
-        found = nearest_segment(point, streets)
-        if not frame.contains(Point(point)) or not found:
-            continue
-        _, way, angle = found
-        offset = width_of(way, STREET_WIDTH_M.get(way["highway"], 6.0)) / 2 + SIGNAL_KERB_M
-        side = (math.cos(angle) * offset, -math.sin(angle) * offset)
-        yield {"kind": "signal", "point": (point[0] + side[0], point[1] + side[1]),
-               "heading": heading_degrees(angle + math.pi)}
 
 
 def monument_kind(tags: dict) -> str | None:
@@ -116,10 +75,7 @@ def furniture_of(elements, streets, projection, frame):
         point = centre_of(element, projection)
         if point is None or not frame.contains(Point(point)):
             continue
-        if tags.get("highway") == "bus_stop":
-            yield {"kind": "bus_stop", "point": point, "heading": facing(point, streets),
-                   "shelter": tags.get("shelter") == "yes"}
-        elif tags.get("amenity") == "bench":
+        if tags.get("amenity") == "bench":
             path = projection.path(element.get("geometry", []))
             heading = facing(point, streets)
             if len(path) > 1:
@@ -143,9 +99,5 @@ def street_lines(elements, projection):
             if e["type"] == "way" and e.get("tags", {}).get("highway") in STREET_WIDTH_M]
 
 
-def build_objects(elements, lighting, projection, frame) -> list:
-    streets = street_lines(elements, projection)
-    objects = lamps_of(lighting, projection, frame, skip_spotlights=True)
-    objects += signals_of(elements, streets, projection, frame)
-    objects += furniture_of(elements, streets, projection, frame)
-    return objects
+def build_objects(elements, projection, frame) -> list:
+    return list(furniture_of(elements, street_lines(elements, projection), projection, frame))

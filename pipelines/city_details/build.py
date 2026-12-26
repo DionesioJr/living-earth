@@ -14,7 +14,6 @@ from bridges import build_bridges
 from courts import courts_of
 from floors import build_floors
 from geometry import Projection, area_of, lines_of, polygons_of
-from kerbs import clear_the_streets
 from objects import build_objects
 from quays import build_quays, stairs_of
 from regions import REGIONS, output_path, source_folder
@@ -22,11 +21,13 @@ from shapely.geometry import Point, box
 from shapely.ops import unary_union
 from square_objects import square_objects
 from squares import MARCO_ZERO_CLEARANCE_M, Cover, Squares, edges_of, floors_of, segments_of
+from street_furniture import CITY_BOUNDS, stored_at
 
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
 SMALLEST_AREA_M2 = 1.0
 HIDDEN_UNDER_ROSE_M = 0.15
+SAME_BIN_M = 2.0
 WATER_CLASS = "agua"
 BUILT_CLASS = "construida"
 REPLACING = {"rio_branco", "crystal_column", "statue", "bust", "monument", "obelisk", "crab"}
@@ -111,6 +112,23 @@ def add_floor(tiles, counts, projection, kind, order, area) -> None:
                 counts[kind] += 1
 
 
+def without_doubles(added: list, present: list) -> list:
+    bins = [item["point"] for item in present if item["kind"] == "waste_bin"]
+    return [item for item in added if item["kind"] != "waste_bin"
+            or all(math.dist(item["point"], point) >= SAME_BIN_M for point in bins)]
+
+
+def add_street_lines(tiles, counts, projection, furniture: dict) -> None:
+    for crossing in furniture["crossings"]:
+        point = projection.degrees(crossing["point"])
+        tiles[tile_of(point)]["crossings"].append({**crossing, "point": point})
+        counts["crossing"] += 1
+    for first, second in furniture["wires"]:
+        ends = [projection.degrees(first), projection.degrees(second)]
+        tiles[tile_of(ends[0])]["wires"].append(ends)
+        counts["wire_span"] += 1
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera os blocos do centro da cidade em detalhe.")
     parser.add_argument("--region", choices=REGIONS, required=True)
@@ -131,7 +149,8 @@ def main() -> None:
     decks = unary_union([bridge["outline"] for bridge in bridges])
 
     tiles = defaultdict(
-        lambda: {"floors": [], "quays": [], "roses": [], "bridges": [], "objects": [], "edges": []})
+        lambda: {"floors": [], "quays": [], "roses": [], "bridges": [], "objects": [], "edges": [],
+                 "crossings": [], "wires": []})
     counts = Counter()
     for kind, order, area in floors:
         add_floor(tiles, counts, projection, kind, order, area.difference(decks.buffer(-0.5)))
@@ -159,14 +178,18 @@ def main() -> None:
             if tile != home and tile_box(tile, projection).intersects(bridge["outline"]):
                 tiles[tile]["bridges"].append({**entry, "home": False})
         counts["bridges"] += 1
-    objects = build_objects(elements, source / "lighting.csv", projection, frame)
+    objects = build_objects(elements, projection, frame)
     objects += stairs_of(elements, quays, water, projection)
     replaced = []
     centre_count = len(objects)
     marco = unary_union([area for kind, _, area in floors if kind == "marco_zero"])
     extra, square_bounds = add_squares(tiles, counts, source, projection, frame, marco)
     objects += extra
-    print("postes, semáforos e paradas:", clear_the_streets(objects, elements, projection))
+    if not stored_at(source).exists():
+        raise SystemExit("Falta o mobiliário de rua: rode as etapas de street_furniture.py antes.")
+    furniture = json.loads(stored_at(source).read_text(encoding="utf-8"))
+    objects += without_doubles(furniture["objects"], objects)
+    add_street_lines(tiles, counts, projection, furniture)
     for index, item in enumerate(objects):
         item["point"] = projection.degrees(item["point"])
         tiles[tile_of(item["point"])]["objects"].append(item)
@@ -194,7 +217,8 @@ def main() -> None:
     metadata = {
         "source": "OpenStreetMap (Overpass API) e Portal de Dados Abertos do Recife",
         "attribution": "© colaboradores do OpenStreetMap. Prefeitura do Recife: Iluminação Pública 2025 e "
-        "Cobertura da Terra, Zonas de Patrimônio Histórico, Parques e Praças, Árvores Tombadas e Academias (ODbL)."
+        "Cobertura da Terra, Zonas de Patrimônio Histórico, Parques e Praças, Árvores Tombadas, Academias, Semáforos, Paraciclos, "
+        "Pontos de Coleta e Equipamentos de Fiscalização de Trânsito (ODbL)."
         " Fonte do Entroncamento desenhada a partir de fotos de Laís Castro (CC BY-SA 2.0), A. Júnior e"
         " Abdias Jr (CC BY 2.0), no Wikimedia Commons."
         " Rosa dos Ventos adaptada de foto de Portal da Copa/ME e Juniorpetjua (CC BY 3.0 br)",
@@ -203,10 +227,11 @@ def main() -> None:
         "generated": date.today().isoformat(),
         "level": LEVEL,
         "encoding": "zlib-json",
-        "bounds": [min(bounds[0], square_bounds[0]), min(bounds[1], square_bounds[1]),
-                   max(bounds[2], square_bounds[2]), max(bounds[3], square_bounds[3])],
+        "bounds": [min(CITY_BOUNDS[0], square_bounds[0]), min(CITY_BOUNDS[1], square_bounds[1]),
+                   max(CITY_BOUNDS[2], square_bounds[2]), max(CITY_BOUNDS[3], square_bounds[3])],
         "counts": {kind: round(value) for kind, value in sorted(counts.items())},
         "illustrative": ["alturas de pontes, pilares, postes, monumentos e cais", "desenho da Rosa dos Ventos",
+                         "posição dos postes na calçada, fios entre postes, desenho das placas e das faixas",
                          "modelos e tamanhos de brinquedos, aparelhos de ginástica, coretos, grades, traves e baobás",
                          "marcação das quadras no padrão do esporte"],
     }

@@ -1,3 +1,5 @@
+mod wires;
+
 use bytemuck::{Pod, Zeroable};
 use earth_core::city_details::{DetailMesh, DetailPlacement, DetailVertex, PropKind, models};
 use glam::{DVec3, Vec3, Vec4};
@@ -6,7 +8,8 @@ use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_
 use crate::renderer::Gpu;
 
 const POOL_REACH_M: f64 = 380.0;
-const POOL_HEIGHT_M: f32 = 0.06;
+const POOL_HEIGHT_M: f32 = 0.28;
+const WIRES_REACH_M: f64 = 1_300.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -27,11 +30,13 @@ pub struct CityDetailsBlock {
     center: DVec3,
     axes: [Vec3; 3],
     placements: Vec<DetailPlacement>,
+    wires: Option<(wgpu::Buffer, u32)>,
 }
 
 pub struct CityDetailsLayer {
     solid: wgpu::RenderPipeline,
     pools: wgpu::RenderPipeline,
+    cables: wgpu::RenderPipeline,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     ranges: Vec<std::ops::Range<u32>>,
@@ -58,7 +63,8 @@ impl Batches {
 
 impl CityDetailsBlock {
     pub fn upload(gpu: &Gpu, mesh: DetailMesh) -> Option<Self> {
-        let is_empty = mesh.indices.is_empty() && mesh.placements.is_empty();
+        let is_empty =
+            mesh.indices.is_empty() && mesh.placements.is_empty() && mesh.wires.is_empty();
         (!is_empty).then(|| {
             let placeholder = [DetailVertex::zeroed()];
             let has_mesh = !mesh.indices.is_empty();
@@ -74,6 +80,8 @@ impl CityDetailsBlock {
                 center: mesh.center,
                 axes: mesh.axes.map(|axis| axis.as_vec3()),
                 placements: mesh.placements,
+                wires: (!mesh.wires.is_empty())
+                    .then(|| (gpu.vertex_buffer(&mesh.wires), mesh.wires.len() as u32)),
             }
         })
     }
@@ -81,6 +89,7 @@ impl CityDetailsBlock {
     pub fn bytes(&self) -> u64 {
         self.vertices.size()
             + self.indices.size()
+            + self.wires.as_ref().map_or(0, |(buffer, _)| buffer.size())
             + (self.placements.len() * size_of::<DetailPlacement>()) as u64
     }
 
@@ -153,6 +162,7 @@ impl CityDetailsLayer {
                 ),
                 SurfaceKind::Overlay,
             ),
+            cables: wires::pipeline::<Instance>(factory, &instance_attributes),
             vertices: buffer(
                 bytemuck::cast_slice(&library.vertices),
                 wgpu::BufferUsages::VERTEX,
@@ -262,6 +272,26 @@ impl CityDetailsLayer {
         }
     }
 
+    fn draw_wires(
+        &self,
+        gpu: &Gpu,
+        pass: &mut wgpu::RenderPass,
+        eye: DVec3,
+        block: &CityDetailsBlock,
+    ) {
+        let Some((buffer, count)) = &block.wires else {
+            return;
+        };
+        if block.center.distance(eye) > WIRES_REACH_M {
+            return;
+        }
+        let still = block.instance(eye, Vec4::ZERO, 0.0, Vec3::new(1.0, 1.0, 0.0));
+        pass.set_pipeline(&self.cables);
+        pass.set_vertex_buffer(0, buffer.slice(..));
+        pass.set_vertex_buffer(1, gpu.vertex_buffer(&[still]).slice(..));
+        pass.draw(0..*count, 0..1);
+    }
+
     pub fn draw_light_pools(
         &self,
         gpu: &Gpu,
@@ -270,6 +300,7 @@ impl CityDetailsLayer {
         blocks: &[&CityDetailsBlock],
     ) {
         for block in blocks {
+            self.draw_wires(gpu, pass, eye, block);
             let pools = block.placements.iter().filter_map(|placement| {
                 let radius = placement.kind.light_pool_m() as f32;
                 let is_near = radius > 0.0 && block.distance(eye, placement) < POOL_REACH_M;

@@ -1,19 +1,23 @@
 mod bridges;
 mod builder;
+mod crossings;
 mod edges;
 mod floors;
 mod mesh;
 mod props;
 mod quays;
 mod rose;
+mod wires;
 
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
 pub use builder::DetailVertex;
+pub use crossings::StopLines;
 pub use mesh::{DetailMesh, DetailPlacement};
 pub use props::{PropKind, PropModel, models};
+pub use wires::WireVertex;
 
 use crate::data_file::{DataError, inflate, open_layers, read_optional, region_folders};
 use crate::tile::TileId;
@@ -112,6 +116,18 @@ pub struct DetailObject {
     pub shelter: bool,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Crossing {
+    pub point: LongitudeLatitude,
+    pub heading: f64,
+    pub width_m: f64,
+    pub length_m: f64,
+    pub order: u8,
+    #[serde(default)]
+    pub stop: StopLines,
+    pub patch_m: [f64; 2],
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct DetailTile {
     pub floors: Vec<Floor>,
@@ -121,6 +137,10 @@ pub struct DetailTile {
     pub objects: Vec<DetailObject>,
     #[serde(default)]
     pub edges: Vec<Edge>,
+    #[serde(default)]
+    pub crossings: Vec<Crossing>,
+    #[serde(default)]
+    pub wires: Vec<[LongitudeLatitude; 2]>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -182,6 +202,8 @@ impl CityDetailsStore {
                 merged.bridges.extend(found.bridges);
                 merged.objects.extend(found.objects);
                 merged.edges.extend(found.edges);
+                merged.crossings.extend(found.crossings);
+                merged.wires.extend(found.wires);
             }
         }
         Ok(merged)
