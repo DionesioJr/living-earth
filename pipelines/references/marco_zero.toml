@@ -1,0 +1,67 @@
+place = "Marco Zero e Parque das Esculturas"
+observed_on = 2026-12-26
+rule = "Só observação escrita e o link do ponto de vista. Nenhuma imagem, textura, medida ou posição do Google entra no programa"
+
+[[view]]
+name = "square_from_the_avenue"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.062975,-34.871446&heading=110&pitch=-25&fov=80"
+picture_date = "jun. 2024"
+observed = [
+    "Faixa cinza em volta da praça, com frase gravada em letras escuras, linha rosada no meio e linha amarela na borda",
+    "Faixa de azulejos com desenho azul entre a borda e a rua",
+    "Piso rosado de peças retangulares, com tons que variam de peça para peça",
+    "Tambores verdes de lixo perto da borda",
+    "Rua com blocos cinza de concreto em espinha de peixe, com a faixa de pedestres gasta por cima; o resto da avenida é asfalto",
+    "Refletores altos e finos, com três pares de lâmpadas",
+]
+
+[[view]]
+name = "square_south_side"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.0635,-34.87135&heading=70&pitch=-5&fov=80"
+picture_date = "jun. 2024"
+observed = [
+    "Coqueiros altos: tronco cinza-escuro, liso com anéis, bem mais grosso na base, e copa aberta com folhas longas, arqueadas e desfiadas, jogadas pelo vento",
+    "Cada coqueiro sai de um buraco redondo no piso, com terra e mato",
+    "Bancos compridos e baixos de granito sobre pés de pedra, entre os coqueiros",
+    "Faixa cinza de lajotas em diagonal, em curva, e depois lajes com ranhuras de drenagem",
+    "Paralelepípedo rosado e gasto entre a praça e o armazém, com juntas fundas",
+    "Letreiro RECIFE colorido e desenhado, sobre base azul",
+    "Placa marrom com o mapa do Bairro do Recife, lixeiras verdes no poste",
+    "Muro baixo e corrido na beira do cais",
+    "Escultura alta de figura sobre esferas empilhadas, perto do cais",
+]
+
+[[view]]
+name = "avenue_beside_the_square"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.0624,-34.8710&heading=200&pitch=-8&fov=80"
+picture_date = "Street View, data não lida"
+observed = [
+    "Avenida de asfalto claro e gasto",
+    "Meio-fio amarelo do lado do armazém",
+    "Calçada clara com casarões de porta alta; pilastras de pedra na base",
+]
+
+[[view]]
+name = "sculpture_park_access_road"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.0668,-34.87045&heading=20&pitch=-5&fov=80"
+picture_date = "mar. 2026"
+observed = [
+    "Estrada de concreto claro sobre o molhe, com juntas e remendos, larga para um carro",
+    "Frades de concreto redondos fechando a passagem",
+    "Muro de concreto gasto do lado do mar, na altura do joelho, com pedras enormes e escuras empilhadas atrás",
+    "Do lado do porto, pedras menores, mato baixo e a água",
+    "Postes simples de luz ao longo do molhe",
+]
+
+[[view]]
+name = "sculpture_park"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.063934,-34.869167&heading=20&pitch=0&fov=80"
+picture_date = "jul. 2017, foto de visitante"
+observed = [
+    "Coluna de Cristal: torre verde-azulada coberta de relevos que se enrolam, base clara com faixa azul e braços de animais para fora",
+    "A coluna fica sobre um bloco de tijolo escuro com abertura",
+    "Fileira de colunas de cerâmica ocre e marrom, com anéis de bolas, zigue-zagues, e figuras de aves e bichos no topo, sobre bases redondas de concreto",
+    "Peças menores na beira do porto",
+    "Chão de concreto gasto misturado com seixos claros",
+    "Pedras grandes e escuras do lado do mar, com ondas quebrando",
+]
