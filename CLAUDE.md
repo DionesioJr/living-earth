@@ -46,6 +46,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 
 - Toda rua feita ou alterada passa por um agente de comparação antes de ser dada como pronta, pedido e autorizado pelo usuário em 25/12/2026. Ele olha a mesma rua no Google Maps e no Street View, do mesmo ponto e direção, e lista as diferenças com o nosso mapa. Entrega grande é conferida pelas ruas principais de cada bairro e por uma amostra das outras.
 - O agente usa o navegador só para olhar, no ritmo de uma pessoa. Imagem, textura, cor, medida e posição do Google não são guardadas nem entram no programa: a correção vem de dado aberto, foto livre ou foto do usuário.
+- Comparação com foto usa sempre mais de uma, de autores e datas diferentes, e de fonte confiável: primeiro órgãos públicos e acervos oficiais (Prefeitura do Recife, IPHAN, governo), depois Wikimedia Commons com autor, data e lugar identificados. Foto sem data ou lugar confirmado não serve de prova. Quando as fotos discordam, vale a mais recente, e a diferença é dita na entrega. Pedido em 26/12/2026.
 - Não pedir fotos ao usuário: quando faltar referência, olhar o lugar no navegador. Pedido em 26/12/2026.
 - A lista de ruas num raio de 20 km do Marco Zero é [`street_checklist.csv`](./street_checklist.csv), gerada por `pipelines/streets/checklist.py`, que mantém o andamento. A conferência começa no Marco Zero e avança um quilômetro por vez, e a lista é atualizada a cada rua.
 - As diferenças entram no backlog por nota ICE, e a rua volta para correção até não sobrar diferença grande.
