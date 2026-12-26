@@ -35,6 +35,25 @@ BLUE = dict(wall="#a7c3dc", trim="#f3f5f4", frame="#eef0ec", plinth="#c9c9c2", r
 GREEN = dict(wall="#c9d9a2", trim="#efefe0", frame="#eeeee4", plinth="#9b9a90", rail="#2e2e32")
 MALAKOFF = dict(wall="#ebe2c2", trim="#f6f2e3", frame="#45444a", plinth="#b9b09a", rail="#3a3a3e")
 SYNAGOGUE = dict(wall="#e8dec2", trim="#f7f4ea", frame="#7c2029", plinth="#bdb6a4", rail="#561a20")
+NOVOTEL_FRONT = dict(wall="#b4b8b6", trim="#f6f7f4", frame="#5a9a90", plinth="#9a9c9b", rail="#c3d0cf")
+NOVOTEL_STREET = dict(wall="#67696b", trim="#f2f3f0", frame="#5a9a90", plinth="#9a9c9b", rail="#c3d0cf")
+NOVOTEL_END = dict(wall="#eceeeb", trim="#f6f7f4", frame="#22315c", plinth="#b9bab6", rail="#c3d0cf")
+NOVOTEL = "df0280d3-f7d4-42a7-9b64-d00317175c61"
+
+
+def novotel_front(colors: dict) -> dict:
+    rooms = [floor(3.2, "rect", "shutter", 5.6, 0.1, 2.9, balcony="continuous") for _ in range(5)]
+    return style(colors, 6.2, [floor(8.0, "arch", "void", 4.8, 0.05, 7.2), *rooms],
+                 parapet_m=0.5, plinth_m=0.4)
+
+
+def novotel_end() -> dict:
+    slits = [floor(3.2, "rect", "glass", 1.3, 1.0, 2.3) for _ in range(4)]
+    return style(NOVOTEL_END, 22.0, [
+        floor(8.0, "arch", "glass", 8.0, 0.1, 6.8),
+        *slits,
+        floor(3.2, "rect", "shutter", 11.0, 1.5, 2.9),
+    ], parapet_m=0.5, plinth_m=0.4, cornices=False)
 
 
 def styles() -> dict:
@@ -127,6 +146,9 @@ def styles() -> dict:
         "bj_pink": sobrado("#ebc3c8", "#faf2f0", "#2f4a3c", 4, balcony="each"),
         "bj_olive": sobrado("#a99c5c", "#e9e2c4", "#4e3a28", 4, balcony="each", top="arch"),
         "bj_corner_blue": sobrado("#9dbfdd", "#f4f6f6", "#eef0ee", 4, balcony="continuous", balustrade=True, top="arch"),
+        "novotel_water": novotel_front(NOVOTEL_FRONT),
+        "novotel_street": novotel_front(NOVOTEL_STREET),
+        "novotel_end": novotel_end(),
         "attic_caixa": part(CAIXA),
         "attic_acp": part(ACP),
         "attic_santander": part(SANTANDER),
@@ -178,6 +200,10 @@ def buildings() -> dict:
         "recife:686462": {"style": "ribbon_block"},
         "recife:686470": {"style": "synagogue", "height_m": 11.8, "roof_kind": "hip", "roof": "#94503a"},
         "recife:686471": {"style": "synagogue", "height_m": 11.8, "roof_kind": "hip", "roof": "#8a4a36"},
+        NOVOTEL: {"style": "novotel_water", "height_m": 24.5, "roof": "#cdd0cc",
+                  "fronts": [{"toward": 295, "spread": 60, "style": "novotel_street"},
+                             {"toward": 25, "spread": 60, "style": "novotel_end"},
+                             {"toward": 205, "spread": 60, "style": "novotel_end"}]},
     }
     rows = {
         "680359": "tiled_arches", "686463": "iron_white", "686464": "orange_frames", "686465": "bj_cream",
