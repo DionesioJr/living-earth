@@ -356,7 +356,7 @@ impl App {
     }
 
     fn measure_rate(&mut self, frame_seconds: f64) {
-        if frame_seconds >= IDLE_FRAME_INTERVAL.as_secs_f64() {
+        if frame_seconds >= IDLE_FRAME_INTERVAL.as_secs_f64() && self.viewer.is_idle() {
             self.rate_started = Instant::now();
             self.rate_frames = 0;
             return;
