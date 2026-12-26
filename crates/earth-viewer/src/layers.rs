@@ -6,6 +6,7 @@ pub mod city_details;
 pub mod clouds;
 pub mod facades;
 pub mod orbits;
+pub mod remarkable;
 pub mod shadows;
 pub mod sky;
 pub mod snow;

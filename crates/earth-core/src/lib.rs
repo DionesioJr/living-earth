@@ -10,6 +10,7 @@ pub mod landmarks;
 pub mod lod;
 pub mod mesh;
 pub mod places;
+pub mod remarkable;
 pub mod search;
 pub mod solar;
 pub mod stars;

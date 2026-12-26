@@ -91,11 +91,6 @@ Torre malakoff.jpg
   Licença: CC BY-SA 3.0
   Página: https://commons.wikimedia.org/wiki/File:(1)_Marco_Zero_(Recife).jpg
 
-Novotel Recife Marina
-  Sem foto de base: não foi encontrada foto de licença aberta.
-  Desenho a partir de textos publicados (Panrotas, Folha PE) e da observação do prédio, com altura estimada.
-  Contorno: OpenStreetMap (ODbL). Nenhuma imagem, textura, cor amostrada ou medida de imagem entra no programa.
-
 Vitarella - panoramio.jpg
   Autor: Rodrigo Pereira da S…
   Licença: CC BY-SA 3.0

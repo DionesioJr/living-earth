@@ -14,6 +14,7 @@ use earth_core::collision::Shown;
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::lod::{self, DrawTile, LodView, TileDetail};
 use earth_core::mesh::TerrainMesh;
+use earth_core::remarkable::RemarkableStore;
 use earth_core::solar::{Body, SolarSystem, greenwich_sidereal_angle};
 use earth_core::stars::StarCatalog;
 use earth_core::terrain::{HIGHEST_ELEVATION_M, Heightfield, LOWEST_ELEVATION_M, TerrainCatalog};
@@ -53,6 +54,7 @@ use crate::menu::{Action, Menu, MenuKind, MenuState};
 use crate::names::WorldNames;
 use crate::places::Place;
 use crate::quality::{Quality, QualityMode};
+use crate::remarkable::{self, CityBuildings};
 use crate::renderer::{Environment, Frame, Gpu, Renderer};
 use crate::search::PlaceSearch;
 use crate::tile_stream::TileStream;
@@ -163,7 +165,8 @@ pub struct Viewer {
     loader: Loader,
     ground_rings: GroundRings,
     uploader: Uploader,
-    buildings: TileStream<BuildingStore>,
+    buildings: TileStream<CityBuildings>,
+    remarkable: TileStream<RemarkableStore>,
     city_details: TileStream<CityDetailsStore>,
     solids: Solids,
     airports: TileStream<AirportStore>,
@@ -265,6 +268,12 @@ impl Viewer {
                 Notes::open(&buildings::notes_folder(&folders.regions))
                     .map_err(|error| error.to_string())?,
             );
+        let remarkable = RemarkableStore::open(&remarkable::regions_folder(&folders.regions))
+            .map_err(|error| error.to_string())?;
+        let buildings = CityBuildings {
+            store: buildings,
+            replaced: remarkable.replaced(),
+        };
         let city_details =
             CityDetailsStore::open(&details_folder).map_err(|error| error.to_string())?;
         let airports = AirportStore::open(&folders.regions).map_err(|error| error.to_string())?;
@@ -328,6 +337,7 @@ impl Viewer {
             loader,
             uploader: Uploader::start(),
             buildings: TileStream::start(buildings, ground.clone()),
+            remarkable: TileStream::start(remarkable, ground.clone()),
             city_details: TileStream::start(city_details, ground.clone()),
             solids: Solids::start(solids, ground.clone()),
             airports: TileStream::start(airports, ground.clone()),
@@ -764,6 +774,14 @@ impl Viewer {
             reductions,
             self.shows_buildings && on_earth,
         );
+        self.remarkable.update(
+            gpu,
+            pose.eye,
+            &normals,
+            reach,
+            reductions,
+            self.shows_buildings && on_earth,
+        );
         self.city_details.update(
             gpu,
             pose.eye,
@@ -806,6 +824,7 @@ impl Viewer {
         self.pending = jobs.len()
             + uploading
             + self.buildings.pending()
+            + self.remarkable.pending()
             + self.city_details.pending()
             + self.solids.pending()
             + self.airports.pending()
@@ -878,6 +897,7 @@ impl Viewer {
                 .collect(),
             buildings: self.buildings.casters(pose.eye, range),
             city_details: self.city_details.casters(pose.eye, range),
+            remarkable: self.remarkable.casters(pose.eye, range),
             vegetation: self.vegetation.casters(pose.eye, range),
             height_above_ground_m: clearance,
             exaggeration: self.exaggeration,
@@ -907,6 +927,7 @@ impl Viewer {
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
             city_details: self.city_details.drawn().collect(),
+            remarkable: self.remarkable.drawn().collect(),
             airports: self.airports.drawn().collect(),
             streets: self
                 .streets

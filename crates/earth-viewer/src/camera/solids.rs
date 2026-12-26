@@ -5,12 +5,14 @@ use earth_core::buildings::{BuildingStore, Heritage, Notes};
 use earth_core::city_details::CityDetailsStore;
 use earth_core::collision::{Sheet, Shown, World};
 use earth_core::data_file::DataError;
+use earth_core::remarkable::RemarkableStore;
 use earth_core::terrain::TerrainStore;
 use earth_core::tile::TileId;
 use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
 use glam::DVec3;
 
 use crate::buildings::notes_folder;
+use crate::remarkable::regions_folder;
 use crate::renderer::Gpu;
 use crate::tile_stream::{TileSource, TileStream};
 
@@ -26,6 +28,7 @@ pub struct SolidSource {
     buildings: BuildingStore,
     details: CityDetailsStore,
     trees: VegetationStore,
+    remarkable: RemarkableStore,
 }
 
 impl SolidSource {
@@ -36,6 +39,7 @@ impl SolidSource {
                 .with_notes(Notes::open(&notes_folder(regions))?),
             details: CityDetailsStore::open(details_folder)?,
             trees: VegetationStore::open(regions)?,
+            remarkable: RemarkableStore::open(&regions_folder(regions))?,
         })
     }
 
@@ -46,13 +50,12 @@ impl SolidSource {
     ) -> Result<Sheet, DataError> {
         let mut sheet = Sheet::new(tile);
         if self.buildings.covers(tile) {
-            sheet.add_buildings(
-                tile,
-                &self.buildings.load(tile)?.buildings,
-                self.buildings.style_book(),
-                ground_m,
-            );
+            let mut buildings = self.buildings.load(tile)?.buildings;
+            let replaced = self.remarkable.replaced();
+            buildings.retain(|building| !replaced.contains(&building.id));
+            sheet.add_buildings(tile, &buildings, self.buildings.style_book(), ground_m);
         }
+        sheet.add_remarkable(tile, &self.remarkable.in_tile(tile), ground_m);
         if self.details.covers(tile) {
             sheet.add_details(tile, &self.details.load(tile)?, ground_m);
         }
@@ -74,7 +77,10 @@ impl TileSource for SolidSource {
     }
 
     fn covers(&self, tile: TileId) -> bool {
-        self.buildings.covers(tile) || self.details.covers(tile) || self.trees.covers(tile)
+        self.buildings.covers(tile)
+            || self.details.covers(tile)
+            || self.trees.covers(tile)
+            || self.remarkable.covers(tile)
     }
 
     fn bytes(sheet: &Arc<Sheet>) -> u64 {

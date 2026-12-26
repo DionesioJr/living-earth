@@ -566,6 +566,9 @@ impl Viewer {
                     .map(str::to_owned),
             );
         }
+        if self.remarkable.drawn().next().is_some() {
+            credits.extend(self.remarkable.source().attributions().map(str::to_owned));
+        }
         if self.city_details.drawn().next().is_some() {
             for metadata in self.city_details.source().metadata() {
                 if metadata.contains(latitude, longitude) {

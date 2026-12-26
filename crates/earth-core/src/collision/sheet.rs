@@ -8,6 +8,7 @@ use crate::city_details::{
     Bridge, DetailMesh, DetailPlacement, DetailTile, DetailVertex, PropKind, PropModel, models,
 };
 use crate::geodesy::{EnuFrame, Geodetic};
+use crate::remarkable::{Remarkable, solid_bodies};
 use crate::tile::TileId;
 use crate::vegetation::{Species, TreeBlock};
 
@@ -175,6 +176,23 @@ impl Sheet {
                 .0
                 .iter()
                 .map(|indices| indices.map(corner))
+                .collect();
+            self.add(&triangles, Layer::Building, false);
+        }
+    }
+
+    pub fn add_remarkable(
+        &mut self,
+        tile: TileId,
+        buildings: &[&Remarkable],
+        ground_m: &dyn Fn(f64, f64) -> f64,
+    ) {
+        for body in solid_bodies(tile, buildings, ground_m) {
+            let triangles: Vec<[Corner; 3]> = body
+                .into_iter()
+                .map(|triangle| {
+                    triangle.map(|corner| Corner::new(corner.at, corner.ground, corner.above))
+                })
                 .collect();
             self.add(&triangles, Layer::Building, false);
         }

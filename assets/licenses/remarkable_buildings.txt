@@ -1,0 +1,19 @@
+Prédios notáveis (data/regions/<região>/remarkable_buildings)
+
+Novotel Recife Marina
+  Forma descrita à mão neste projeto, em metros, a partir de uma descrição escrita do prédio, sem foto de base.
+  A busca no Wikimedia Commons em 25/12/2026 não achou foto de licença aberta; o Openverse recusou as
+  consultas por limite de requisições, e o Flickr não foi consultado.
+  Fatos informados como publicados (Panrotas, Folha PE): 5 pavimentos, 4 com quartos, 299 quartos, arquiteto Jerônimo Cunha
+  Lima, aberto em julho de 2024, inclinação de 59 graus. A altura não é publicada: estimada pelos pavimentos.
+  Nenhuma imagem, textura, cor amostrada ou medida de imagem de terceiros entra no programa.
+
+Contorno do prédio
+  Overture Maps, camada de prédios (identificadores substituídos).
+
+Passarelas e píeres da marina
+  © colaboradores do OpenStreetMap, Open Database License 1.0
+  https://www.openstreetmap.org/copyright
+
+Letras das placas
+  Traços geométricos definidos neste projeto, sem fonte de terceiros.

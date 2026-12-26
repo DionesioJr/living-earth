@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use earth_core::buildings::{BuildingDetail, BuildingMesh, BuildingStore};
+use earth_core::buildings::{BuildingDetail, BuildingMesh};
 use earth_core::data_file::DataError;
 use earth_core::tile::TileId;
 
 use crate::layers::buildings::BuildingBlock;
+use crate::remarkable::CityBuildings;
 use crate::renderer::Gpu;
 use crate::tile_stream::TileSource;
 
@@ -38,7 +39,7 @@ pub fn notes_folder(regions: &Path) -> PathBuf {
     )
 }
 
-impl TileSource for BuildingStore {
+impl TileSource for CityBuildings {
     type Block = BuildingBlock;
 
     fn reaches_m(&self) -> &'static [f64] {
@@ -46,7 +47,7 @@ impl TileSource for BuildingStore {
     }
 
     fn covers(&self, tile: TileId) -> bool {
-        self.covers(tile)
+        self.store.covers(tile)
     }
 
     fn bytes(block: &BuildingBlock) -> u64 {
@@ -60,7 +61,10 @@ impl TileSource for BuildingStore {
         gpu: &Gpu,
         ground_m: &dyn Fn(f64, f64) -> f64,
     ) -> Result<Option<BuildingBlock>, DataError> {
-        let content = self.load(tile)?;
+        let mut content = self.store.load(tile)?;
+        content
+            .buildings
+            .retain(|building| !self.replaced.contains(&building.id));
         let mesh = BuildingMesh::build(
             tile,
             &content.buildings,

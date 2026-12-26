@@ -18,6 +18,7 @@ use crate::layers::city_details::{CityDetailsBlock, CityDetailsLayer};
 use crate::layers::clouds::{CloudFrame, CloudLayer};
 use crate::layers::facades::FacadeView;
 use crate::layers::orbits::{LineVertex, OrbitLayer};
+use crate::layers::remarkable::{RemarkableBlock, RemarkableLayer};
 use crate::layers::shadows::{self, ShadowLayer, ShadowMaps, ShadowScene};
 use crate::layers::sky::{AirInput, AirUniform, SkyLayer, SkyLuts, air};
 use crate::layers::snow::{SnowFrame, SnowTexture};
@@ -114,6 +115,7 @@ pub struct Frame<'a> {
     pub buildings: Vec<&'a BuildingBlock>,
     pub facades: FacadeView<'a>,
     pub city_details: Vec<&'a CityDetailsBlock>,
+    pub remarkable: Vec<&'a RemarkableBlock>,
     pub vegetation: Vec<&'a TreeCluster>,
     pub shadows: Option<ShadowScene<'a>>,
     pub bodies: Vec<BodyInstance>,
@@ -149,6 +151,7 @@ pub struct Renderer {
     streets: StreetLayer,
     buildings: BuildingLayer,
     city_details: CityDetailsLayer,
+    remarkable: RemarkableLayer,
     vegetation: VegetationLayer,
     occlusion: AmbientOcclusionLayer,
     bodies: BodyLayer,
@@ -381,6 +384,7 @@ impl Renderer {
             streets: StreetLayer::new(&factory),
             buildings: BuildingLayer::new(&factory, gpu),
             city_details: CityDetailsLayer::new(&factory),
+            remarkable: RemarkableLayer::new(&factory),
             vegetation: VegetationLayer::new(&factory, gpu),
             occlusion,
             bodies: BodyLayer::new(&factory),
@@ -576,6 +580,8 @@ impl Renderer {
                 .draw(gpu, &mut pass, pose.eye, &frame.city_details);
             self.buildings
                 .draw(gpu, &mut pass, pose.eye, &frame.buildings, frame.facades);
+            self.remarkable
+                .draw(gpu, &mut pass, pose.eye, &frame.remarkable);
             drop(pass);
             let view = OcclusionView {
                 color: &self.color,
@@ -629,6 +635,8 @@ impl Renderer {
             }
             self.city_details
                 .draw_light_pools(gpu, &mut pass, pose.eye, &frame.city_details);
+            self.remarkable
+                .draw_glass(gpu, &mut pass, pose.eye, &frame.remarkable);
             self.sky.draw_from_above(&mut pass, &air);
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
             if frame.clouds.is_some() {
