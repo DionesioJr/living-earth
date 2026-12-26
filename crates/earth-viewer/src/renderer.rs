@@ -406,6 +406,8 @@ impl Renderer {
             &sky,
             (&ground, &cloud_shade),
         );
+        let water = water.map_err(|_| "Não foi possível preparar a água".to_owned())?;
+        let extras = Extras::new(&kit, buildings.facades_layout(), water.layouts());
         let renderer = Self {
             updates_only: false,
             globals,
@@ -417,10 +419,10 @@ impl Renderer {
             sky,
             stars: StarLayer::new(&factory),
             cloud_shade,
-            water: water.map_err(|_| "Não foi possível preparar a água".to_owned())?,
+            water,
             streets: streets.map_err(|_| "Não foi possível preparar as ruas".to_owned())?,
             buildings,
-            extras: Extras::new(&kit),
+            extras,
             bodies: BodyLayer::new(&factory),
             orbits: OrbitLayer::new(&factory),
             panel_pipeline: panel_pipeline(device, format),
@@ -473,6 +475,12 @@ impl Renderer {
         frame: &Frame,
     ) -> Result<(), String> {
         self.extras.advance(frame)?;
+        if let Some(relief) = self.extras.relief.get() {
+            self.buildings.relieve_with(relief);
+        }
+        if let Some(sea) = self.extras.sea.get() {
+            self.water.complete_with(sea);
+        }
         let aspect = self.width as f32 / self.height as f32;
         let environment = &frame.environment;
         let pose = &frame.pose;

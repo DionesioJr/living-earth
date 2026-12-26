@@ -49,7 +49,7 @@ pub struct BuildingBlock {
 
 pub struct BuildingLayer {
     pipeline: wgpu::RenderPipeline,
-    near_pipeline: wgpu::RenderPipeline,
+    relief: Option<wgpu::RenderPipeline>,
     casts: bool,
     facades: Facades,
 }
@@ -96,6 +96,52 @@ impl BuildingLayer {
             2 => Float32x3, 3 => Float32, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3,
             9 => Float32
         ];
+        macro_rules! painted {
+            ($glass:literal) => {
+                concat!(
+                    include_str!("../shaders/facades.wgsl"),
+                    include_str!("../shaders/facade_dressing.wgsl"),
+                    include_str!("../shaders/facades_historic.wgsl"),
+                    include_str!("../shaders/facades_house.wgsl"),
+                    include_str!("../shaders/facade_surface.wgsl"),
+                    include_str!($glass),
+                    include_str!("../shaders/buildings.wgsl")
+                )
+            };
+        }
+        let painted_source = if factory.casts {
+            painted!("../shaders/facade_glass_shadow.wgsl")
+        } else {
+            painted!("../shaders/facade_glass.wgsl")
+        };
+        let pipeline = factory.build_with(
+            PipelineSpec {
+                source: painted_source,
+                uses_tiles: false,
+                buffers: &[
+                    Some(vertex_layout::<BuildingVertex>(&vertex_attributes)),
+                    Some(instance_layout::<BlockInstance>(&block_attributes)),
+                ],
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: Some(wgpu::Face::Back),
+                surface: SurfaceKind::Opaque,
+            },
+            &facades.layout,
+        );
+        Self {
+            relief: factory
+                .casts
+                .then(|| Self::relief(factory, &facades.layout)),
+            casts: factory.casts,
+            pipeline,
+            facades,
+        }
+    }
+
+    pub fn relief(
+        factory: &PipelineFactory,
+        facades: &wgpu::BindGroupLayout,
+    ) -> wgpu::RenderPipeline {
         let near_attributes = wgpu::vertex_attr_array![
             0 => Float32x3, 1 => Snorm8x4, 2 => Snorm8x4, 3 => Float32x2, 4 => Float32,
             5 => Float32x4, 6 => Uint32x4, 7 => Unorm8x4, 8 => Unorm8x4
@@ -116,67 +162,32 @@ impl BuildingLayer {
                 include_str!("../shaders/facade_relief.wgsl")
             )
         };
-        macro_rules! painted {
-            ($glass:literal) => {
-                concat!(
-                    include_str!("../shaders/facades.wgsl"),
-                    include_str!("../shaders/facade_dressing.wgsl"),
-                    include_str!("../shaders/facades_historic.wgsl"),
-                    include_str!("../shaders/facades_house.wgsl"),
-                    include_str!("../shaders/facade_surface.wgsl"),
-                    include_str!($glass),
-                    include_str!("../shaders/buildings.wgsl")
-                )
-            };
-        }
-        let painted_source = if factory.casts {
-            painted!("../shaders/facade_glass_shadow.wgsl")
-        } else {
-            painted!("../shaders/facade_glass.wgsl")
-        };
-        let (near_pipeline, pipeline) = std::thread::scope(|scope| {
-            let near = scope.spawn(|| {
-                factory.build_with(
-                    PipelineSpec {
-                        source: near_source,
-                        uses_tiles: false,
-                        buffers: &[
-                            Some(vertex_layout::<ReliefVertex>(&near_attributes)),
-                            Some(instance_layout::<NearInstance>(&near_instance)),
-                        ],
-                        topology: wgpu::PrimitiveTopology::TriangleList,
-                        cull_mode: Some(wgpu::Face::Back),
-                        surface: if factory.casts {
-                            SurfaceKind::Opaque
-                        } else {
-                            SurfaceKind::Cutout
-                        },
-                    },
-                    &facades.layout,
-                )
-            });
-            let pipeline = factory.build_with(
-                PipelineSpec {
-                    source: painted_source,
-                    uses_tiles: false,
-                    buffers: &[
-                        Some(vertex_layout::<BuildingVertex>(&vertex_attributes)),
-                        Some(instance_layout::<BlockInstance>(&block_attributes)),
-                    ],
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    cull_mode: Some(wgpu::Face::Back),
-                    surface: SurfaceKind::Opaque,
+        factory.build_with(
+            PipelineSpec {
+                source: near_source,
+                uses_tiles: false,
+                buffers: &[
+                    Some(vertex_layout::<ReliefVertex>(&near_attributes)),
+                    Some(instance_layout::<NearInstance>(&near_instance)),
+                ],
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: Some(wgpu::Face::Back),
+                surface: if factory.casts {
+                    SurfaceKind::Opaque
+                } else {
+                    SurfaceKind::Cutout
                 },
-                &facades.layout,
-            );
-            (near.join(), pipeline)
-        });
-        Self {
-            near_pipeline: near_pipeline.expect("facade relief pipeline"),
-            casts: factory.casts,
-            pipeline,
+            },
             facades,
-        }
+        )
+    }
+
+    pub fn facades_layout(&self) -> wgpu::BindGroupLayout {
+        self.facades.layout.clone()
+    }
+
+    pub fn relieve_with(&mut self, relief: &wgpu::RenderPipeline) {
+        self.relief.get_or_insert_with(|| relief.clone());
     }
 
     pub fn draw(
@@ -187,6 +198,11 @@ impl BuildingLayer {
         blocks: &[&BuildingBlock],
         view: FacadeView<'_>,
     ) {
+        let relief = self.relief.as_ref();
+        let view = FacadeView {
+            near: view.near.filter(|_| relief.is_some()),
+            ..view
+        };
         if blocks.is_empty() && view.near.is_none() {
             return;
         }
@@ -208,7 +224,8 @@ impl BuildingLayer {
         let near = view.near;
         self.facades.prepare(gpu, eye, view);
         pass.set_bind_group(1, &self.facades.group, &[]);
-        if let Some(near) = near {
+        if let (Some(near), Some(relief)) = (near, relief) {
+            pass.set_pipeline(relief);
             self.draw_near(gpu, pass, sight, near);
         }
         if blocks.is_empty() {
@@ -231,7 +248,6 @@ impl BuildingLayer {
     }
 
     fn draw_near(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass, sight: &Sight, near: NearView<'_>) {
-        pass.set_pipeline(&self.near_pipeline);
         let parts = [
             (&near.mesh.relief, near.reach_m),
             (&near.mesh.roofs, near.roof_reach_m),

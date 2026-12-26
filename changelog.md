@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- O relevo das fachadas e o mar completo só são preparados quando estão ligados nas configurações, para abrir mais rápido no modo leve (`startup/extras.rs`, `water/complete.rs`).
 - O mapa abre na hora, com tela de carregamento, e a janela responde enquanto terreno, ruas e prédios são preparados em paralelo. Sombras, nuvens e plantas chegam depois, e o que está desligado não é preparado (`startup/`, `window/loading.rs`).
 - Checagem automática das 20.542 ruas num raio de 20 km do Marco Zero, com dados do OpenStreetMap e da Prefeitura: nota, problemas e lacunas de cada rua em `street_checklist.csv` (`pipelines/streets/audit.py`).
 - Pisos no tamanho de verdade: as peças da praça, os blocos e os paralelepípedos tinham cerca do dobro do tamanho e pareciam enormes na visão da pessoa (`city_details_surface.wgsl`, `street_floor.wgsl`).

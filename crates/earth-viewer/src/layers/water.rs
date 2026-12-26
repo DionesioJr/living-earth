@@ -1,3 +1,4 @@
+mod complete;
 mod near;
 mod ocean;
 mod reflection;
@@ -26,15 +27,14 @@ use self::reflection::{Reflection, Shore};
 use self::region::Region;
 
 use super::terrain::TerrainLayer;
-use super::tiles::{TileBatch, TileMesh, tile_buffers, tile_pipeline};
+use super::tiles::{TileBatch, TileMesh, tile_pipeline};
 use super::weather::WeatherData;
-use super::{
-    DEPTH_FORMAT, PipelineFactory, SAMPLES, SurfaceKind, instance_layout, shadows, vertex_layout,
-};
+use super::{PipelineFactory, SurfaceKind};
 use crate::format;
 use crate::names::{NameStyle, NamedPoint};
 use crate::renderer::Gpu;
 
+pub use self::complete::{CompleteSea, SeaLayouts};
 pub use self::ocean::Waves;
 pub use self::reflection::Targets;
 
@@ -237,9 +237,8 @@ pub struct WaterView<'a> {
 
 pub struct WaterLayer {
     pipeline: wgpu::RenderPipeline,
-    near_pipeline: wgpu::RenderPipeline,
-    reflect_far: wgpu::RenderPipeline,
-    reflect_near: wgpu::RenderPipeline,
+    complete: Option<CompleteSea>,
+    layouts: SeaLayouts,
     terrain: TerrainLayer,
     ocean: Ocean,
     region: Region,
@@ -265,15 +264,13 @@ impl WaterLayer {
         let ocean = Ocean::new(gpu, &region);
         let reflection = Reflection::new(gpu, factory.format, globals);
         let layouts = [Some(globals), Some(&gpu.tile_layout), Some(&ocean.layout)];
-        let pipeline_layout = |layouts: &[Option<&wgpu::BindGroupLayout>]| {
-            factory
-                .device
-                .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: Some("sea"),
-                    bind_group_layouts: layouts,
-                    immediate_size: 0,
-                })
-        };
+        let tile_layout = factory
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("sea"),
+                bind_group_layouts: &layouts,
+                immediate_size: 0,
+            });
         let with_ocean = PipelineFactory {
             device: factory.device,
             format: factory.format,
@@ -281,84 +278,16 @@ impl WaterLayer {
             globals_size: factory.globals_size,
             casts: false,
             space_layout: factory.space_layout.clone(),
-            tile_layout: pipeline_layout(&layouts),
-        };
-        let module = factory
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("near water"),
-                source: wgpu::ShaderSource::Wgsl(
-                    [
-                        include_str!("../shaders/globals.wgsl"),
-                        include_str!("../shaders/atmosphere.wgsl"),
-                        include_str!("../shaders/sky_view.wgsl"),
-                        shadows::RECEIVE,
-                        SOURCE,
-                    ]
-                    .join("\n")
-                    .into(),
-                ),
-            });
-        let reflecting =
-            pipeline_layout(&[layouts[0], layouts[1], layouts[2], Some(&reflection.layout)]);
-        let near_layout = pipeline_layout(&layouts);
-        let ring = wgpu::vertex_attr_array![0 => Float32x2];
-        let placed = wgpu::vertex_attr_array![1 => Float32x4];
-        let ring_buffers = [
-            Some(vertex_layout::<[f32; 2]>(&ring)),
-            Some(instance_layout::<[f32; 4]>(&placed)),
-        ];
-        let surface = |entry: &str, layout, buffers: &[_], is_reflection: bool| {
-            factory
-                .device
-                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("water"),
-                    layout: Some(layout),
-                    vertex: wgpu::VertexState {
-                        module: &module,
-                        entry_point: Some(entry),
-                        compilation_options: Default::default(),
-                        buffers,
-                    },
-                    primitive: wgpu::PrimitiveState {
-                        cull_mode: (entry == "vertex_main").then_some(wgpu::Face::Back),
-                        ..Default::default()
-                    },
-                    depth_stencil: (!is_reflection).then(|| wgpu::DepthStencilState {
-                        format: DEPTH_FORMAT,
-                        depth_write_enabled: Some(true),
-                        depth_compare: Some(wgpu::CompareFunction::Greater),
-                        stencil: Default::default(),
-                        bias: Default::default(),
-                    }),
-                    multisample: wgpu::MultisampleState {
-                        count: if is_reflection { 1 } else { SAMPLES },
-                        ..Default::default()
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &module,
-                        entry_point: Some(if is_reflection {
-                            "reflect_main"
-                        } else {
-                            "fragment_main"
-                        }),
-                        compilation_options: Default::default(),
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format: factory.format,
-                            blend: (!is_reflection)
-                                .then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                    }),
-                    multiview_mask: None,
-                    cache: None,
-                })
+            tile_layout,
         };
         Self {
             pipeline: tile_pipeline(&with_ocean, SOURCE, SurfaceKind::Overlay),
-            near_pipeline: surface("near_main", &near_layout, &ring_buffers, false),
-            reflect_far: surface("vertex_main", &reflecting, &tile_buffers(), true),
-            reflect_near: surface("near_main", &reflecting, &ring_buffers, true),
+            complete: None,
+            layouts: SeaLayouts {
+                tiles: gpu.tile_layout.clone(),
+                ocean: ocean.layout.clone(),
+                reflection: reflection.layout.clone(),
+            },
             terrain: TerrainLayer::new(&with_ocean),
             ocean,
             region,
@@ -368,13 +297,21 @@ impl WaterLayer {
         }
     }
 
+    pub fn layouts(&self) -> SeaLayouts {
+        self.layouts.clone()
+    }
+
+    pub fn complete_with(&mut self, sea: &CompleteSea) {
+        self.complete.get_or_insert_with(|| sea.clone());
+    }
+
     pub fn prepare(&mut self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, waves: &Waves) {
         self.ocean.prepare(gpu, encoder, waves);
     }
 
     pub fn place(&mut self, gpu: &Gpu, view: &WaterView) {
         let above_sea = view.eye.height_m - view.sea_level;
-        let is_complete = view.waves.sea.is_some() && view.sea >= 1.0;
+        let is_complete = self.complete.is_some() && view.waves.wants_complete_sea(view.sea);
         let has_relief = is_complete && above_sea < NEAR_WAVES_BELOW_M;
         self.region.write(
             gpu,
@@ -433,6 +370,9 @@ impl WaterLayer {
         batch: &TileBatch,
         targets: &Targets,
     ) {
+        let Some(complete) = &self.complete else {
+            return;
+        };
         let group = self.reflection.group(gpu, targets);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("water reflection"),
@@ -451,9 +391,9 @@ impl WaterLayer {
         pass.set_bind_group(0, globals, &[]);
         pass.set_bind_group(2, &self.ocean.group, &[]);
         pass.set_bind_group(3, &group, &[]);
-        pass.set_pipeline(&self.reflect_far);
+        pass.set_pipeline(&complete.reflect_far);
         batch.draw_ocean(&mut pass);
-        pass.set_pipeline(&self.reflect_near);
+        pass.set_pipeline(&complete.reflect_near);
         self.near.draw(&mut pass, batch.tiles());
     }
 
@@ -464,8 +404,10 @@ impl WaterLayer {
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass, batch: &TileBatch) {
         pass.set_bind_group(2, &self.ocean.group, &[]);
-        pass.set_pipeline(&self.near_pipeline);
-        self.near.draw(pass, batch.tiles());
+        if let Some(complete) = &self.complete {
+            pass.set_pipeline(&complete.near);
+            self.near.draw(pass, batch.tiles());
+        }
         pass.set_pipeline(&self.pipeline);
         batch.draw_ocean(pass);
     }

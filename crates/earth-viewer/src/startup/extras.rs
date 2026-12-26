@@ -4,6 +4,7 @@ use super::later::{Later, Workers};
 use crate::ground_surface::GroundSurface;
 use crate::layers::airports::AirportLayer;
 use crate::layers::ambient_occlusion::AmbientOcclusionLayer;
+use crate::layers::buildings::BuildingLayer;
 use crate::layers::city_details::CityDetailsLayer;
 use crate::layers::clouds::{CloudLayer, CloudShade};
 use crate::layers::railways::RailwayLayer;
@@ -12,6 +13,7 @@ use crate::layers::shadows::{ShadowLayer, ShadowMaps};
 use crate::layers::sky::SkyLuts;
 use crate::layers::snow::SnowTexture;
 use crate::layers::vegetation::VegetationLayer;
+use crate::layers::water::{CompleteSea, SeaLayouts};
 use crate::layers::{PipelineFactory, SAMPLES};
 use crate::renderer::{Frame, Gpu};
 
@@ -75,6 +77,8 @@ pub struct Extras {
     pub remarkable: Later<RemarkableLayer>,
     pub vegetation: Later<VegetationLayer>,
     pub clouds: Later<CloudLayer>,
+    pub relief: Later<wgpu::RenderPipeline>,
+    pub sea: Later<CompleteSea>,
     workers: Option<Workers>,
 }
 
@@ -88,6 +92,8 @@ macro_rules! each_piece {
         each_piece!(@one $extras, $piece, $name, $body, remarkable, "marcos da cidade");
         each_piece!(@one $extras, $piece, $name, $body, vegetation, "vegetação");
         each_piece!(@one $extras, $piece, $name, $body, clouds, "nuvens");
+        each_piece!(@one $extras, $piece, $name, $body, relief, "relevo das fachadas");
+        each_piece!(@one $extras, $piece, $name, $body, sea, "mar completo");
     }};
     (@one $extras:ident, $piece:ident, $name:ident, $body:expr, $field:ident, $label:literal) => {{
         let $piece = &mut $extras.$field;
@@ -97,7 +103,7 @@ macro_rules! each_piece {
 }
 
 impl Extras {
-    pub fn new(kit: &Kit) -> Self {
+    pub fn new(kit: &Kit, facades: wgpu::BindGroupLayout, sea: SeaLayouts) -> Self {
         Self {
             shadows: kit.later(Kit::shadows),
             occlusion: kit.later(|kit| {
@@ -110,6 +116,9 @@ impl Extras {
             vegetation: kit.later(|kit| VegetationLayer::new(&kit.factory(), &kit.gpu)),
             clouds: kit
                 .later(|kit| CloudLayer::new(&kit.factory(), &kit.globals, &kit.sky.entries())),
+            relief: kit.later(move |kit| BuildingLayer::relief(&kit.factory(), &facades)),
+            sea: kit
+                .later(move |kit| CompleteSea::new(&kit.gpu.device, kit.format, &kit.layout, &sea)),
             workers: None,
         }
     }
@@ -122,6 +131,7 @@ impl Extras {
     pub fn advance(&mut self, frame: &Frame) -> Result<(), String> {
         let workers = self.workers.get_or_insert_with(Self::workers);
         let plants = &frame.plants;
+        let environment = &frame.environment;
         let wanted = [
             (frame.shadows.is_some(), "sombras"),
             (frame.occlusion.is_some(), "sombra dos cantos"),
@@ -136,6 +146,11 @@ impl Extras {
                 "vegetação",
             ),
             (frame.clouds.is_some(), "nuvens"),
+            (frame.facades.near.is_some(), "relevo das fachadas"),
+            (
+                environment.waves.wants_complete_sea(environment.sea),
+                "mar completo",
+            ),
         ];
         let mut adopted = 0;
         each_piece!(self, piece, name, {

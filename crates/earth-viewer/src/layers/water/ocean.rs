@@ -25,6 +25,12 @@ pub struct Waves {
 }
 
 impl Waves {
+    pub fn wants_complete_sea(&self, sea: f64) -> bool {
+        self.sea.is_some() && sea >= 1.0
+    }
+}
+
+impl Waves {
     pub fn switched(self, is_on: bool) -> Self {
         Self {
             sea: self.sea.filter(|_| is_on),
