@@ -66,6 +66,10 @@ impl World {
         }
     }
 
+    pub(super) fn sheets(&self) -> impl Iterator<Item = &(Arc<Sheet>, DVec2)> {
+        self.sheets.iter().filter(|_| self.shown.details)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.sheets.is_empty()
     }

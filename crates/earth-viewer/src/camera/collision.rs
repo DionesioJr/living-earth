@@ -262,8 +262,12 @@ fn walked(
     previous: Moving,
     from: DVec3,
     to: DVec3,
-    surface: &dyn Fn(DVec2) -> f64,
+    terrain: &dyn Fn(DVec2) -> f64,
 ) -> Moving {
+    let surface = &|at: DVec2| {
+        let ground = terrain(at);
+        world.pavement(at).map_or(ground, |paved| paved.max(ground))
+    };
     let ground = surface(from.truncate());
     let feet = if previous.is_grounded {
         previous.feet.max(ground)

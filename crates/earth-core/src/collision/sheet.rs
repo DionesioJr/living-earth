@@ -13,6 +13,8 @@ use crate::remarkable::{Remarkable, solid_bodies};
 use crate::tile::TileId;
 use crate::vegetation::{Species, TreeBlock};
 
+use super::pavement::Pavement;
+
 pub(super) const CELL_M: f64 = 8.0;
 const CURVE_DIAMETER_M: f64 = 2.0 * 6_371_000.0;
 const POST_RADIUS_M: f64 = 0.15;
@@ -50,13 +52,14 @@ pub struct Sheet {
     pub(super) frame: EnuFrame,
     pub(super) triangles: Vec<Triangle>,
     cells: HashMap<(i32, i32), Vec<u32>>,
+    pub(super) pavement: Pavement,
     pub(super) ramps: Vec<DVec2>,
     pub(super) top_above: f64,
     pub(super) top_ground: f64,
 }
 
 impl Corner {
-    fn new(at: DVec2, ground: f64, above: f64) -> Self {
+    pub(super) fn new(at: DVec2, ground: f64, above: f64) -> Self {
         Self {
             x: at.x as f32,
             y: at.y as f32,
@@ -92,6 +95,7 @@ impl Sheet {
             frame,
             triangles: Vec::new(),
             cells: HashMap::new(),
+            pavement: Pavement::default(),
             ramps: Vec::new(),
             top_above: 0.0,
             top_ground: 0.0,
@@ -99,12 +103,13 @@ impl Sheet {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.triangles.is_empty()
+        self.triangles.is_empty() && self.pavement.is_empty()
     }
 
     pub fn bytes(&self) -> u64 {
         let listed: usize = self.cells.values().map(Vec::len).sum();
-        (self.triangles.len() * size_of::<Triangle>() + listed * size_of::<u32>()) as u64
+        let solids = self.triangles.len() * size_of::<Triangle>() + listed * size_of::<u32>();
+        (solids + self.pavement.bytes()) as u64
     }
 
     pub(super) fn cell(&self, cell: (i32, i32)) -> &[u32] {
@@ -390,7 +395,7 @@ fn at_placement(placement: &DetailPlacement) -> DVec2 {
     )
 }
 
-fn mesh_triangles(vertices: &[DetailVertex], indices: &[u32]) -> Vec<[Corner; 3]> {
+pub(super) fn mesh_triangles(vertices: &[DetailVertex], indices: &[u32]) -> Vec<[Corner; 3]> {
     let corner = |index: u32| {
         let vertex = &vertices[index as usize];
         let [x, y, z] = vertex.position.map(f64::from);

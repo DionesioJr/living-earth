@@ -10,6 +10,7 @@ use earth_core::railways::RailwayStore;
 use earth_core::remarkable::RemarkableStore;
 use earth_core::terrain::TerrainStore;
 use earth_core::tile::TileId;
+use earth_core::vector_tiles::StreetStore;
 use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
 use glam::DVec3;
 
@@ -17,6 +18,7 @@ use crate::buildings::{data_folder, notes_folder};
 use crate::railways;
 use crate::remarkable::regions_folder;
 use crate::renderer::Gpu;
+use crate::streets;
 use crate::tile_stream::{TileSource, TileStream};
 
 const REACHES_M: [f64; 1] = [900.0];
@@ -33,6 +35,7 @@ pub struct SolidSource {
     trees: VegetationStore,
     remarkable: RemarkableStore,
     railways: RailwayStore,
+    streets: StreetStore,
     replaced: Arc<HashSet<String>>,
 }
 
@@ -49,6 +52,7 @@ impl SolidSource {
             replaced: railways.replaced_with(&remarkable.replaced()),
             remarkable,
             railways,
+            streets: StreetStore::open(&streets::regions_folder(regions))?,
         })
     }
 
@@ -65,7 +69,12 @@ impl SolidSource {
         }
         sheet.add_remarkable(tile, &self.remarkable.in_tile(tile), ground_m);
         if self.details.covers(tile) {
-            sheet.add_details(tile, &self.details.load(tile)?, ground_m);
+            let details = self.details.load(tile)?;
+            sheet.add_details(tile, &details, ground_m);
+            sheet.add_floors(tile, &details, ground_m);
+        }
+        if self.streets.covers(tile) {
+            sheet.add_streets(tile, &self.streets.load(tile)?.streets, ground_m);
         }
         if self.railways.covers(tile) {
             sheet.add_railways(tile, &self.railways.load(tile)?, ground_m);
@@ -91,6 +100,7 @@ impl TileSource for SolidSource {
         self.buildings.covers(tile)
             || self.details.covers(tile)
             || self.railways.covers(tile)
+            || self.streets.covers(tile)
             || self.trees.covers(tile)
             || self.remarkable.covers(tile)
     }

@@ -14,6 +14,8 @@ use surface::{cycle_lanes, look_of};
 
 pub const WIDEST_HALF_WIDTH_M: f64 = 32.0;
 pub const LONGEST_SIDE: f64 = 2.0;
+pub const LIFT_M: f64 = 0.35;
+pub const LIFT_BY_CLASS_M: f64 = 0.35;
 const LONGEST_PIECE_M: f64 = 20.0;
 const SHORTEST_PIECE_M: f64 = 0.05;
 const HIGHEST_DRAW_ORDER: f64 = 17.0;
@@ -179,6 +181,10 @@ impl StreetMesh {
             indices,
         }
     }
+}
+
+pub fn lift_m(draw_order: i8) -> f64 {
+    LIFT_M + LIFT_BY_CLASS_M * f64::from(draw_order) / f64::from(i8::MAX)
 }
 
 fn center_line(

@@ -1,5 +1,6 @@
 mod geometry;
 mod motion;
+mod pavement;
 mod sheet;
 mod walk;
 mod world;
