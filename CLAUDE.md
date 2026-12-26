@@ -42,6 +42,12 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Fachada: parede com material real e juntas, janela recuada na parede com caixilho e vidro que reflete, sacada com profundidade e guarda-corpo, persianas e painéis variando, sombra real dentro dos vãos, calha, rufo e térreo com entrada.
 - Toda entrega de prédio ou planta traz a foto do mapa ao lado da referência e diz, item por item, o que ficou igual e o que falta. Abaixo da referência, volta para correção ou fica registrado no backlog como pendente. O tipo de prédio continua o do lugar: a referência define o nível de detalhe, não o estilo.
 
+## Conferência com o mundo real
+
+- Toda rua feita ou alterada passa por um agente de comparação antes de ser dada como pronta, pedido e autorizado pelo usuário em 25/12/2026. Ele olha a mesma rua no Google Maps e no Street View, do mesmo ponto e direção, e lista as diferenças com o nosso mapa. Entrega grande é conferida pelas ruas principais de cada bairro e por uma amostra das outras.
+- O agente usa o navegador só para olhar, no ritmo de uma pessoa. Imagem, textura, cor, medida e posição do Google não são guardadas nem entram no programa: a correção vem de dado aberto, foto livre ou foto do usuário.
+- As diferenças entram no backlog por nota ICE, e a rua volta para correção até não sobrar diferença grande.
+
 ## Tamanho dos arquivos
 
 - Nenhum arquivo de código passa de 500 linhas, contando os testes. Passou disso, é sinal de responsabilidades misturadas: separar por assunto, não cortar no meio só para caber.
