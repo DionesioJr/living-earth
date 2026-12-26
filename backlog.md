@@ -20,7 +20,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Relevo real, sem a altura dos prédios | **Pronto** |  |
 | Cor real do chão por satélite, com textura de perto | **Pronto** |  |
 | Areia da praia na cor real | **Pronto** |  |
-| Relevo que não enterra prédios nem guarda morro falso | Mapeado | 63 |
+| Relevo que não enterra prédios nem guarda morro falso | **Em andamento** | 63 |
 | Manchas do chão entre prédios próximos | Mapeado | 33 |
 | Muros, quintais e terrenos baldios | Mapeado | 66 |
 | Barrancos, encostas e escadarias dos morros | Mapeado | 74 |
@@ -46,7 +46,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Pontes e viadutos com altura e pilares fora do centro | Mapeado | 40 |
 | Piso real de cada rua | **Em andamento** | 64 |
 | Desgaste do asfalto e das calçadas | **Em andamento** | 65 |
-| Metrô e trens | Mapeado | 67 |
+| Metrô e trens | **Em andamento** | 67 |
 
 ### 4. Prédios e casas
 
@@ -119,6 +119,8 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
+| Prédios enterrados no relevo (item 63) | Ubuntu | `Earth buried buildings`, Sonnet médio | Iniciado | Morros falsos, base no lado alto, medir de novo, juntar |
+| Metrô e trilhos (item 67) | Windows | `Earth railways`, Sonnet médio | Iniciado | Dados, trilhos, estações, viadutos, juntar |
 | Fachadas com profundidade (item 59) | Ubuntu | `Earth facade depth`, Sonnet médio | Iniciado | Materiais, recuos, sacadas, vidro, juntar depois das casas |
 | Piso real e desgaste das ruas (itens 64 e 65) | Windows | `Earth street surface`, Sonnet médio | Iniciado | Dados do piso, materiais, desgaste, ciclofaixa, juntar |
 | Postes e mobiliário das ruas (itens 46 e 51) | Ubuntu | `Earth street furniture`, Sonnet médio | Iniciado | Posição dos postes por rua primeiro, depois fiação, faixas, placas e lixeiras |
@@ -148,11 +150,11 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | 60 | Nuvens com alturas e texturas diferentes, movidas pelo vento. Hoje há uma camada só, lisa, sempre a 1.500 m, com o mesmo desenho e parada. Usar da NOAA (GFS) a cobertura baixa, média e alta, a altura da base e do topo e o vento em cada altitude, com volume e sombra no chão. Pedido em 25/12/2026 | **Em andamento** |
 | 61 | Comparação de cada rua feita com a rua real, por um agente. Primeira rodada: Rua do Bom Jesus, avenidas Marquês de Olinda, Rio Branco e Alfredo Lisboa, Rua da Moeda e Rua da Aurora. Pedido em 25/12/2026 . Primeira rodada concluída, com 13 diferenças, corrigidas no item 62. Cada entrega nova de rua repete a comparação | **Contínuo** |
 | 62 | Correções da comparação das seis ruas do centro, por nota ICE: piso cinza quebrado sobre a pista na Rua da Aurora (486); paralelepípedo escuro, e em leque na Rua da Moeda, no lugar do bloco bege (486); ciclofaixa da Aurora (378); calçada de pedra portuguesa (324); casarões com 4 a 5 pisos onde há 2 a 3 (315); eixo e largura da Alfredo Lisboa e o vazio na Rua do Bom Jesus (240); cores e fachadas casa a casa (216); trilhos de bonde (189); esferas, vasos e canteiros (168); ponte azul e laranja da Aurora (160); armazém com duas águas (144); cúpulas do Marco Zero (126). As setas pintadas sem fonte (504) já saíram. O piso atual da Rio Branco não foi confirmado: a foto é de 2015 | **Aguardando** os postes (item 51) e as casas (item 53), que usam os mesmos arquivos. Começa em seguida |
-| 63 | Prédios, casas e galpões enterrados no relevo. Medido em 1.212.508 prédios da região: 161.410 (13%) têm um lado mais de 1 m abaixo do chão, 25.726 mais de 2 m, e em 3.776 o relevo fura o telhado, quase sempre galpão grande sem altura. Duas causas: o prédio é apoiado na média do chão dos cantos (`buildings/mesh.rs`), e o relevo ainda guarda parte do volume dos galpões. Correção: apoiar pelo lado mais alto, com a base aparente no lado baixo, e aplainar o relevo sob os prédios grandes usando o chão em volta. Repetir a medição depois. Pedido em 26/12/2026 | **Pronto para começar**: é o próximo |
+| 63 | Prédios, casas e galpões enterrados no relevo. Medido em 1.212.508 prédios da região: 161.410 (13%) têm um lado mais de 1 m abaixo do chão, 25.726 mais de 2 m, e em 3.776 o relevo fura o telhado, quase sempre galpão grande sem altura. Duas causas: o prédio é apoiado na média do chão dos cantos (`buildings/mesh.rs`), e o relevo ainda guarda parte do volume dos galpões. Correção: apoiar pelo lado mais alto, com a base aparente no lado baixo, e aplainar o relevo sob os prédios grandes usando o chão em volta. Repetir a medição depois. Pedido em 26/12/2026 | **Em andamento** (Ubuntu) desde 26/12/2026 |
 | 64 | Piso real de cada rua (asfalto, paralelepípedo, bloco ou terra), pelo `surface` do OpenStreetMap. Hoje o piso sai só da classe da rua (`earth-core/src/streets.rs`) | **Em andamento** (Windows) |
 | 65 | Uso e desgaste do asfalto e das calçadas: remendos, manchas, bueiros, emendas e mato nas bordas, como textura ilustrativa | **Em andamento** (Windows) |
 | 66 | Lotes: muros entre casas, quintais e terrenos baldios fora do bairro que serve de modelo, para não sobrar chão liso entre os prédios | **Aprovado** em 26/12/2026. Começa depois dos prédios enterrados (63), que mexem no chão dos lotes |
-| 67 | Metrô e trens: trilhos, estações e muros da linha | **Aprovado** em 26/12/2026. Começa quando liberar uma vaga: não divide arquivos com ninguém |
+| 67 | Metrô e trens: trilhos, estações e muros da linha | **Em andamento** (Windows) desde 26/12/2026 |
 | 68 | Letreiros e fachadas de lojas nas ruas de comércio, com nomes que já temos em `data/regions/recife/landmarks`. Sem logotipo | **Aprovado** em 26/12/2026. Começa depois das fachadas (59) |
 | 69 | Chuva e chão molhado, com a precipitação que a previsão da NOAA já traz (`pipelines/weather/update.py`) | **Aprovado** em 26/12/2026. Começa depois das nuvens (60) |
 | 70 | Barcos, navios e jangadas parados no porto e nas praias. Veículos estão fora por decisão do usuário (item 48): só com um sim dele | **Aguardando** o usuário dizer se barco parado pode, porque veículos estão fora (item 48) |
