@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Painel de configurações (F9, botão ou menu): cinco perfis, do Desempenho ao Máximo realismo, ajuste de cada item e escolhas salvas em `%APPDATA%\Terra\settings.json`. O mapa abre em Qualidade e não reduz nada sozinho; o modo automático virou opção (`settings.rs`, `settings_panel.rs`, `viewer/settings.rs`).
 - Novotel Recife Marina com a forma real, de navio inclinado: grade em paralelogramos com 1,9 m de profundidade, térreo aberto sobre pilares, letreiro aceso à noite, cobertura, anexo e píeres. Entrou um descritor de prédios marcantes por partes, que serve para os próximos (`earth-core::remarkable`, `layers/remarkable.rs`, `pipelines/remarkable_buildings`). Várias medidas são estimadas.
 
 ## 25/12/2026
