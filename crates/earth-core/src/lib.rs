@@ -1,6 +1,7 @@
 pub mod airports;
 pub mod buildings;
 pub mod city_details;
+pub mod collision;
 pub mod data_file;
 pub mod geodesy;
 pub mod ground_color;

@@ -24,6 +24,7 @@ impl Camera {
     }
 
     pub fn place_walker(&mut self, eye: Geodetic, heading: f64, pitch: f64) {
+        self.forget_position();
         self.walker = Some(Walker::new(eye, heading, pitch));
     }
 
@@ -135,6 +136,7 @@ impl Camera {
         walker.height_above_surface = offset;
         self.flight = None;
         self.map = map::State::default();
+        self.forget_position();
         self.follow(walker);
     }
 }

@@ -1,0 +1,112 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use earth_core::buildings::{BuildingStore, Heritage};
+use earth_core::city_details::CityDetailsStore;
+use earth_core::collision::{Sheet, Shown, World};
+use earth_core::data_file::DataError;
+use earth_core::terrain::TerrainStore;
+use earth_core::tile::TileId;
+use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
+use glam::DVec3;
+
+use crate::renderer::Gpu;
+use crate::tile_stream::{TileSource, TileStream};
+
+const REACHES_M: [f64; 1] = [900.0];
+const EVERY_TREE: VegetationDetail = VegetationDetail {
+    block_cells: 1,
+    widening: 1.0,
+    narrowest_crown_m: 4.0,
+    widest_crown_m: 16.0,
+};
+
+pub struct SolidSource {
+    buildings: BuildingStore,
+    details: CityDetailsStore,
+    trees: VegetationStore,
+}
+
+impl SolidSource {
+    pub fn open(regions: &Path, details_folder: &Path) -> Result<Self, DataError> {
+        Ok(Self {
+            buildings: BuildingStore::open(regions)?.with_heritage(Heritage::open(details_folder)?),
+            details: CityDetailsStore::open(details_folder)?,
+            trees: VegetationStore::open(regions)?,
+        })
+    }
+
+    pub fn sheet(
+        &self,
+        tile: TileId,
+        ground_m: &dyn Fn(f64, f64) -> f64,
+    ) -> Result<Sheet, DataError> {
+        let mut sheet = Sheet::new(tile);
+        if self.buildings.covers(tile) {
+            sheet.add_buildings(tile, &self.buildings.load(tile)?.buildings, ground_m);
+        }
+        if self.details.covers(tile) {
+            sheet.add_details(tile, &self.details.load(tile)?, ground_m);
+        }
+        if self.trees.covers(tile)
+            && let Some(grid) = self.trees.load(tile)?
+        {
+            let trees = grid.plant(tile, EVERY_TREE);
+            sheet.add_trunks(&TreeBlock::build(tile, &trees, ground_m));
+        }
+        Ok(sheet)
+    }
+}
+
+impl TileSource for SolidSource {
+    type Block = Arc<Sheet>;
+
+    fn reaches_m(&self) -> &'static [f64] {
+        &REACHES_M
+    }
+
+    fn covers(&self, tile: TileId) -> bool {
+        self.buildings.covers(tile) || self.details.covers(tile) || self.trees.covers(tile)
+    }
+
+    fn bytes(sheet: &Arc<Sheet>) -> u64 {
+        sheet.bytes()
+    }
+
+    fn load(
+        &self,
+        tile: TileId,
+        _detail: usize,
+        _gpu: &Gpu,
+        ground_m: &dyn Fn(f64, f64) -> f64,
+    ) -> Result<Option<Arc<Sheet>>, DataError> {
+        let sheet = self.sheet(tile, ground_m)?;
+        Ok((!sheet.is_empty()).then(|| Arc::new(sheet)))
+    }
+}
+
+pub struct Solids {
+    stream: TileStream<SolidSource>,
+}
+
+impl Solids {
+    pub fn start(source: SolidSource, terrain: Arc<TerrainStore>) -> Self {
+        Self {
+            stream: TileStream::start(source, terrain),
+        }
+    }
+
+    pub fn update(&mut self, gpu: &Gpu, eye: DVec3, is_on_earth: bool) {
+        self.stream
+            .update(gpu, eye, &[DVec3::ZERO; 5], 1.0, 0, is_on_earth);
+    }
+
+    pub fn world(&self, focus: (f64, f64), shown: Shown, exaggeration: f64) -> World {
+        let sheets = self.stream.drawn().cloned();
+        World::new(focus.0, focus.1, sheets, shown, exaggeration)
+    }
+
+    pub fn pending(&self) -> usize {
+        self.stream.pending()
+    }
+}

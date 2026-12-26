@@ -7,12 +7,16 @@ use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::LongitudeLatitude;
 
-const LOWEST_GROUND_M: f64 = 1.7;
+const LOWEST_GROUND_M: f64 = 0.6;
+const QUAY_GROUND_M: f64 = 1.7;
+const QUAY_LEVEL_WITHIN_M: f64 = 30.0;
+const QUAY_FADES_AT_M: f64 = 60.0;
 const OBJECT_LIFT_M: f64 = 0.45;
 
 pub struct Site<'a> {
     frame: EnuFrame,
     ground_m: &'a dyn Fn(f64, f64) -> f64,
+    quays: Vec<[DVec2; 2]>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -47,7 +51,17 @@ impl Site<'_> {
 
     pub fn ground(&self, at: DVec2) -> f64 {
         let place = Geodetic::from_ecef(self.frame.to_ecef(at.extend(0.0)));
-        (self.ground_m)(place.latitude_deg, place.longitude_deg).max(LOWEST_GROUND_M)
+        (self.ground_m)(place.latitude_deg, place.longitude_deg).max(self.lowest_ground(at))
+    }
+
+    fn lowest_ground(&self, at: DVec2) -> f64 {
+        let distance = self
+            .quays
+            .iter()
+            .map(|quay| distance_to(quay, at))
+            .fold(f64::INFINITY, f64::min);
+        let faded = (distance - QUAY_LEVEL_WITHIN_M) / (QUAY_FADES_AT_M - QUAY_LEVEL_WITHIN_M);
+        QUAY_GROUND_M + (LOWEST_GROUND_M - QUAY_GROUND_M) * faded.clamp(0.0, 1.0)
     }
 
     pub fn point(&self, at: DVec2, above: f64) -> Point {
@@ -73,11 +87,29 @@ impl Site<'_> {
     }
 }
 
+fn distance_to([start, end]: &[DVec2; 2], at: DVec2) -> f64 {
+    let along = *end - *start;
+    let share = (at - *start).dot(along) / along.length_squared().max(1.0e-9);
+    at.distance(*start + along * share.clamp(0.0, 1.0))
+}
+
 impl DetailMesh {
     pub fn build(tile: TileId, content: &DetailTile, ground_m: &dyn Fn(f64, f64) -> f64) -> Self {
         let bounds = tile.bounds();
         let frame = Geodetic::new(bounds.latitude(0.5), bounds.longitude(0.5), 0.0).enu_frame();
-        let site = Site { frame, ground_m };
+        let mut site = Site {
+            frame,
+            ground_m,
+            quays: Vec::new(),
+        };
+        site.quays = content
+            .quays
+            .iter()
+            .map(|quay| {
+                let ends = site.flatten(quay);
+                [ends[0], ends[1]]
+            })
+            .collect();
         let mut builder = Builder::default();
         floors::pave(&mut builder, &site, &content.floors);
         rose::paint(&mut builder, &site, &content.roses);

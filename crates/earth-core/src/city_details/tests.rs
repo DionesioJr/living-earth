@@ -75,3 +75,16 @@ fn every_kind_of_object_has_a_model() {
     }
     assert!(!library.shelter.is_empty() && !library.light_pool.is_empty());
 }
+
+#[test]
+fn the_ground_stays_above_high_tide_only_beside_the_quay() {
+    let content: DetailTile = serde_json::from_str(
+        r#"{"floors":[],"roses":[],"bridges":[],"quays":[[[-34.8708,-8.0634],[-34.8708,-8.0628]]],
+        "objects":[{"kind":"lamp","point":[-34.87081,-8.0631]},{"kind":"lamp","point":[-34.8718,-8.0631]}]}"#,
+    )
+    .unwrap();
+    let mesh = DetailMesh::build(a_tile(), &content, &|_, _| 0.9);
+    let [beside, inland] = [mesh.placements[0], mesh.placements[1]];
+    assert!((beside.ground - 1.7).abs() < 0.01, "{}", beside.ground);
+    assert!((inland.ground - 0.9).abs() < 0.01, "{}", inland.ground);
+}

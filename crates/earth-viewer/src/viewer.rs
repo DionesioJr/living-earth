@@ -10,6 +10,7 @@ use std::sync::Arc;
 use earth_core::airports::AirportStore;
 use earth_core::buildings::{BuildingStore, Heritage};
 use earth_core::city_details::CityDetailsStore;
+use earth_core::collision::Shown;
 use earth_core::geodesy::{Geodetic, intersect_ellipsoid, wrap_longitude};
 use earth_core::lod::{self, DrawTile, LodView, TileDetail};
 use earth_core::mesh::TerrainMesh;
@@ -28,6 +29,7 @@ use crate::body_style::{self, SATURN_RING_OUTER_M};
 use crate::camera::{
     Camera, CameraMode, LOW_ORBIT_TOP_M, MIN_CLEARANCE_M, Pose, VERTICAL_FOV, Viewport,
 };
+use crate::camera::{SolidSource, Solids};
 use crate::city_details;
 use crate::clock::Clock;
 use crate::format;
@@ -162,6 +164,7 @@ pub struct Viewer {
     uploader: Uploader,
     buildings: TileStream<BuildingStore>,
     city_details: TileStream<CityDetailsStore>,
+    solids: Solids,
     airports: TileStream<AirportStore>,
     streets: TileStream<StreetStore>,
     vegetation: TileStream<VegetationStore>,
@@ -275,6 +278,8 @@ impl Viewer {
         let snow = SnowData::start(data);
         let ground = Arc::new(folders.open().map_err(|error| error.to_string())?);
         let catalog = store.catalog().clone();
+        let solids = SolidSource::open(&folders.regions, &details_folder)
+            .map_err(|error| error.to_string())?;
         let loader = Loader::start(folders, store, water.atlas.clone());
         Ok(Self {
             camera,
@@ -319,6 +324,7 @@ impl Viewer {
             uploader: Uploader::start(),
             buildings: TileStream::start(buildings, ground.clone()),
             city_details: TileStream::start(city_details, ground.clone()),
+            solids: Solids::start(solids, ground.clone()),
             airports: TileStream::start(airports, ground.clone()),
             streets: TileStream::start(streets, ground.clone()),
             vegetation: TileStream::start(vegetation, ground),
@@ -633,6 +639,17 @@ impl Viewer {
             self.camera
                 .update(seconds, ground, surface, self.keys.motion());
         }
+        if on_earth {
+            let shown = Shown {
+                buildings: self.shows_buildings,
+                details: self.shows_streets,
+                trees: self.shows_vegetation,
+            };
+            let world = self
+                .solids
+                .world(self.camera.focus(), shown, self.exaggeration);
+            self.change_camera(|camera, scene| camera.collide(&world, seconds, scene));
+        }
         let pose = self.camera.pose(&system, |latitude, longitude| {
             self.floor_below(latitude, longitude)
         });
@@ -750,6 +767,7 @@ impl Viewer {
             reductions,
             self.shows_streets && on_earth,
         );
+        self.solids.update(gpu, pose.eye, on_earth);
         self.airports.update(
             gpu,
             pose.eye,
@@ -784,6 +802,7 @@ impl Viewer {
             + uploading
             + self.buildings.pending()
             + self.city_details.pending()
+            + self.solids.pending()
             + self.airports.pending()
             + self.streets.pending()
             + self.vegetation.pending()
@@ -872,7 +891,9 @@ impl Viewer {
             clouds,
             snow,
             pose,
-            near: (nearest.min(above_sea) * 0.1).clamp(0.15, 1.0e6),
+            near: (nearest.min(above_sea) * 0.1)
+                .clamp(0.15, 1.0e6)
+                .min(self.camera.near_limit_m()),
             environment,
             exaggeration: self.exaggeration,
             tiles: self

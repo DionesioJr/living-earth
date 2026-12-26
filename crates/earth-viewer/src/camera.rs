@@ -1,9 +1,11 @@
 mod arrival;
+mod collision;
 mod controls;
 mod flight;
 mod map;
 mod modes;
 mod pose;
+mod solids;
 
 use std::f64::consts::PI;
 
@@ -17,6 +19,7 @@ use flight::Flight;
 pub use map::{Scene, Viewport};
 use pose::westward_turn;
 pub use pose::{Pose, stillness_among_stars};
+pub use solids::{SolidSource, Solids};
 
 pub const VERTICAL_FOV: f64 = PI / 4.0;
 pub const MIN_CLEARANCE_M: f64 = 1.8;
@@ -58,6 +61,7 @@ pub struct Camera {
     earth_focus: (f64, f64),
     flight: Option<Flight>,
     map: map::State,
+    physics: collision::State,
 }
 
 impl Camera {
@@ -78,6 +82,7 @@ impl Camera {
             earth_focus: (latitude, longitude),
             flight: None,
             map: map::State::default(),
+            physics: collision::State::default(),
         };
         camera.hold(altitude);
         camera
@@ -172,6 +177,10 @@ impl Camera {
                 pose.eye = center + offset.normalize_or(DVec3::Z) * radius;
                 pose.geodetic = Geodetic::from_ecef(pose.eye);
             }
+        }
+        if self.physics.lift_m > 0.0 {
+            pose.geodetic.height_m += self.physics.lift_m;
+            pose.eye = pose.geodetic.to_ecef();
         }
         let below = height_below(pose.geodetic.latitude_deg, pose.geodetic.longitude_deg);
         let floor = below + MIN_CLEARANCE_M;
