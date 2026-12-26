@@ -30,12 +30,13 @@ use crate::layers::streets::{StreetDetail, StreetLayer, StreetRibbons};
 use crate::layers::tiles::{TileGrids, TileMesh};
 use crate::layers::upscaling::Upscaling;
 use crate::layers::vegetation::{TreeCluster, TreeView, VegetationLayer};
-use crate::layers::water::{WaterLayer, Waves};
+use crate::layers::water::{Targets, WaterLayer, WaterView, Waves};
 use crate::layers::{PipelineFactory, SAMPLES, attachments};
 use crate::stats;
 use crate::visibility::Sight;
 
 const MIN_VISIBLE_AMOUNT: f64 = 0.004;
+const SAMPLED_TEXTURES: u32 = 24;
 const FONT_PATHS: [&str; 5] = [
     "C:/Windows/Fonts/segoeui.ttf",
     "C:/Windows/Fonts/arial.ttf",
@@ -195,6 +196,13 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
+                required_limits: wgpu::Limits {
+                    max_sampled_textures_per_shader_stage: adapter
+                        .limits()
+                        .max_sampled_textures_per_shader_stage
+                        .min(SAMPLED_TEXTURES),
+                    ..Default::default()
+                },
                 ..Default::default()
             })
             .await
@@ -570,7 +578,7 @@ impl Renderer {
         let (shade, clouds) = (&self.cloud_shade, frame.clouds.as_ref());
         self.clouds
             .prepare(gpu, &mut encoder, shade, clouds, &cloud_scene);
-        let scene = self.upscaling.scene(target);
+        let display = self.upscaling.scene(target);
         self.shadows.render(
             gpu,
             &mut encoder,
@@ -590,6 +598,17 @@ impl Renderer {
         if environment.sea > MIN_VISIBLE_AMOUNT {
             self.water.prepare(gpu, &mut encoder, &environment.waves);
         }
+        let water_view = WaterView {
+            eye: pose.geodetic,
+            sea_level: environment.sea_level,
+            sea: environment.sea,
+            near: frame.near,
+            tiles: tiles.tiles(),
+            waves: &environment.waves,
+        };
+        self.water.place(gpu, &water_view);
+        let reflecting = self.water.reflecting_scene(gpu, &water_view, size);
+        let scene = reflecting.as_ref().unwrap_or(display);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ground"),
@@ -695,6 +714,15 @@ impl Renderer {
         let (shade, depth) = (&self.cloud_shade, &self.depth);
         self.clouds
             .draw(gpu, &mut encoder, shade, depth, size, scene);
+        if let Some(source) = &reflecting {
+            let targets = Targets {
+                depth,
+                source,
+                target: display,
+            };
+            self.water
+                .reflect(gpu, &mut encoder, &self.bind_group, &tiles, &targets);
+        }
         self.upscaling.draw(&mut encoder, target);
         {
             let mut pass = load_pass(&mut encoder, "text", target);

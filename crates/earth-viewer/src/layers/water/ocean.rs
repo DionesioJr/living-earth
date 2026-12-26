@@ -7,6 +7,7 @@ use earth_core::waves::{
 use glam::{Vec3, Vec4};
 use wgpu::util::DeviceExt;
 
+use super::region::Region;
 use crate::renderer::Gpu;
 
 const CASCADES: u32 = CASCADE_LENGTHS_M.len() as u32;
@@ -83,7 +84,7 @@ pub struct Ocean {
 }
 
 impl Ocean {
-    pub fn new(gpu: &Gpu) -> Self {
+    pub fn new(gpu: &Gpu, region: &Region) -> Self {
         let device = &gpu.device;
         let module =
             device.create_shader_module(wgpu::include_wgsl!("../../shaders/ocean_fft.wgsl"));
@@ -189,7 +190,7 @@ impl Ocean {
                 )
             })
             .collect();
-        let (layout, group) = shading_group(device, &shading, &texture);
+        let (layout, group) = shading_group(device, &shading, &texture, region);
         Self {
             simulation,
             initial,
@@ -294,37 +295,42 @@ fn shading_group(
     device: &wgpu::Device,
     shading: &wgpu::Buffer,
     texture: &wgpu::Texture,
+    region: &Region,
 ) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
     let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
         ty,
         count: None,
     };
     let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("sea surface"),
         entries: &[
-            entry(
-                0,
-                wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-            ),
-            entry(
-                1,
-                wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2Array,
-                    multisampled: false,
-                },
-            ),
-            entry(
-                2,
-                wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-            ),
-        ],
+            &[
+                entry(
+                    0,
+                    wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                ),
+                entry(
+                    1,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                ),
+                entry(
+                    2,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
+            ][..],
+            &Region::layout_entries(),
+        ]
+        .concat(),
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2Array),
@@ -344,19 +350,23 @@ fn shading_group(
         label: Some("sea surface"),
         layout: &layout,
         entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: shading.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(&sampler),
-            },
-        ],
+            &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: shading.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+            ][..],
+            &region.bind_entries(),
+        ]
+        .concat(),
     });
     (layout, group)
 }

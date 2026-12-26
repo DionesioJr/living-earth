@@ -18,6 +18,7 @@ winit = "0.30.13"
 
 [dev-dependencies]
 flate2 = "1"
+naga = { version = "31.0.1", features = ["wgsl-in"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

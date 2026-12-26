@@ -1,0 +1,11 @@
+assets/water/recife_water_color.png
+Median colour of the water of Recife, produced by pipelines/water/color.py from five
+Sentinel-2 L2A images of 2024 to 2026 (Copernicus Sentinel data, modified).
+Free, full and open access with attribution:
+https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice
+The exposure channel also uses reefs and breakwaters from OpenStreetMap.
+
+assets/water/recife_reef_distance.png
+Distance to the reefs of Recife, derived from OpenStreetMap ways with natural=reef.
+(c) OpenStreetMap contributors, Open Database License 1.0
+https://www.openstreetmap.org/copyright

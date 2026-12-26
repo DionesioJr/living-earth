@@ -122,6 +122,7 @@ impl TerrainStore {
             {
                 if let Some(mask) = read_water_mask(water, tile)? {
                     heights.lower_under_water(&mask);
+                    heights.level_lakes(&mask);
                     if layer.bounds.is_some() {
                         heights.raise_shore(&mask);
                     }

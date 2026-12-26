@@ -121,7 +121,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     var color = tint * light;
     if wet > 0.0 {
         let body = mix(RIVER_COLOR, SHALLOW_SEA_COLOR, painted);
-        color = mix(color, inland_water(body, up, input.view_position, ripples_dx, ripples_dy), wet);
+        color = mix(color, inland_mirror(body, up, input.view_position, ripples_dx, ripples_dy).color, wet);
     }
     let shaded = color * cast_shadow(input.view_position, normal);
     color = mix(shaded, color, wet * SHADOW_LOST_ON_WATER);

@@ -111,6 +111,35 @@ fn beaches_stay_above_the_tide_and_low_inland_ground_is_kept() {
 }
 
 #[test]
+fn lakes_above_the_tide_lie_flat_and_rivers_keep_their_slope() {
+    let classes: Vec<u8> = (0..SAMPLE_COUNT)
+        .map(|index| match (index % TILE_SAMPLES, index / TILE_SAMPLES) {
+            (0..10, 0..10) => 2,
+            (20..30, 0..10) => 3,
+            _ => 0,
+        })
+        .collect();
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+    encoder.write_all(&classes).unwrap();
+    let mask = WaterMask::decode(&encoder.finish().unwrap()).unwrap();
+    let mut field = Heightfield::flat();
+    for row in 0..10 {
+        for column in 0..30 {
+            field.samples[row * TILE_SAMPLES + column] = if row == 3 {
+                86
+            } else {
+                65 + (column / 20) as i16
+            };
+        }
+    }
+    let before = field.at(25, 3);
+    field.level_lakes(&mask);
+    assert!((0..10).all(|column| field.at(column, 3) == 65.0));
+    assert_eq!(field.at(25, 3), before);
+    assert_eq!(field.at(15, 3), 86.0);
+}
+
+#[test]
 fn rejects_corrupt_and_wrong_sized_tiles() {
     assert!(Heightfield::decode(b"garbage").is_err());
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());

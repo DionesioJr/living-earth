@@ -1,4 +1,4 @@
-const RIVER_COLOR: vec3<f32> = vec3<f32>(0.035, 0.135, 0.175);
+const RIVER_COLOR: vec3<f32> = vec3<f32>(0.068, 0.105, 0.062);
 const SHALLOW_SEA_COLOR: vec3<f32> = vec3<f32>(0.06, 0.34, 0.38);
 const SEABED_SAND: vec3<f32> = vec3<f32>(0.38, 0.31, 0.20);
 const WET_SAND: vec3<f32> = vec3<f32>(0.25, 0.19, 0.12);

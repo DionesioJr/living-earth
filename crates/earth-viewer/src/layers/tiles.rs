@@ -60,6 +60,14 @@ impl TileMesh {
     pub const BYTES: usize =
         TILE_SAMPLES * TILE_SAMPLES * (size_of::<SurfaceTexel>() + size_of::<i16>());
 
+    pub fn has_ocean(&self) -> bool {
+        self.has_ocean
+    }
+
+    pub fn surface(&self) -> &wgpu::BindGroup {
+        &self.surface
+    }
+
     pub fn bounding_sphere(&self) -> (DVec3, f64) {
         let radius = self
             .axes
@@ -226,7 +234,11 @@ impl TileGrids {
     }
 }
 
-impl TileBatch<'_> {
+impl<'a> TileBatch<'a> {
+    pub fn tiles(&self) -> &'a [(&'a TileMesh, DrawTile)] {
+        self.tiles
+    }
+
     pub fn draw_ground(&self, pass: &mut wgpu::RenderPass) {
         self.draw(pass, |_, drawn| {
             Some((drawn.stride, self.grids[&drawn.stride].1))
@@ -261,23 +273,28 @@ impl TileBatch<'_> {
     }
 }
 
+const GROUND_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![0 => Snorm16x4];
+const TILE_ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+    3 => Float32x3, 4 => Float32, 5 => Float32x3, 6 => Float32,
+    7 => Float32x3, 8 => Float32x3, 9 => Float32x3
+];
+
+pub fn tile_buffers() -> [Option<wgpu::VertexBufferLayout<'static>>; 2] {
+    [
+        Some(vertex_layout::<GroundVertex>(&GROUND_ATTRIBUTES)),
+        Some(instance_layout::<TileInstance>(&TILE_ATTRIBUTES)),
+    ]
+}
+
 pub fn tile_pipeline(
     factory: &PipelineFactory,
     source: &str,
     surface: SurfaceKind,
 ) -> wgpu::RenderPipeline {
-    let ground_attributes = wgpu::vertex_attr_array![0 => Snorm16x4];
-    let tile_attributes = wgpu::vertex_attr_array![
-        3 => Float32x3, 4 => Float32, 5 => Float32x3, 6 => Float32,
-        7 => Float32x3, 8 => Float32x3, 9 => Float32x3
-    ];
     factory.build(PipelineSpec {
         source,
         uses_tiles: true,
-        buffers: &[
-            Some(vertex_layout::<GroundVertex>(&ground_attributes)),
-            Some(instance_layout::<TileInstance>(&tile_attributes)),
-        ],
+        buffers: &tile_buffers(),
         topology: wgpu::PrimitiveTopology::TriangleList,
         cull_mode: Some(wgpu::Face::Back),
         surface,
