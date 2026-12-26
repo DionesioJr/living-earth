@@ -48,6 +48,11 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - O agente usa o navegador só para olhar, no ritmo de uma pessoa. Imagem, textura, cor, medida e posição do Google não são guardadas nem entram no programa: a correção vem de dado aberto, foto livre ou foto do usuário.
 - As diferenças entram no backlog por nota ICE, e a rua volta para correção até não sobrar diferença grande.
 
+## Imagens de teste
+
+- Toda imagem de teste, inclusive de tarefa delegada, fica em `screenshot/tests/<data>_<tarefa>/`, com a hora no início do nome, para o usuário acompanhar o que está sendo construído. Pedido em 25/12/2026.
+- A pasta fica fora do Git. Quem apaga é o usuário, ou a sessão que coordena quando ele pedir.
+
 ## Tamanho dos arquivos
 
 - Nenhum arquivo de código passa de 500 linhas, contando os testes. Passou disso, é sinal de responsabilidades misturadas: separar por assunto, não cortar no meio só para caber.
