@@ -13,7 +13,6 @@
 Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
-- Câmera que não atravessa prédios.
 - Prédios do Marco Zero como na realidade.
 - Praças e parques do Recife.
 
@@ -21,6 +20,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- A câmera não atravessa mais prédios, telhados, pontes, cais, monumentos, postes nem troncos, em todos os modos. A pé, desliza na parede, sobe degraus de até 45 cm e cai das bordas (`earth-core::collision`, `camera/collision.rs`). Falta experimentar na janela.
 - Porto e rios ao nível da maré em uma superfície plana. Antes a água era pintada sobre o relevo do fundo e parecia ter ondas paradas; as sombras de prédios sobre ela também saíram (`shaders/water_surface.wgsl`, `sea.wgsl`). O cais do centro fica sempre acima da maré alta.
 - Árvores com folhas e cascas de fotos reais (CC0), galhos, três formas por espécie e imagens em 3D ao longe (`layers/vegetation`), e 2.127 palmeiras nas posições do Censo Arbóreo da Prefeitura (`data/regions/recife/vegetation/palms.json`).
 - Água do porto e dos rios com as ondas simuladas pelo vento, mais calmas que no mar aberto. Antes era um espelho parado (`shaders/inland_water.wgsl`, `shaders/ocean_surface.wgsl`).
