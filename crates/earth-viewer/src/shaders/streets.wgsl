@@ -10,7 +10,6 @@ struct VertexInput {
     @location(8) tile_north: vec3<f32>,
     @location(9) tile_up: vec3<f32>,
     @location(10) look: u32,
-    @builtin(vertex_index) index: u32,
 }
 
 struct VertexOutput {
@@ -31,8 +30,14 @@ const WIDEST_HALF_WIDTH_M: f32 = 32.0;
 const LONGEST_SIDE: f32 = 2.0;
 const NARROWEST_HALF_PIXELS: f32 = 0.6;
 const LIFT_M: f32 = 0.35;
-const LIFT_BY_CLASS_M: f32 = 0.35;
+const LIFT_BY_CLASS_M: f32 = 0.01;
 const SURFACE_BIAS_PIXELS: f32 = 2.0;
+const CLASS_BIAS_PIXELS: f32 = 0.6;
+const TIE_BIAS_PIXELS: f32 = 0.015;
+const VERGE_BIT: u32 = 64u;
+const RIGHT_BIT: u32 = 128u;
+const YIELD_BIT: u32 = 16777216u;
+const YIELD_DEPTH_M: f32 = 0.3;
 const CLEARANCE_UNIT_M: f32 = 0.1;
 const MARKS_FADE_FROM_M: f32 = 350.0;
 const MARKS_GONE_AT_M: f32 = 500.0;
@@ -53,17 +58,23 @@ fn vertex_main(input: VertexInput) -> VertexOutput {
         + (input.tile_east * input.packed.x + input.tile_north * input.packed.y + up * (height + lift));
     var narrowest = NARROWEST_HALF_PIXELS * length(middle) / globals.pixels_per_radian;
     let surface = i32(round(input.shape.z * 127.0));
-    if surface == SIDEWALK {
+    if surface == SIDEWALK || (input.look & VERGE_BIT) != 0u || input.packed.w <= 0.0 {
         narrowest = 0.0;
     }
     let half_width = max(input.packed.w * WIDEST_HALF_WIDTH_M, narrowest);
     let side = (normalize(input.tile_east) * input.shape.x + normalize(input.tile_north) * input.shape.y)
         * LONGEST_SIDE;
     let position = middle + side * half_width;
-    let is_right = (input.index & 1u) == 1u;
+    let is_right = (input.look & RIGHT_BIT) != 0u;
     var output: VertexOutput;
     output.clip = globals.view_projection * vec4<f32>(position, 1.0);
-    output.clip.z *= 1.0 + SURFACE_BIAS_PIXELS / globals.pixels_per_radian;
+    let tie = TIE_BIAS_PIXELS * f32((input.look >> 8u) & 15u);
+    let bias = SURFACE_BIAS_PIXELS + CLASS_BIAS_PIXELS * input.shape.w + tie;
+    output.clip.z *= 1.0 + bias / globals.pixels_per_radian;
+    if (input.look & YIELD_BIT) != 0u {
+        let away = length(position);
+        output.clip.z *= away / (away + YIELD_DEPTH_M);
+    }
     output.view_position = position;
     output.up = up;
     output.surface = surface;
@@ -250,7 +261,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     road.ddy = dpdy(at);
     road.pixel = max(vec2<f32>(fwidth(input.lateral), fwidth(input.along)), vec2<f32>(0.001));
     road.half_width = input.half_width;
-    road.seed = input.look >> 8u;
+    road.seed = (input.look >> 8u) & 65535u;
     let distance = length(input.view_position);
     let material = input.surface;
     let wear = f32(input.look & 3u);

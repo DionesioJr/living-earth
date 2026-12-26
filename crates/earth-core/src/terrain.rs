@@ -1,4 +1,5 @@
 mod catalog;
+mod grading;
 mod heightfield;
 mod store;
 mod water_margin;

@@ -130,6 +130,12 @@ pub struct Street {
     pub points: Vec<LongitudeLatitude>,
     #[serde(default)]
     pub marks: StreetMarks,
+    #[serde(default)]
+    pub axis: Vec<[f64; 5]>,
+    #[serde(default)]
+    pub before: Option<LongitudeLatitude>,
+    #[serde(default)]
+    pub after: Option<LongitudeLatitude>,
 }
 
 impl Street {

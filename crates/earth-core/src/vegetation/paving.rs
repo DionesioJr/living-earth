@@ -109,6 +109,9 @@ mod tests {
                 .map(|column| [bounds.longitude(column), bounds.latitude(0.5)])
                 .to_vec(),
             marks: Default::default(),
+            axis: Vec::new(),
+            before: None,
+            after: None,
         }
     }
 

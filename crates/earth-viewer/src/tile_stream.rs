@@ -378,8 +378,13 @@ fn work<S: TileSource>(
         let ground = ground_tile(terrain, job.0);
         let heights = terrain.load(ground).heightfield;
         let loaded = source.load(job.0, job.1, &gpu, &|latitude, longitude| {
-            let (column, row) = ground.bounds().fractions(latitude, longitude);
-            heights.sample(column, row)
+            let road = terrain
+                .roads()
+                .and_then(|roads| roads.ground_under(latitude, longitude));
+            road.unwrap_or_else(|| {
+                let (column, row) = ground.bounds().fractions(latitude, longitude);
+                heights.sample(column, row)
+            })
         });
         if sender.send(Finished { job, loaded }).is_err() {
             return;

@@ -21,6 +21,7 @@ use earth_core::railways::RailwayStore;
 use earth_core::remarkable::RemarkableStore;
 use earth_core::solar::{Body, SolarSystem, greenwich_sidereal_angle};
 use earth_core::stars::StarCatalog;
+use earth_core::streets::RoadNetwork;
 use earth_core::terrain::{HIGHEST_ELEVATION_M, Heightfield, LOWEST_ELEVATION_M, TerrainCatalog};
 use earth_core::tide::{EquilibriumTide, TideModel};
 use earth_core::tide_atlas::TideAtlas;
@@ -171,6 +172,7 @@ pub struct Viewer {
     drawn: Vec<DrawTile>,
     exaggeration: f64,
     loader: Loader,
+    roads: Option<Arc<RoadNetwork>>,
     ground_rings: GroundRings,
     uploader: Uploader,
     buildings: TileStream<CityBuildings>,
@@ -314,6 +316,7 @@ impl Viewer {
             regions: folders.regions.clone(),
             details: details_folder.clone(),
         };
+        let roads = ground.roads().cloned();
         let loader = Loader::start(folders, store, water.atlas.clone());
         let colors = loader.ground_color();
         let meadow = Meadow::start(&meadow_folders, ground.clone(), colors, water.atlas.clone())
@@ -354,6 +357,7 @@ impl Viewer {
             catalog,
             ground_rings: GroundRings::start(loader.ground_color()),
             loader,
+            roads,
             uploader: Uploader::start(),
             near_facades: NearFacades::start(buildings.style_book().clone()),
             buildings: TileStream::start(buildings, ground.clone()),
@@ -1094,7 +1098,15 @@ impl Viewer {
     }
 
     fn surface_below(&self, latitude: f64, longitude: f64) -> f64 {
+        let eye_m = self.last_pose.map_or(f64::INFINITY, |last| {
+            last.geodetic.height_m / self.exaggeration
+        });
+        let road = self.roads.as_ref().and_then(|roads| {
+            let road = roads.road_at(latitude, longitude, eye_m)?;
+            Some((road.height_m - road.lift_m) * self.exaggeration + road.lift_m)
+        });
         let floor = self.floor_below(latitude, longitude);
+        let floor = road.map_or(floor, |road| floor.max(road));
         if self.shows_sea && floor < 0.0 {
             let tide = self.tides().height_m(latitude, longitude, self.clock.now());
             floor.max(tide)

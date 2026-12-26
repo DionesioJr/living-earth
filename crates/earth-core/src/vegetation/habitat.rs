@@ -215,6 +215,9 @@ mod tests {
             source_width_m: None,
             points: vec![point(0.0, 0.5), point(1.0, 0.5)],
             marks: Default::default(),
+            axis: Vec::new(),
+            before: None,
+            after: None,
         }
     }
 

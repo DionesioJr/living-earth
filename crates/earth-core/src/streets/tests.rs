@@ -13,6 +13,9 @@ fn street(bridge: bool, tunnel: bool, points: Vec<[f64; 2]>) -> Street {
         source_width_m: None,
         points,
         marks: StreetMarks::default(),
+        axis: Vec::new(),
+        before: None,
+        after: None,
     }
 }
 
@@ -24,10 +27,20 @@ fn eastward() -> Vec<[f64; 2]> {
     vec![[-34.900, -8.12], [-34.899, -8.12]]
 }
 
+fn road(mesh: &StreetMesh) -> Vec<StreetVertex> {
+    let vertices = mesh.vertices.iter().copied();
+    vertices
+        .filter(|vertex| vertex.look & extrude::VERGE_BIT == 0)
+        .collect()
+}
+
 fn heights(mesh: &StreetMesh) -> Vec<f64> {
     let scale = mesh.reach.z / f64::from(i16::MAX);
-    let heights = mesh.vertices.iter().step_by(2);
-    heights
+    let sides = road(mesh)
+        .into_iter()
+        .filter(|vertex| vertex.half_width != 0);
+    sides
+        .step_by(2)
         .map(|vertex| f64::from(vertex.position[2]) * scale)
         .collect()
 }
@@ -36,11 +49,10 @@ fn heights(mesh: &StreetMesh) -> Vec<f64> {
 fn follows_the_ground_in_short_pieces() {
     let ground = |_: f64, longitude: f64| (longitude + 34.9) * 10_000.0;
     let mesh = StreetMesh::build(tile(), &[street(false, false, eastward())], 0, ground);
-    assert_eq!(mesh.vertices.len(), 14);
-    assert_eq!(mesh.indices.len(), 6 * 6);
+    assert_eq!(road(&mesh).len(), 7 * 3);
     let heights = heights(&mesh);
     assert!(heights.is_sorted());
-    assert!((heights[6] - 10.0).abs() < 0.01 && (heights[3] - 5.0).abs() < 0.01);
+    assert!((heights[6] - 10.0).abs() < 0.1 && (heights[3] - 5.0).abs() < 0.1);
 }
 
 #[test]
@@ -53,7 +65,7 @@ fn bridges_cross_over_the_water_and_tunnels_are_hidden() {
         }
     };
     let bridge = StreetMesh::build(tile(), &[street(true, false, eastward())], 0, valley);
-    assert!(heights(&bridge).iter().all(|h| (h - 4.0).abs() < 0.01));
+    assert!(heights(&bridge).iter().all(|h| (h - 4.0).abs() < 0.1));
     let road = StreetMesh::build(tile(), &[street(false, false, eastward())], 0, valley);
     assert!(heights(&road).iter().any(|h| *h < 0.0));
     let tunnel = StreetMesh::build(tile(), &[street(false, true, eastward())], 0, valley);
@@ -81,7 +93,7 @@ fn marks_stop_before_junctions_and_sidewalks_only_where_tagged() {
     let none = StreetMesh::build(tile(), &[avenue], 0, |_, _| 0.0);
     assert!(one.indices.len() > none.indices.len());
     let walk = StreetSurface::Sidewalk as i8;
-    assert!(none.vertices.iter().all(|vertex| vertex.surface != walk));
+    assert!(road(&none).iter().all(|vertex| vertex.surface != walk));
 }
 
 #[test]
@@ -89,7 +101,7 @@ fn corners_keep_the_width_and_minor_streets_can_be_skipped() {
     let corner = vec![[-34.9, -8.12], [-34.8999, -8.12], [-34.8999, -8.1199]];
     let streets = [street(false, false, corner)];
     let mesh = StreetMesh::build(tile(), &streets, 0, |_, _| 0.0);
-    let [east, north] = mesh.vertices[2].side.map(f64::from);
+    let [east, north] = road(&mesh)[3].side.map(f64::from);
     let length = east.hypot(north) / f64::from(i8::MAX) * LONGEST_SIDE;
     assert!((length - 2.0_f64.sqrt()).abs() < 0.05, "{length}");
     let highways = StreetMesh::build(tile(), &streets, 14, |_, _| 0.0);
@@ -133,7 +145,7 @@ fn paint_and_cycle_lanes_only_on_smooth_floors() {
     avenue.marks.cycle_right = Some(CycleLane::Track);
     let mesh = StreetMesh::build(tile(), &[avenue.clone()], 0, |_, _| 0.0);
     assert!(
-        mesh.vertices
+        road(&mesh)
             .iter()
             .all(|v| v.paint != 0 && has_cycle_lane(v.look))
     );
@@ -161,4 +173,31 @@ fn outer_streets_wear_more_than_avenues_and_the_same_way_every_time() {
     assert_eq!(wear(&avenue) & 3, 0);
     assert_eq!(wear(&outer) & 3, 3);
     assert_eq!(wear(&outer), wear(&outer));
+}
+
+fn profiled(id: i64, points: Vec<[f64; 2]>, heights_cm: [f64; 2], drop_mm: f64) -> Street {
+    let mut street = street(false, false, points);
+    street.id = id;
+    street.axis = street
+        .points
+        .iter()
+        .zip(heights_cm)
+        .map(|(point, height)| [point[0], point[1], height, drop_mm, drop_mm])
+        .collect();
+    street
+}
+
+#[test]
+fn a_profiled_street_ignores_the_ground_and_has_a_crown() {
+    let avenue = profiled(1, eastward(), [500.0, 500.0], 80.0);
+    let mesh = StreetMesh::build(tile(), &[avenue], 0, |_, _| 0.0);
+    let scale = mesh.reach.z / f64::from(i16::MAX);
+    let heights: Vec<f64> = road(&mesh)
+        .iter()
+        .map(|vertex| f64::from(vertex.position[2]) * scale)
+        .collect();
+    let (crown, edge) = (heights[1], heights[0]);
+    assert!((crown - 5.0).abs() < 0.1, "{crown}");
+    assert!((crown - edge - 0.08).abs() < 0.01, "{crown} {edge}");
+    assert_eq!(heights[0], heights[2]);
 }

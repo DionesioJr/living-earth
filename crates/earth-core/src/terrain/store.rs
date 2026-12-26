@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::catalog::parse_metadata;
+use super::grading::Grading;
 use super::{Heightfield, TerrainCatalog, TerrainError, TerrainMetadata};
+use crate::streets::RoadNetwork;
 use crate::tile::TileId;
 use crate::water::WaterMask;
 
@@ -23,6 +25,8 @@ pub struct TerrainStore {
     water_folders: Vec<PathBuf>,
     catalog: TerrainCatalog,
     cache: Mutex<(u64, HashMap<TileId, CacheEntry>)>,
+    grading: Grading,
+    roads: Option<Arc<RoadNetwork>>,
 }
 
 impl TerrainStore {
@@ -35,7 +39,13 @@ impl TerrainStore {
             water_folders: Vec::new(),
             catalog: TerrainCatalog::default(),
             cache: Mutex::default(),
+            grading: Grading::default(),
+            roads: None,
         };
+        let streets =
+            std::env::var_os("EARTH_STREETS").map_or_else(|| regions.to_path_buf(), PathBuf::from);
+        store.grading = Grading::open(&streets);
+        store.roads = RoadNetwork::open(&streets).ok().map(Arc::new);
         for installed in folders {
             let water = installed.with_file_name("water");
             let folder = replaced(installed, regions, replacement.as_deref());
@@ -50,6 +60,10 @@ impl TerrainStore {
 
     pub fn catalog(&self) -> &TerrainCatalog {
         &self.catalog
+    }
+
+    pub fn roads(&self) -> Option<&Arc<RoadNetwork>> {
+        self.roads.as_ref()
     }
 
     pub fn load(&self, tile: TileId) -> LoadedHeights {
@@ -127,6 +141,7 @@ impl TerrainStore {
                         heights.raise_shore(&mask);
                     }
                 }
+                self.grading.apply(tile, &mut heights)?;
                 return Ok(Some(Arc::new(heights)));
             }
         }

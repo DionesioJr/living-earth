@@ -6,7 +6,7 @@ use super::geometry::{closest_on_polygon, height_on, is_cap};
 use super::sheet::{CELL_M, Corner, Sheet, mesh_triangles};
 use super::world::World;
 use crate::city_details::{DetailMesh, DetailTile};
-use crate::streets::{LONGEST_SIDE, StreetMesh, WIDEST_HALF_WIDTH_M, lift_m};
+use crate::streets::{LONGEST_SIDE, StreetMesh, WIDEST_HALF_WIDTH_M, drawn_lift_m};
 use crate::tile::TileId;
 use crate::vector_tiles::Street;
 
@@ -102,7 +102,7 @@ impl Sheet {
             let side = DVec2::from(vertex.side.map(f64::from)) / f64::from(i8::MAX);
             let at =
                 DVec2::new(x * mesh.reach.x, y * mesh.reach.y) + side * LONGEST_SIDE * half_width;
-            Corner::new(at, height * mesh.reach.z, lift_m(vertex.draw_order))
+            Corner::new(at, height * mesh.reach.z, drawn_lift_m(vertex.draw_order))
         };
         self.pavement.add(
             mesh.indices

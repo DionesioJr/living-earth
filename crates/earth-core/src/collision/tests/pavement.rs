@@ -3,7 +3,7 @@ use glam::DVec2;
 use super::{lon_lat, tile, world_of};
 use crate::city_details::{DetailTile, Floor, FloorKind};
 use crate::collision::Sheet;
-use crate::streets::lift_m;
+use crate::streets::drawn_lift_m;
 use crate::vector_tiles::{Street, StreetClass, StreetMarks};
 
 fn street(bridge: bool) -> Street {
@@ -18,6 +18,9 @@ fn street(bridge: bool) -> Street {
         source_width_m: Some(10.0),
         points: vec![lon_lat(-60.0, 0.0), lon_lat(60.0, 0.0)],
         marks: StreetMarks::default(),
+        axis: Vec::new(),
+        before: None,
+        after: None,
     }
 }
 
@@ -32,7 +35,7 @@ fn feet_rest_on_the_asphalt_and_not_on_the_terrain_below_it() {
     let world = paved(&[street(false)], &|_, _| 5.0);
     let asphalt = world.pavement(DVec2::new(3.0, 2.0)).unwrap();
     assert!(asphalt > 5.35 && asphalt < 5.75, "{asphalt}");
-    assert!(lift_m(0) >= 0.35);
+    assert!(drawn_lift_m(0) >= 0.35);
     assert_eq!(world.pavement(DVec2::new(3.0, 9.0)), None);
 }
 
