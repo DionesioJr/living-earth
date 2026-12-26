@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use earth_core::data_file::DataError;
 use earth_core::streets::StreetMesh;
@@ -6,12 +7,14 @@ use earth_core::tile::TileId;
 use earth_core::vector_tiles::{
     Place, PlaceKind, Street, StreetClass, StreetStore, remove_duplicate_places,
 };
+use glam::DVec3;
 
 use crate::layers::streets::StreetRibbons;
 use crate::names::{NameStyle, NamedPoint};
 use crate::renderer::Gpu;
 use crate::tile_stream::TileSource;
 
+pub const CREDIT: &str = "Texturas do chão das ruas: Poly Haven (CC0)";
 const REACHES_M: [f64; 3] = [5_000.0, 12_000.0, 20_000.0];
 const DETAILS_WITH_NAMES: usize = 2;
 const AVENUE_PRIORITY: u32 = 200;
@@ -64,6 +67,28 @@ impl TileSource for StreetStore {
             names,
         }))
     }
+}
+
+pub fn regions_folder(regions: &Path) -> PathBuf {
+    std::env::var_os("EARTH_STREETS").map_or_else(|| regions.to_path_buf(), PathBuf::from)
+}
+
+pub fn notes<'a>(
+    blocks: impl Iterator<Item = &'a StreetBlock>,
+    eye: DVec3,
+) -> impl Iterator<Item = &'static str> {
+    let ribbons: Vec<&StreetRibbons> = blocks.filter_map(|block| block.ribbons.as_ref()).collect();
+    let near = ribbons.iter().any(|ribbons| ribbons.is_near(eye));
+    let estimated = ribbons
+        .iter()
+        .any(|ribbons| ribbons.shows_estimates_from(eye));
+    [
+        near.then_some("Desgaste do piso das ruas: ilustrativo"),
+        estimated
+            .then_some("Piso de parte das ruas residenciais: estimado pelas vizinhas mapeadas"),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 fn place_name(place: &Place) -> NamedPoint {

@@ -1,0 +1,5 @@
+Street floor textures in assets/streets/color.png and assets/streets/normal.png, resized to 512x512 and
+tone-levelled by pipelines/street_materials, from Poly Haven (https://polyhaven.com):
+asphalt_04, concrete_floor_worn_001, cobblestone_floor_001, patterned_cobblestone, dirt_floor,
+gravel_floor_02.
+License: Creative Commons CC0 1.0 Universal, https://polyhaven.com/license

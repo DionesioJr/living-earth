@@ -13,6 +13,7 @@ from pathlib import Path
 from geography import Point, distance
 from openstreetmap import read_features, read_timestamp
 from regions import REGIONS, output_path, source_path
+from surfaces import ESTIMATE_RULE, estimate_surfaces, mark_outskirts
 
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
@@ -132,14 +133,20 @@ def remove_duplicate_places(places: list[dict]) -> list[dict]:
     return [place for place in places if (place["kind"], place["id"]) in identities]
 
 
-def collect_tiles(source: Path, bounds: Bounds) -> tuple[dict[Tile, dict[str, list[str]]], set[str]]:
-    tiles = defaultdict(lambda: {"streets": [], "places": []})
-    classes, places = set(), []
+def read_source(source: Path, bounds: Bounds) -> tuple[list[dict], list[dict]]:
+    streets, places = [], []
     for kind, feature in read_features(source):
-        if kind == "places":
-            if is_inside(feature["point"], bounds):
-                places.append(feature)
-            continue
+        if kind == "streets":
+            streets.append(feature)
+        elif is_inside(feature["point"], bounds):
+            places.append(feature)
+    return streets, places
+
+
+def collect_tiles(streets: list[dict], places: list[dict], bounds: Bounds) -> tuple[dict[Tile, dict[str, list[str]]], set[str]]:
+    tiles = defaultdict(lambda: {"streets": [], "places": []})
+    classes = set()
+    for feature in streets:
         for tile, points, start in clip(feature["points"], bounds):
             marks = feature["marks"]
             if "paint_from_m" in marks:
@@ -176,7 +183,10 @@ def main() -> None:
     region = parser.parse_args().region
     bounds, source, output = REGIONS[region], source_path(region), output_path(region)
 
-    tiles, classes = collect_tiles(source, bounds)
+    streets, places = read_source(source, bounds)
+    estimated_km = estimate_surfaces(streets, places)
+    mark_outskirts(streets, places)
+    tiles, classes = collect_tiles(streets, places, bounds)
     output.mkdir(parents=True, exist_ok=True)
     (output / "metadata.json").unlink(missing_ok=True)
     size = publish_tiles(tiles, output)
@@ -191,6 +201,7 @@ def main() -> None:
         "bounds": bounds,
         "classes": sorted(classes),
         "marking_defaults": MARKING_DEFAULTS,
+        "surface_estimate": ESTIMATE_RULE | {"estimated_km": estimated_km},
     }
     write_atomically(output / "metadata.json", (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode())
     print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, dados de {metadata['data_timestamp']}", flush=True)

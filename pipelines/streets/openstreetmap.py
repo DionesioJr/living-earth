@@ -43,6 +43,13 @@ UNPAINTABLE_SURFACES = (
     "paving_stones",
     "wood",
 )
+CYCLE_KINDS = {
+    "lane": "lane",
+    "track": "track",
+    "opposite_lane": "lane",
+    "opposite_track": "track",
+}
+TEXT_KEYS = ("surface", "smoothness")
 LANE_KEYS = {"lanes": "lanes", "lanes:forward": "lanes_forward", "lanes:backward": "lanes_backward"}
 
 
@@ -70,6 +77,29 @@ def parse_sidewalk(tags: dict[str, str]) -> str | None:
     return "left" if left else "right" if right else None
 
 
+def parse_cycle_lanes(tags: dict[str, str]) -> dict[str, str]:
+    general = tags.get("cycleway", "")
+    sides = {}
+    if general in CYCLE_KINDS:
+        if general.startswith("opposite"):
+            sides["left"] = CYCLE_KINDS[general]
+        elif is_oneway(tags):
+            sides["right"] = CYCLE_KINDS[general]
+        else:
+            sides = dict.fromkeys(("left", "right"), CYCLE_KINDS[general])
+    if tags.get("cycleway:both") in CYCLE_KINDS:
+        sides = dict.fromkeys(("left", "right"), CYCLE_KINDS[tags["cycleway:both"]])
+    for side in ("left", "right"):
+        value = tags.get(f"cycleway:{side}")
+        if value in CYCLE_KINDS:
+            sides[side] = CYCLE_KINDS[value]
+        elif value is not None:
+            sides.pop(side, None)
+    if tags.get("oneway") == "-1":
+        sides = {{"left": "right", "right": "left"}[side]: kind for side, kind in sides.items()}
+    return {f"cycle_{side}": kind for side, kind in sides.items()}
+
+
 def is_paintable(tags: dict[str, str]) -> bool:
     return (
         tags["highway"] in PAINTED_CLASSES
@@ -88,6 +118,8 @@ def to_marks(tags: dict[str, str]) -> dict:
             marks[name] = int(value)
     if "turn:lanes" in tags:
         marks["turn_lanes"] = tags["turn:lanes"]
+    marks |= {key: tags[key] for key in TEXT_KEYS if key in tags}
+    marks |= parse_cycle_lanes(tags)
     sidewalk = parse_sidewalk(tags)
     if sidewalk:
         marks["sidewalk"] = sidewalk

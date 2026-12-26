@@ -30,8 +30,8 @@ steps = ["rivers/download.py", "rivers/build.py", "rivers/verify.py"]
 folder = "streets"
 name = "Ruas com nome, sentido, faixas e calçadas"
 applies_to = "every city"
-steps = ["streets/download.py", "streets/build.py", "streets/verify.py"]
-metadata_has = ["marking_defaults"]
+steps = ["streets/download.py", "streets/build.py", "streets/coverage.py", "streets/verify.py"]
+metadata_has = ["marking_defaults", "surface_estimate"]
 
 [[subject]]
 folder = "buildings"

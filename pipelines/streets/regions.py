@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[2] / "data"
+SOURCE = Path(os.environ.get("EARTH_STREET_SOURCE", DATA / "source/openstreetmap"))
 REGIONS_DIR = Path(os.environ.get("EARTH_REGIONS", DATA / "regions"))
 REGIONS = {
     "recife": (-35.4, -8.6, -34.7, -7.5),
@@ -36,7 +37,7 @@ SETTLEMENT_KINDS = ("city", "town", "village", "hamlet", "suburb", "quarter", "n
 
 
 def source_path(region: str) -> Path:
-    return DATA / f"source/openstreetmap/{region}.osm.xml.gz"
+    return SOURCE / f"{region}.osm.xml.gz"
 
 
 def output_path(region: str) -> Path:

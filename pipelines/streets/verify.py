@@ -74,6 +74,13 @@ def without_start(marks: dict) -> dict:
     return kept | {"painted": "paint_from_m" in marks}
 
 
+def differs(published: dict, source: dict) -> bool:
+    ignored = {"outskirts"}
+    if published.get("surface_estimated"):
+        ignored |= {"surface", "surface_estimated", "painted"}
+    return any(published.get(key) != source.get(key) for key in (published.keys() | source.keys()) - ignored)
+
+
 class Published:
     def __init__(self, output: Path, tracked_names: set[str]):
         self.lengths = defaultdict(float)
@@ -166,7 +173,7 @@ def verify(region: str) -> bool:
         tagged.update(without_start(feature["marks"]).keys() - {"painted"})
         tagged.update(["painted"] if "paint_from_m" in feature["marks"] else [])
         if feature["id"] in published.marks:
-            wrong_marks += published.marks[feature["id"]] != without_start(feature["marks"])
+            wrong_marks += differs(published.marks[feature["id"]], without_start(feature["marks"]))
         difference = abs(length - published.lengths.get(feature["id"], 0.0))
         worst = max(worst, difference)
         lost += difference > LENGTH_TOLERANCE_METRES

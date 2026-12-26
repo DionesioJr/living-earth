@@ -92,6 +92,13 @@ pub enum Sidewalk {
     Both,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CycleLane {
+    Lane,
+    Track,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct StreetMarks {
@@ -101,6 +108,12 @@ pub struct StreetMarks {
     pub lanes_backward: Option<u8>,
     pub turn_lanes: Option<String>,
     pub sidewalk: Option<Sidewalk>,
+    pub surface: Option<String>,
+    pub surface_estimated: bool,
+    pub smoothness: Option<String>,
+    pub cycle_left: Option<CycleLane>,
+    pub cycle_right: Option<CycleLane>,
+    pub outskirts: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

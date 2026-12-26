@@ -288,7 +288,8 @@ impl Viewer {
         let city_details =
             CityDetailsStore::open(&details_folder).map_err(|error| error.to_string())?;
         let airports = AirportStore::open(&folders.regions).map_err(|error| error.to_string())?;
-        let streets = StreetStore::open(&folders.regions).map_err(|error| error.to_string())?;
+        let streets = StreetStore::open(&crate::streets::regions_folder(&folders.regions))
+            .map_err(|error| error.to_string())?;
         let vegetation =
             VegetationStore::open(&folders.regions).map_err(|error| error.to_string())?;
         let folders_places = folders.global.with_file_name("places").join("search");

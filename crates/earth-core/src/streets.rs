@@ -7,6 +7,11 @@ use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::{LongitudeLatitude, Sidewalk, Street, StreetClass};
 
+mod surface;
+
+pub use surface::{StreetSurface, has_cycle_lane, is_estimated};
+use surface::{cycle_lanes, look_of};
+
 pub const WIDEST_HALF_WIDTH_M: f64 = 32.0;
 pub const LONGEST_SIDE: f64 = 2.0;
 const LONGEST_PIECE_M: f64 = 20.0;
@@ -17,15 +22,6 @@ const JUNCTION_MARGIN_M: f64 = 1.0;
 const NO_JUNCTION_M: f64 = 3_000.0;
 const CLEARANCE_UNIT_M: f64 = 0.1;
 const MOST_TURN_LANES: usize = 4;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(i8)]
-pub enum StreetSurface {
-    Sidewalk = -64,
-    Asphalt = 0,
-    Pavement = 64,
-    Earth = 127,
-}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -38,6 +34,7 @@ pub struct StreetVertex {
     pub along_m: f32,
     pub clearance: [i16; 2],
     pub paint: u32,
+    pub look: u32,
 }
 
 pub struct StreetMesh {
@@ -57,6 +54,7 @@ struct Edge {
     along_m: f64,
     clearance_m: [f64; 2],
     paint: u32,
+    look: u32,
 }
 
 struct LinePoint {
@@ -65,18 +63,6 @@ struct LinePoint {
 }
 
 type Arms = HashMap<[u64; 2], Vec<(i64, f64)>>;
-
-impl StreetSurface {
-    pub fn of(class: StreetClass) -> Self {
-        match class {
-            StreetClass::Track | StreetClass::Path => Self::Earth,
-            StreetClass::Pedestrian | StreetClass::LivingStreet | StreetClass::Cycleway => {
-                Self::Pavement
-            }
-            _ => Self::Asphalt,
-        }
-    }
-}
 
 impl StreetMesh {
     pub fn build(
@@ -103,8 +89,18 @@ impl StreetMesh {
             let positions: Vec<DVec3> = line.iter().map(|point| point.position).collect();
             let sides: Vec<DVec2> = (0..line.len()).map(|i| side_of(&positions, i)).collect();
             let half_width_m = street.width_m() / 2.0;
-            let paint = if is_close { paint_of(street) } else { 0 };
-            let surface = StreetSurface::of(street.class);
+            let surface = StreetSurface::of(street.class, street.marks.surface.as_deref());
+            let paint = if is_close && surface.takes_paint() {
+                paint_of(street)
+            } else {
+                0
+            };
+            let cycle = if is_close {
+                cycle_lanes(street, surface)
+            } else {
+                0
+            };
+            let look = look_of(street);
             let ribbon = Edge {
                 position: DVec3::ZERO,
                 side: DVec2::ZERO,
@@ -114,8 +110,9 @@ impl StreetMesh {
                 along_m: 0.0,
                 clearance_m: [NO_JUNCTION_M; 2],
                 paint,
+                look: look | cycle,
             };
-            let junctions = if paint == 0 {
+            let junctions = if paint == 0 && cycle == 0 {
                 Vec::new()
             } else {
                 junctions_of(street, &line, &arms)
@@ -148,6 +145,7 @@ impl StreetMesh {
                     surface: StreetSurface::Sidewalk,
                     draw_order: 0,
                     paint: 0,
+                    look,
                     ..ribbon
                 };
                 extrude(&mut edges, &mut indices, &walk, &shifted, &sides, 0.0, &[]);
@@ -166,6 +164,7 @@ impl StreetMesh {
                 half_width: quantize(edge.half_width_m / WIDEST_HALF_WIDTH_M),
                 side: (edge.side / LONGEST_SIDE).to_array().map(shorten),
                 surface: edge.surface as i8,
+                look: edge.look,
                 draw_order: shorten(f64::from(edge.draw_order) / HIGHEST_DRAW_ORDER),
                 along_m: edge.along_m as f32,
                 clearance: edge.clearance_m.map(tenths),

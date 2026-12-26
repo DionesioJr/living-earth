@@ -25,7 +25,7 @@ use crate::layers::shadows::{self, ShadowLayer, ShadowMaps, ShadowScene};
 use crate::layers::sky::{AirInput, AirUniform, SkyLayer, SkyLuts, air};
 use crate::layers::snow::{SnowFrame, SnowTexture};
 use crate::layers::stars::{StarFrame, StarLayer};
-use crate::layers::streets::{StreetLayer, StreetRibbons};
+use crate::layers::streets::{StreetDetail, StreetLayer, StreetRibbons};
 use crate::layers::tiles::{TileGrids, TileMesh};
 use crate::layers::upscaling::Upscaling;
 use crate::layers::vegetation::{TreeCluster, TreeView, VegetationLayer};
@@ -392,7 +392,7 @@ impl Renderer {
             cloud_shade,
             water: WaterLayer::new(&factory, gpu, &layout),
             airports: AirportLayer::new(&factory),
-            streets: StreetLayer::new(&factory),
+            streets: StreetLayer::new(&factory, gpu),
             buildings: BuildingLayer::new(&factory, gpu),
             city_details: CityDetailsLayer::new(&factory),
             railways: RailwayLayer::new(&factory),
@@ -593,7 +593,9 @@ impl Renderer {
             self.water.draw_ground(&mut pass, &tiles);
             self.airports
                 .draw(gpu, &mut pass, pose.eye, &frame.airports);
-            self.streets.draw(gpu, &mut pass, pose.eye, &frame.streets);
+            let street_detail = StreetDetail::for_reach(frame.facades.reach);
+            self.streets
+                .draw(gpu, &mut pass, pose.eye, &frame.streets, street_detail);
             self.city_details
                 .draw(gpu, &mut pass, pose.eye, &frame.city_details);
             self.railways

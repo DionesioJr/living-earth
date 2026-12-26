@@ -180,6 +180,12 @@ impl Viewer {
             let text = "Marcas viárias: dados do OpenStreetMap, posição gerada ao longo da rua";
             lines.push((text.to_owned(), MUTED_COLOR));
         }
+        if self.shows_streets {
+            lines.extend(
+                crate::streets::notes(self.streets.drawn(), eye)
+                    .map(|text| (text.to_owned(), MUTED_COLOR)),
+            );
+        }
         if self.buildings.drawn().next().is_some() {
             lines.push((self.heights_text(), MUTED_COLOR));
             if self.facade_detail().0 {
@@ -606,6 +612,7 @@ impl Viewer {
             }
         }
         if self.streets.drawn().next().is_some() {
+            credits.push(crate::streets::CREDIT.to_owned());
             for metadata in self.streets.source().metadata() {
                 if metadata.contains(latitude, longitude) {
                     credits.push(metadata.attribution.to_string());
