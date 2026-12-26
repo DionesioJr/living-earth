@@ -6,6 +6,7 @@ use crate::vector_tiles::{LongitudeLatitude, Street};
 
 const SIDEWALK_M: f64 = 1.5;
 const BANK_M: f64 = 6.0;
+const SHORE_M: f64 = 30.0;
 const GARDEN_M: f64 = 4.0;
 const VEGETATION_TREE: u8 = 1;
 const VEGETATION_MANGROVE: u8 = 2;
@@ -63,6 +64,7 @@ pub struct HabitatSources<'a> {
     pub observed: &'a dyn Fn(f64, f64) -> Option<ObservedGround>,
     pub vegetation: &'a dyn Fn(f64, f64) -> u8,
     pub is_water: &'a dyn Fn(f64, f64) -> bool,
+    pub is_flooded_at_high_tide: &'a dyn Fn(f64, f64) -> bool,
     pub details: &'a DetailTile,
     pub streets: &'a [Street],
     pub buildings: &'a [Vec<Vec<LongitudeLatitude>>],
@@ -124,6 +126,19 @@ impl Habitat {
                     )
                 };
                 raster.cells[row * RASTER_CELLS + column] = ground as u8;
+            }
+        }
+        let shore = raster.near(SHORE_M, |cell| cell == Ground::Water as u8);
+        for (index, is_shore) in shore.into_iter().enumerate() {
+            let at = |cell: usize| (cell as f64 + 0.5) / RASTER_CELLS as f64;
+            if is_shore
+                && raster.cells[index] != Ground::Mangrove as u8
+                && (sources.is_flooded_at_high_tide)(
+                    bounds.latitude(at(index / RASTER_CELLS)),
+                    bounds.longitude(at(index % RASTER_CELLS)),
+                )
+            {
+                raster.cells[index] = Ground::Water as u8;
             }
         }
         let mut floors: Vec<_> = sources.details.floors.iter().collect();
@@ -227,6 +242,7 @@ mod tests {
                     let (column, row) = lake.fractions(latitude, longitude);
                     (0.7..0.8).contains(&column) && (0.7..0.8).contains(&row)
                 },
+                is_flooded_at_high_tide: &|_, _| false,
                 details: &lawn,
                 streets: &[avenue()],
                 buildings: &[square(0.4, 0.45)],
@@ -238,6 +254,29 @@ mod tests {
         assert_eq!(habitat.at(0.75, 0.75), Ground::Water);
         assert_eq!(habitat.at(0.6, 0.2), Ground::Wild);
         assert_eq!(habitat.at(0.6975, 0.75), Ground::Waterside);
+    }
+
+    #[test]
+    fn low_shore_beside_water_grows_only_mangrove() {
+        let bay = tile().bounds();
+        let ground_at = |vegetation: u8, column: f64| {
+            Habitat::build(
+                tile(),
+                &HabitatSources {
+                    observed: &|_, _| Some(ObservedGround::Grass),
+                    vegetation: &|_, _| vegetation,
+                    is_water: &|latitude, longitude| bay.fractions(latitude, longitude).0 < 0.5,
+                    is_flooded_at_high_tide: &|_, _| true,
+                    details: &DetailTile::default(),
+                    streets: &[],
+                    buildings: &[],
+                },
+            )
+            .at(column, 0.5)
+        };
+        assert_eq!(ground_at(0, 0.505), Ground::Water);
+        assert_eq!(ground_at(VEGETATION_MANGROVE, 0.505), Ground::Mangrove);
+        assert_eq!(ground_at(0, 0.6), Ground::Wild);
     }
 
     #[test]

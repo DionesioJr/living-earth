@@ -25,7 +25,8 @@ const AREA_LEVEL: u8 = 14;
 const CANOPY_CELLS: usize = 512;
 const GRID_CELLS: f64 = 256.0;
 const WET_INLAND: u8 = 90;
-const SEA: u8 = 220;
+const SEA: u8 = 96;
+const HIGH_TIDE_M: f64 = 1.1;
 const KEPT_AREAS: usize = 12;
 const LAWN_LIFT_M: f64 = 0.38;
 const LAWN_COLOR: [f32; 3] = [0.085, 0.165, 0.035];
@@ -155,6 +156,14 @@ impl Sources {
         };
         let streets = self.streets.load(tile)?.streets;
         let bounds = tile.bounds();
+        let (latitude, longitude) = (bounds.latitude(0.5), bounds.longitude(0.5));
+        let finest = self
+            .terrain
+            .catalog()
+            .finest_level(latitude, longitude)
+            .unwrap_or(0);
+        let ground = TileId::containing(finest.min(AREA_LEVEL), latitude, longitude);
+        let heights = self.terrain.load(ground).heightfield;
         let habitat = Habitat::build(
             tile,
             &HabitatSources {
@@ -173,18 +182,15 @@ impl Sources {
                     let at = pixel(column, row, water.size) * 2;
                     water.mips[0][at] > WET_INLAND || water.mips[0][at + 1] > SEA
                 },
+                is_flooded_at_high_tide: &|latitude, longitude| {
+                    let (column, row) = ground.bounds().fractions(latitude, longitude);
+                    heights.sample(column, row) < HIGH_TIDE_M
+                },
                 details: &details,
                 streets: &streets,
                 buildings: &buildings,
             },
         );
-        let (latitude, longitude) = (bounds.latitude(0.5), bounds.longitude(0.5));
-        let finest = self
-            .terrain
-            .catalog()
-            .finest_level(latitude, longitude)
-            .unwrap_or(0);
-        let ground = TileId::containing(finest.min(AREA_LEVEL), latitude, longitude);
         let canopy = vegetation.map_or_else(Vec::new, |grid| {
             canopy_of(tile, &grid.plant(tile, EVERY_TREE))
         });
@@ -193,7 +199,7 @@ impl Sources {
             canopy,
             color,
             ground,
-            heights: self.terrain.load(ground).heightfield,
+            heights,
         })
     }
 
