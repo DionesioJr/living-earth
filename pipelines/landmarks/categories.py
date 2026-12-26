@@ -81,7 +81,13 @@ def overture_kind(category: str, name: str) -> str | None:
 
 def popular_name(tags: dict[str, str]) -> str:
     portuguese = tags.get("name:pt", "")
+    if is_station(tags) and not normalize(tags["name"]).startswith("estacao"):
+        return f"Estação {tags['name']}"
     return portuguese if "marco zero" in normalize(portuguese) else tags.get("name", "")
+
+
+def is_station(tags: dict[str, str]) -> bool:
+    return tags.get("railway") in ("station", "halt") and "name" in tags
 
 
 def is_industrial(tags: dict[str, str]) -> bool:
@@ -93,7 +99,7 @@ def openstreetmap_kind(tags: dict[str, str]) -> str | None:
     historic, plain = tags.get("historic"), normalize(tags.get("name", ""))
     if shop == "ticket":
         return None
-    if LANDMARK_NAME.search(normalize(popular_name(tags))):
+    if is_station(tags) or LANDMARK_NAME.search(normalize(popular_name(tags))):
         return "landmark"
     if amenity == "hospital":
         return None if NOT_A_HOSPITAL.search(plain) else "hospital"

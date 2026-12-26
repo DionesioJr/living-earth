@@ -12,7 +12,7 @@ from datetime import date
 
 import duckdb
 from areas import Areas
-from categories import is_industrial, openstreetmap_kind, overture_kind, popular_name
+from categories import is_industrial, is_station, openstreetmap_kind, overture_kind, popular_name
 from distances import metres
 from names import clean_name, is_same_name, normalize
 from regions import REGIONS, RELEASE, openstreetmap_path, output_path, overture_path
@@ -48,6 +48,7 @@ def read_openstreetmap(region: str):
             "prominence": 30 + noted + (10 if element["type"] != "node" else 0),
             "mapped": True,
             "industrial": is_industrial(tags),
+            "station": is_station(tags),
             "aliases": {normalize(official)},
         }
 
@@ -112,6 +113,8 @@ def is_same_place(item: dict, other: dict) -> bool:
     other_names = {normalize(other["name"])} | other.get("aliases", set())
     if names & other_names:
         return distance <= exact_limit
+    if item.get("station") or other.get("station"):
+        return False
     if groups == {"landmark", "shopping"} and (item.get("industrial") or other.get("industrial")):
         return False
     return distance <= limit and is_same_name(item["name"], other["name"])
