@@ -7,10 +7,12 @@ use super::App;
 
 const HOW_TO_RELEASE: &str = "Mexa o mouse para olhar. Esc solta o mouse";
 
-fn walks(event: &KeyEvent) -> bool {
+fn starts_looking(event: &KeyEvent) -> bool {
     matches!(
         event.physical_key,
-        PhysicalKey::Code(KeyCode::KeyW | KeyCode::KeyA | KeyCode::KeyS | KeyCode::KeyD)
+        PhysicalKey::Code(
+            KeyCode::KeyW | KeyCode::KeyA | KeyCode::KeyS | KeyCode::KeyD | KeyCode::Enter
+        )
     )
 }
 
@@ -54,7 +56,7 @@ impl App {
     pub(super) fn follow_keys(&mut self, event: &KeyEvent) {
         if self.is_looking && !self.viewer.can_look_around() {
             self.give_mouse_back();
-        } else if event.state.is_pressed() && !event.repeat && walks(event) {
+        } else if event.state.is_pressed() && !event.repeat && starts_looking(event) {
             self.take_mouse();
         }
     }

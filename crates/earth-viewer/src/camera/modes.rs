@@ -12,7 +12,16 @@ impl Camera {
             CameraMode::Orbit => self.enter_orbit(pose, ground),
             CameraMode::Free => self.enter_free(pose),
             CameraMode::Ground => {
+                let above = pose.geodetic;
+                let (latitude, longitude) = match self.walker {
+                    Some(_) => (above.latitude_deg, above.longitude_deg),
+                    None => self.focus(),
+                };
                 self.enter_free(pose);
+                self.forget_position();
+                if let Some(walker) = &mut self.walker {
+                    walker.stand_at(latitude, longitude, ground);
+                }
                 self.land();
             }
             CameraMode::Helicopter => {

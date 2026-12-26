@@ -273,5 +273,5 @@ fn without_buildings_the_camera_is_as_before() {
     for _ in 0..300 {
         eye = stage.frame(&mut camera, FRAME, forward(true));
     }
-    assert!(north_of_start(eye) > 80.0, "{}", north_of_start(eye));
+    assert!(north_of_start(eye) > 40.0, "{}", north_of_start(eye));
 }

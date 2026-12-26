@@ -1,10 +1,12 @@
+use earth_core::solar::Body;
+
 use super::hud::{
     Hud, Line as StatusLine, MENU_COLOR, MUTED_COLOR, PANEL_COLOR, SELECTED_COLOR, TEXT_COLOR,
     WARNING_COLOR, wrapped,
 };
 use super::settings::Button;
 use super::{Rect, Viewer};
-use crate::camera::Pose;
+use crate::camera::{CameraMode, Pose};
 use crate::format;
 use crate::menu::mode_name;
 use crate::renderer::{Anchor, Label, Panel};
@@ -12,6 +14,8 @@ use crate::settings::{Choice, Overlay, Profile};
 use crate::settings_panel::{Hit, LINES, Line, profile_explanation};
 
 const BUTTON_TEXT: &str = "Configurações (F9)";
+const WALK_TEXT: &str = "Caminhar (Enter)";
+const FLY_TEXT: &str = "Voltar a voar (Enter)";
 const SUGGESTION_TEXT: &str = "O mapa está muito lento neste computador.";
 const OPEN_TEXT: &str = "[Ver configurações]";
 const DISMISS_TEXT: &str = "[Não mostrar de novo]";
@@ -86,7 +90,17 @@ impl Viewer {
         format!("Perfil: {profile}{minimum}, alcance {reach}%, resolução {scale}%")
     }
 
-    pub(super) fn button_area(&self, width: f64) -> Rect {
+    pub(super) fn buttons_area(&self, width: f64) -> Rect {
+        let button = self.button_area(width);
+        let size = 14.0 * self.text_scale;
+        Rect {
+            left: button.right - text_width(FLY_TEXT, size) - size,
+            bottom: button.bottom + size * 2.4,
+            ..button
+        }
+    }
+
+    fn button_area(&self, width: f64) -> Rect {
         let size = 14.0 * self.text_scale;
         let wide = text_width(BUTTON_TEXT, size) + size;
         let margin = 14.0 * self.ui.dpi_scale;
@@ -113,9 +127,28 @@ impl Viewer {
             TEXT_COLOR,
         ));
         self.ui.buttons.push((button, Button::OpenSettings));
+        self.draw_walk_button(hud, button, size);
         if self.ui.suggests_lighter() {
             self.draw_suggestion(hud, (width, height));
         }
+    }
+
+    fn draw_walk_button(&mut self, hud: &mut Hud, above: Rect, size: f64) {
+        if self.camera.body() != Body::Earth {
+            return;
+        }
+        let text = if self.camera.mode() == CameraMode::Ground {
+            FLY_TEXT
+        } else {
+            WALK_TEXT
+        };
+        let wide = text_width(text, size) + size;
+        let top = above.top + size * 2.4;
+        let button = area(above.right - wide, top, wide, size * 2.0);
+        hud.panels.push(filled(button, BUTTON_COLOR));
+        let at = (button.left + size / 2.0, button.top + size * 0.4);
+        hud.labels.push(label(text, at, size, TEXT_COLOR));
+        self.ui.buttons.push((button, Button::Walk));
     }
 
     fn draw_suggestion(&mut self, hud: &mut Hud, (width, height): (f64, f64)) {

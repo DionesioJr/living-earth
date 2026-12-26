@@ -139,12 +139,14 @@ fn changing_mode_keeps_the_position() {
     let orbit = camera.pose(&system, |_, _| 0.0);
     assert!(orbit.eye.distance(before.eye) < 0.1);
     assert!(orbit.forward.distance(before.forward) < 1e-6);
+    let (latitude, longitude) = camera.focus();
     camera.enter_mode(CameraMode::Ground, &orbit, 0.0);
     for _ in 0..200 {
         camera.update(0.05, 0.0, 0.0, Motion::default());
     }
     let ground = camera.pose(&system, |_, _| 0.0);
-    assert!((ground.geodetic.latitude_deg - before.geodetic.latitude_deg).abs() < 1e-9);
+    assert!((ground.geodetic.latitude_deg - latitude).abs() < 1e-9);
+    assert!((ground.geodetic.longitude_deg - longitude).abs() < 1e-9);
     assert!((ground.geodetic.height_m - 1.8).abs() < 0.01);
     camera.enter_mode(CameraMode::Orbit, &ground, 0.0);
     assert_eq!(camera.mode(), CameraMode::Orbit);

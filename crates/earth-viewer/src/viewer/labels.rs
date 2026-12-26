@@ -69,7 +69,7 @@ impl Viewer {
             top: height - FOOTER_HEIGHT * self.text_scale,
             bottom: height,
         };
-        let mut occupied = vec![status, footer, self.button_area(width)];
+        let mut occupied = vec![status, footer, self.buttons_area(width)];
         if self.shows_credits {
             occupied.push(credits);
         }

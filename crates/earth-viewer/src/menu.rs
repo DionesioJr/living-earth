@@ -185,7 +185,7 @@ pub fn mode_name(mode: CameraMode) -> &'static str {
     match mode {
         CameraMode::Orbit => "órbita",
         CameraMode::Free => "voo livre",
-        CameraMode::Ground => "no chão",
+        CameraMode::Ground => "pessoa caminhando",
         CameraMode::Helicopter => "helicóptero",
     }
 }
@@ -202,7 +202,12 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
         CameraMode::Helicopter,
     ] {
         let mark = if mode == state.mode { " (atual)" } else { "" };
-        let label = format!("Câmera: {}{mark}", mode_name(mode));
+        let key = if mode == CameraMode::Ground {
+            " (Enter)"
+        } else {
+            ""
+        };
+        let label = format!("Câmera: {}{key}{mark}", mode_name(mode));
         items.push(item(&label, Action::EnterMode(mode)));
     }
     items.extend([

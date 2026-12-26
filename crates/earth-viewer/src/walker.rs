@@ -11,6 +11,11 @@ const WALKING_SPEED: f64 = 1.5;
 const FLYING_SPEED_PER_METRE: f64 = 0.7;
 const MIN_FLYING_HEIGHT_M: f64 = 20.0;
 const FAST_FACTOR: f64 = 6.0;
+const RUNNING_FACTOR: f64 = 3.0;
+const WALKING_STEP_M: f64 = 0.75;
+const RUNNING_STEP_M: f64 = 1.5;
+const HEAD_RISE_M: f64 = 0.02;
+const SWAY_RESPONSE: f64 = 6.0;
 const SPEED_PER_NOTCH: f64 = 1.25;
 const DEGREES_PER_PIXEL: f64 = 0.15;
 const SETTLE_RESPONSE: f64 = 4.0;
@@ -35,6 +40,8 @@ pub struct Walker {
     pub target_pitch: Option<f64>,
     pub helicopter: Option<Helicopter>,
     speed_factor: f64,
+    steps: f64,
+    sway: f64,
 }
 
 impl Motion {
@@ -56,6 +63,8 @@ impl Walker {
             target_pitch: None,
             helicopter: None,
             speed_factor: 1.0,
+            steps: 0.0,
+            sway: 0.0,
         }
     }
 
@@ -72,6 +81,11 @@ impl Walker {
         let heading = ahead.dot(frame.east).atan2(ahead.dot(frame.north));
         let pitch = vertical.clamp(-1.0, 1.0).asin();
         Self::new(pose.geodetic, heading.to_degrees(), pitch.to_degrees())
+    }
+
+    pub fn stand_at(&mut self, latitude: f64, longitude: f64, ground: f64) {
+        (self.latitude, self.longitude) = (latitude, longitude);
+        self.height = ground + EYE_HEIGHT_M;
     }
 
     pub fn land(&mut self) {
@@ -122,6 +136,8 @@ impl Walker {
         if let Some(target) = self.target_pitch {
             self.pitch += (target - self.pitch) * settling;
         }
+        let effort = f64::from(self.is_grounded && !motion.is_still());
+        self.sway += (effort - self.sway) * (1.0 - (-SWAY_RESPONSE * seconds).exp());
         if !motion.is_still() {
             if !self.is_grounded {
                 self.height_above_surface = None;
@@ -157,7 +173,7 @@ impl Walker {
         let eye = Geodetic::new(
             self.latitude,
             self.longitude,
-            self.height.max(floor + EYE_HEIGHT_M),
+            self.height.max(floor + EYE_HEIGHT_M) + self.head_rise(),
         );
         let frame = eye.enu_frame();
         let (sin_heading, cos_heading) = self.heading.to_radians().sin_cos();
@@ -174,8 +190,20 @@ impl Walker {
         }
     }
 
+    fn head_rise(&self) -> f64 {
+        self.sway * HEAD_RISE_M * (std::f64::consts::TAU * self.steps).sin()
+    }
+
     fn walk(&mut self, seconds: f64, motion: Motion, surface: f64) {
-        let boost = if motion.fast { FAST_FACTOR } else { 1.0 };
+        let (boost, step_length) = match (motion.fast, self.is_grounded) {
+            (true, true) => (RUNNING_FACTOR, RUNNING_STEP_M),
+            (true, false) => (FAST_FACTOR, RUNNING_STEP_M),
+            (false, _) => (1.0, WALKING_STEP_M),
+        };
+        if self.is_grounded {
+            let walked = self.speed(surface) * boost * seconds;
+            self.steps = (self.steps + walked / step_length).fract();
+        }
         let (sin_heading, cos_heading) = self.heading.to_radians().sin_cos();
         let (sin_pitch, cos_pitch) = if self.is_grounded {
             (0.0, 1.0)
@@ -233,6 +261,33 @@ mod tests {
         let travelled = walker.latitude.to_radians() * SEMI_MAJOR_AXIS_M;
         assert!((travelled - 15.0).abs() < 0.1, "{travelled}");
         assert!((walker.height - 101.8).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_head_moves_little_and_only_while_walking() {
+        let mut walker = Walker::new(Geodetic::new(0.0, 0.0, 10.0), 0.0, 0.0);
+        walker.stand_at(0.0, 0.0, 10.0);
+        walker.land();
+        let height = |walker: &Walker| walker.pose(10.0).geodetic.height_m - 10.0 - EYE_HEIGHT_M;
+        let mut highest: f64 = 0.0;
+        for _ in 0..300 {
+            walker.update(1.0 / 60.0, forward(), 10.0);
+            highest = highest.max(height(&walker).abs());
+        }
+        assert!(highest > 0.015 && highest <= HEAD_RISE_M, "{highest}");
+        walker.update(5.0, Motion::default(), 10.0);
+        assert!(height(&walker).abs() < 1e-6);
+    }
+
+    #[test]
+    fn running_is_three_times_walking() {
+        let distance = |fast| {
+            let mut walker = Walker::new(Geodetic::new(0.0, 0.0, 0.0), 0.0, 0.0);
+            walker.land();
+            walker.update(1.0, Motion { fast, ..forward() }, 0.0);
+            walker.latitude
+        };
+        assert!((distance(true) / distance(false) - 3.0).abs() < 1e-3);
     }
 
     #[test]

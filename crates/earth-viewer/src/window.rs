@@ -23,6 +23,7 @@ use winit::{
 };
 
 use crate::body_style;
+use crate::camera::CameraMode;
 use crate::menu::{Action, MenuKind};
 use crate::renderer::{Gpu, Renderer};
 use crate::viewer::{Keys, Viewer};
@@ -232,6 +233,9 @@ impl App {
         }
         if button == MouseButton::Left && self.viewer.click_button() {
             self.clicked = None;
+            if self.viewer.camera.mode() == CameraMode::Ground {
+                self.take_mouse();
+            }
             return;
         }
         let (x, y) = self.viewer.cursor;
@@ -330,6 +334,7 @@ impl App {
         let viewer = &mut self.viewer;
         match event.logical_key.as_ref() {
             Key::Named(NamedKey::Escape) => self.give_mouse_back(),
+            Key::Named(NamedKey::Enter) => viewer.toggle_walking(),
             Key::Named(NamedKey::Tab) => viewer.open_main_menu(),
             Key::Named(NamedKey::F9) => viewer.toggle_settings(),
             Key::Named(NamedKey::Space) => viewer.camera.toggle_helicopter_motion(),

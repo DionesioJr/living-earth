@@ -146,6 +146,14 @@ impl Viewer {
         self.change_camera(|camera, scene| camera.zoom_at(pixel, anchor, notches, scene));
     }
 
+    pub fn toggle_walking(&mut self) {
+        self.enter_mode(if self.camera.mode() == CameraMode::Ground {
+            CameraMode::Free
+        } else {
+            CameraMode::Ground
+        });
+    }
+
     pub fn can_look_around(&self) -> bool {
         self.menu.is_none()
             && self.ui.panel.is_none()

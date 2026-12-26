@@ -417,9 +417,12 @@ impl Viewer {
         if let Some(pose) = self.last_pose
             && mode != self.camera.mode()
         {
-            let ground = self
-                .elevation(pose.geodetic.latitude_deg, pose.geodetic.longitude_deg)
-                .unwrap_or(0.0);
+            let (latitude, longitude) = if self.camera.mode() == CameraMode::Orbit {
+                self.camera.focus()
+            } else {
+                (pose.geodetic.latitude_deg, pose.geodetic.longitude_deg)
+            };
+            let ground = self.elevation(latitude, longitude).unwrap_or(0.0);
             self.camera
                 .enter_mode(mode, &pose, ground * self.exaggeration);
         }

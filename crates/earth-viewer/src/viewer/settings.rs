@@ -26,6 +26,7 @@ const NO_INTERIOR_REACH: f64 = 0.001;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Button {
     OpenSettings,
+    Walk,
     DismissSuggestion,
 }
 
@@ -410,6 +411,7 @@ impl Viewer {
             .map(|(_, button)| *button);
         match clicked {
             Some(Button::OpenSettings) => self.open_settings(),
+            Some(Button::Walk) => self.toggle_walking(),
             Some(Button::DismissSuggestion) => {
                 self.ui.slow_windows = 0;
                 self.settings

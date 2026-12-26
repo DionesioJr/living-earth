@@ -21,7 +21,7 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --heading <graus>      rumo da câmera, 0 é o norte
   --exaggeration <fator> exagero vertical do relevo, de 1 a 50
   --time <AAAA-MM-DDTHH:MM> data e hora UTC fixas
-  --mode <modo>          orbit (órbita), free (voo livre), ground (no chão)
+  --mode <modo>          orbit (órbita), free (voo livre), ground (pessoa caminhando)
                          ou helicopter (helicóptero)
   --agl <metros>         altura do helicóptero acima do chão, de 5 a 5000
   --speed <km/h>         velocidade do helicóptero, de 10 a 1000
