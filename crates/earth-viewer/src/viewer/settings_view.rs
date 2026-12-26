@@ -15,8 +15,6 @@ use crate::settings_panel::{Hit, LINES, Line, profile_explanation};
 
 const BUTTON_TEXT: &str = "Configurações (F9)";
 const WALK_TEXT: &str = "Caminhar (Enter)";
-const DRIVE_TEXT: &str = "Dirigir (F10)";
-const LEAVE_CAR_TEXT: &str = "Sair do carro (F10)";
 const FLY_TEXT: &str = "Voltar a voar (Enter)";
 const SUGGESTION_TEXT: &str = "O mapa está muito lento neste computador.";
 const OPEN_TEXT: &str = "[Ver configurações]";
@@ -96,10 +94,7 @@ impl Viewer {
         let button = self.button_area(width);
         let size = 14.0 * self.text_scale;
         Rect {
-            left: button.right
-                - text_width(FLY_TEXT, size)
-                - text_width(LEAVE_CAR_TEXT, size)
-                - size * 2.4,
+            left: button.right - text_width(FLY_TEXT, size) - size,
             bottom: button.bottom + size * 2.4,
             ..button
         }
@@ -154,22 +149,6 @@ impl Viewer {
         let at = (button.left + size / 2.0, button.top + size * 0.4);
         hud.labels.push(label(text, at, size, TEXT_COLOR));
         self.ui.buttons.push((button, Button::Walk));
-        self.draw_drive_button(hud, button, size);
-    }
-
-    fn draw_drive_button(&mut self, hud: &mut Hud, beside: Rect, size: f64) {
-        let text = if self.camera.mode() == CameraMode::Car {
-            LEAVE_CAR_TEXT
-        } else {
-            DRIVE_TEXT
-        };
-        let wide = text_width(text, size) + size;
-        let left = beside.left - size * 0.4 - wide;
-        let button = area(left, beside.top, wide, size * 2.0);
-        hud.panels.push(filled(button, BUTTON_COLOR));
-        let at = (button.left + size / 2.0, button.top + size * 0.4);
-        hud.labels.push(label(text, at, size, TEXT_COLOR));
-        self.ui.buttons.push((button, Button::Drive));
     }
 
     fn draw_suggestion(&mut self, hud: &mut Hud, (width, height): (f64, f64)) {

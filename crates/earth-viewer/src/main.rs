@@ -2,7 +2,6 @@ mod airports;
 mod body_style;
 mod buildings;
 mod camera;
-mod car;
 mod city_details;
 mod clock;
 mod format;
@@ -90,11 +89,6 @@ fn start() -> Result<(), String> {
     }
     if options.mode == CameraMode::Ground {
         camera.land();
-    }
-    if options.mode == CameraMode::Car {
-        let (latitude, longitude) = camera.focus();
-        camera.set_car_view(options.car_view);
-        camera.start_car(latitude, longitude, options.heading, CameraMode::Free);
     }
     let clock = options.time.map_or_else(Clock::live, Clock::fixed);
     let mut viewer = Viewer::new(terrain_folders(), camera, clock, options.exaggeration)?;

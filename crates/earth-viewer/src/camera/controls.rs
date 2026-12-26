@@ -4,13 +4,9 @@ use earth_core::solar::Body;
 use super::{Camera, MAX_RANGE_M, MAX_TILT_DEG, MIN_EARTH_RANGE_M, VERTICAL_FOV, ZOOM_PER_NOTCH};
 
 const MIN_BODY_RANGE_IN_RADII: f64 = 0.2;
-const DEGREES_PER_PIXEL: f64 = 0.15;
 
 impl Camera {
     pub fn zoom(&mut self, notches: f64) {
-        if self.ride_mut().is_some() {
-            return;
-        }
         if let Some(walker) = &mut self.walker {
             walker.adjust_speed(notches);
             return;
@@ -28,13 +24,6 @@ impl Camera {
     }
 
     pub fn drag(&mut self, right_pixels: f64, down_pixels: f64, viewport_height: f64) {
-        if let Some(ride) = self.ride_mut() {
-            ride.look(
-                -right_pixels * DEGREES_PER_PIXEL,
-                down_pixels * DEGREES_PER_PIXEL,
-            );
-            return;
-        }
         if let Some(walker) = &mut self.walker {
             walker.look(-right_pixels, -down_pixels);
             return;
@@ -57,13 +46,6 @@ impl Camera {
     }
 
     pub fn rotate(&mut self, right_pixels: f64, down_pixels: f64) {
-        if let Some(ride) = self.ride_mut() {
-            ride.look(
-                -right_pixels * DEGREES_PER_PIXEL,
-                down_pixels * DEGREES_PER_PIXEL,
-            );
-            return;
-        }
         if let Some(walker) = &mut self.walker {
             walker.look(-right_pixels, -down_pixels);
             return;
@@ -78,10 +60,6 @@ impl Camera {
     }
 
     pub fn turn(&mut self, right_degrees: f64, up_degrees: f64) {
-        if let Some(ride) = self.ride_mut() {
-            ride.look(right_degrees, up_degrees);
-            return;
-        }
         if let Some(walker) = &mut self.walker {
             walker.turn(right_degrees, up_degrees);
             return;

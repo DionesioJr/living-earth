@@ -20,7 +20,6 @@ const NEAR_SEARCH_M: f64 = 30.0;
 const NEAR_PER_DISTANCE: f64 = 1.0 / 1.5;
 const NEAREST_PLANE_M: f64 = 0.15;
 const HALVINGS: u32 = 12;
-const CAR_NEAREST_PLANE_M: f64 = 0.08;
 
 #[derive(Clone, Copy)]
 struct Place {
@@ -96,9 +95,6 @@ fn eased(world: &World, from: DVec3, to: Place, seconds: f64) -> (DVec3, bool) {
 
 impl Camera {
     pub fn near_limit_m(&self) -> f64 {
-        if self.ride().is_some_and(|ride| ride.driving().is_some()) {
-            return CAR_NEAREST_PLANE_M;
-        }
         self.physics.near_limit_m
     }
 

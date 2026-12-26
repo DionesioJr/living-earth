@@ -14,7 +14,6 @@ use crate::layers::airports::{AirportLayer, AirportPavement};
 use crate::layers::ambient_occlusion::{AmbientOcclusionLayer, OcclusionView};
 use crate::layers::bodies::{BodyInstance, BodyLayer};
 use crate::layers::buildings::{BuildingBlock, BuildingLayer};
-use crate::layers::car::{CarLayer, CarScene};
 use crate::layers::city_details::{CityDetailsBlock, CityDetailsLayer};
 use crate::layers::clouds::{CloudFrame, CloudLayer, CloudScene, CloudShade};
 use crate::layers::facades::FacadeView;
@@ -124,7 +123,6 @@ pub struct Frame<'a> {
     pub railways: Vec<&'a RailwayBlock>,
     pub remarkable: Vec<&'a RemarkableBlock>,
     pub vegetation: Vec<&'a TreeCluster>,
-    pub car: Option<&'a CarScene>,
     pub plants: PlantView<'a>,
     pub shadows: Option<ShadowScene<'a>>,
     pub bodies: Vec<BodyInstance>,
@@ -165,7 +163,6 @@ pub struct Renderer {
     railways: RailwayLayer,
     remarkable: RemarkableLayer,
     vegetation: VegetationLayer,
-    car: CarLayer,
     occlusion: AmbientOcclusionLayer,
     bodies: BodyLayer,
     orbits: OrbitLayer,
@@ -413,7 +410,6 @@ impl Renderer {
             railways: RailwayLayer::new(&factory),
             remarkable: RemarkableLayer::new(&factory),
             vegetation: VegetationLayer::new(&factory, gpu),
-            car: crate::car::layer(&factory, gpu),
             occlusion,
             bodies: BodyLayer::new(&factory),
             orbits: OrbitLayer::new(&factory),
@@ -650,7 +646,6 @@ impl Renderer {
                 .draw(gpu, &mut pass, &sight, &frame.buildings, frame.facades);
             self.remarkable
                 .draw(gpu, &mut pass, &sight, &frame.remarkable);
-            self.car.draw(gpu, &mut pass, frame.car);
             drop(pass);
             let view = OcclusionView {
                 color: &self.color,
@@ -692,7 +687,6 @@ impl Renderer {
             };
             self.vegetation
                 .draw(gpu, &mut pass, &trees, &frame.vegetation);
-            self.car.draw_glow(gpu, &mut pass, frame.car);
             self.bodies.draw_solids(gpu, &mut pass, &frame.bodies);
             if environment.sky > MIN_VISIBLE_AMOUNT {
                 self.sky.draw(&mut pass);

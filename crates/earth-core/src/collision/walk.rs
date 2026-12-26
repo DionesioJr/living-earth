@@ -27,35 +27,10 @@ impl World {
         }
     }
 
-    pub fn contact(
-        &self,
-        footing: Footing,
-        [step, head]: [f64; 2],
-        is_on_ground: bool,
-        radius: f64,
-    ) -> Option<(f64, DVec2)> {
-        self.obstacle_between(footing, [step, head], is_on_ground, radius)
-    }
-
     fn obstacle(
         &self,
         at: DVec2,
         feet: f64,
-        is_on_ground: bool,
-        reach: f64,
-    ) -> Option<(f64, DVec2)> {
-        self.obstacle_between(
-            Footing { at, feet },
-            [STEP_M, HEAD_ABOVE_FEET_M],
-            is_on_ground,
-            reach,
-        )
-    }
-
-    fn obstacle_between(
-        &self,
-        Footing { at, feet }: Footing,
-        [low_step, head]: [f64; 2],
         is_on_ground: bool,
         reach: f64,
     ) -> Option<(f64, DVec2)> {
@@ -66,9 +41,9 @@ impl World {
                     .ramps
                     .iter()
                     .any(|ramp| ramp.distance(at + offset) < RAMP_REACH_M);
-            let allowed = self.step_over(triangle.is_bridge, is_on_ground, near_ramp);
-            let step = if allowed > STEP_M { allowed } else { low_step };
-            let Some(slice) = Slice::of(corners, feet + step + SKIN_M, feet + head) else {
+            let step = self.step_over(triangle.is_bridge, is_on_ground, near_ramp);
+            let Some(slice) = Slice::of(corners, feet + step + SKIN_M, feet + HEAD_ABOVE_FEET_M)
+            else {
                 return;
             };
             let closest = slice.closest(at);

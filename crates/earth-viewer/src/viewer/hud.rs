@@ -69,7 +69,6 @@ impl Viewer {
             hud.block(&self.status, (margin, margin), size, PANEL_COLOR);
         }
         self.footer(&mut hud, (width, height));
-        self.draw_car_panel(&mut hud, (width, height));
         self.draw_settings(&mut hud, (width, height));
         self.draw_menu(&mut hud, (width, height));
         hud
@@ -470,9 +469,6 @@ impl Viewer {
             CameraMode::Ground => {
                 &["Mouse: olhar (Esc solta)   W A S D: andar   Shift: correr   Setas: virar"]
             }
-            CameraMode::Car => &[
-                "W: acelerar   S: frear e dar ré   A e D: virar   Espaço: freio de mão   V: banco ou atrás   Mouse: olhar (Esc solta)   F10: sair",
-            ],
             CameraMode::Helicopter => &[
                 "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Mouse: olhar (Esc solta)   Setas: virar",
             ],

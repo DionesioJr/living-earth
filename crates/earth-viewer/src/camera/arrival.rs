@@ -75,7 +75,7 @@ impl Camera {
                 return;
             }
             CameraMode::Free => (sight.distance_m * cos_tilt, sight.distance_m * sin_tilt),
-            CameraMode::Ground | CameraMode::Car => (EYE_HEIGHT_M, STANDING_DISTANCE_M),
+            CameraMode::Ground => (EYE_HEIGHT_M, STANDING_DISTANCE_M),
             CameraMode::Helicopter => {
                 let height = (sight.distance_m * cos_tilt).min(*HEIGHTS_M.end());
                 (height, height * sin_tilt / cos_tilt)
@@ -87,7 +87,7 @@ impl Camera {
         let mut landing = Walker::new(eye, 0.0, sight.tilt_deg - 90.0);
         landing.height_above_surface = Some(height);
         landing.target_pitch = Some(sight.tilt_deg - 90.0);
-        if matches!(mode, CameraMode::Ground | CameraMode::Car) {
+        if mode == CameraMode::Ground {
             landing.land();
         }
         if mode == CameraMode::Helicopter {

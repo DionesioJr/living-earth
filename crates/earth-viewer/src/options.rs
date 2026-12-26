@@ -5,7 +5,6 @@ use earth_core::time::{CivilTime, Instant};
 
 use crate::body_style;
 use crate::camera::CameraMode;
-use crate::car::CarView;
 use crate::format::check_destination;
 use crate::helicopter::{DEFAULT_HEIGHT_M, DEFAULT_SPEED_KM_H, HEIGHTS_M, SPEEDS_KM_H};
 use crate::places::{Place, search};
@@ -23,8 +22,7 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --exaggeration <fator> exagero vertical do relevo, de 1 a 50
   --time <AAAA-MM-DDTHH:MM> data e hora UTC fixas
   --mode <modo>          orbit (órbita), free (voo livre), ground (pessoa caminhando)
-                         helicopter (helicóptero) ou car (carro)
-  --car-view <vista>     seat (banco do motorista) ou behind (atrás do carro)
+                         ou helicopter (helicóptero)
   --agl <metros>         altura do helicóptero acima do chão, de 5 a 5000
   --speed <km/h>         velocidade do helicóptero, de 10 a 1000
   --place <nome>         lugar da lista, por exemplo noronha
@@ -61,7 +59,6 @@ pub struct Options {
     pub focus: Option<Focus>,
     pub screenshot: Option<PathBuf>,
     pub mode: CameraMode,
-    pub car_view: CarView,
     pub height_above_ground: f64,
     pub speed: f64,
     pub place: Option<&'static Place>,
@@ -89,7 +86,6 @@ impl Options {
             focus: None,
             screenshot: None,
             mode: CameraMode::Orbit,
-            car_view: CarView::default(),
             height_above_ground: DEFAULT_HEIGHT_M,
             speed: DEFAULT_SPEED_KM_H,
             place: None,
@@ -135,7 +131,6 @@ impl Options {
                 "--exaggeration" => options.exaggeration = number(&name, &value()?)?,
                 "--time" => options.time = Some(parse_time(&value()?)?),
                 "--mode" => options.mode = parse_mode(&value()?)?,
-                "--car-view" => options.car_view = parse_car_view(&value()?)?,
                 "--agl" => options.height_above_ground = number(&name, &value()?)?,
                 "--speed" => options.speed = number(&name, &value()?)?,
                 "--place" => options.place = Some(parse_place(&value()?)?),
@@ -186,16 +181,7 @@ fn parse_mode(text: &str) -> Result<CameraMode, String> {
         "free" => Ok(CameraMode::Free),
         "ground" => Ok(CameraMode::Ground),
         "helicopter" => Ok(CameraMode::Helicopter),
-        "car" => Ok(CameraMode::Car),
         _ => Err(format!("Modo de câmera desconhecido: {text}")),
-    }
-}
-
-fn parse_car_view(text: &str) -> Result<CarView, String> {
-    match text {
-        "seat" => Ok(CarView::Seat),
-        "behind" => Ok(CarView::Behind),
-        _ => Err(format!("Vista do carro desconhecida: {text}")),
     }
 }
 
@@ -332,7 +318,6 @@ mod tests {
             "--exaggeration 0",
             "--focus pluto",
             "--mode sideways",
-            "--car-view roof",
             "--place atlantis",
             "--agl 1",
             "--speed 5000",
