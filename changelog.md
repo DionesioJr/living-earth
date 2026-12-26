@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Novotel Recife Marina, no Cais de Santa Rita, no lugar da caixa cinza de 3 m: arcos no térreo, cinco andares de varandas e pontas brancas. Altura estimada, porque nenhuma fonte publica (`pipelines/city_details/buildings_of_note_recife.py`).
 - Praças e parques do Recife inteiro: 594 pisos, caminhos, gramados, espelhos d'água, quadras, parquinhos, academias, grades e a fonte do Entroncamento, só em posição com fonte (`pipelines/city_details/squares.py`, `earth-core::city_details`).
 - 3.785 postes, semáforos e paradas do centro saíram do meio da rua para o meio-fio, porque a rua é desenhada com largura estimada (`pipelines/city_details/kerbs.py`).
 - Prédios em volta do Marco Zero como são: Caixa Cultural, Associação Comercial, Santander Cultural, Torre Malakoff, Sinagoga e os sobrados da Rua do Bom Jesus, 63 descritos um a um por fotos de licença livre (`buildings/notes.rs`, `buildings/style.rs`, `pipelines/city_details/buildings_of_note.py`). Em zona preservada, a altura não escolhe mais fachada de torre moderna.
