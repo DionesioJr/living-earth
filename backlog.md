@@ -14,7 +14,6 @@
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
 | Praças e parques do Recife (item 45) | Debian | `Earth recife squares`, Sonnet médio | Iniciado | Praças conhecidas primeiro, depois as 499 da Prefeitura, juntar |
-| Prédios em volta do Marco Zero (item 50) | Debian | `Earth marco buildings`, Sonnet médio | Iniciado | Regra do casario, prédio por prédio, e juntar |
 
 ## Na tela
 
@@ -28,7 +27,7 @@
 | 45 | **Prioridade.** Praças e parques do Recife inteiro: piso real, canteiros, caminhos, bancos, postes, fontes, monumentos, coretos, quadras e parquinhos, só em posição com fonte. São 499 polígonos da Prefeitura (ODbL), mais o OpenStreetMap. Começar pelas mais conhecidas, como Casa Forte, Derby, República e Jaqueira. O usuário disse que as praças são fundamentais. Pedido em 25/12/2026 | **Em andamento** |
 | 52 | Física da água em qualquer lugar: ondas com relevo de verdade perto da câmera, e não só luz e sombra; água acima de 4 m de altitude, longe da maré, ainda acompanha o relevo do dado. Pedido em 25/12/2026 | **Pronto para começar** |
 | 49 | Conferir na janela a colisão da câmera: sensação ao andar e voar, escadas do cais, travessia das pontes a pé e custo. No mapa, arrastar sobre um prédio ainda sobe a câmera de uma vez (`camera/collision.rs`) | **Aguardando** o usuário experimentar |
-| 50 | Prédios em volta do Marco Zero como são na realidade: janelas, portas, cores, cúpulas e formato. Base em fotos de licença livre; Google Maps só para olhar. Pedido em 25/12/2026 | **Em andamento** |
+| 50 | Acabamento do casario do centro: marcar os outros prédios modernos das zonas preservadas, que hoje recebem fachada antiga; casar as cores dos sobrados casa a casa; letreiros e marquises; etapa no `city_standard.toml` (`pipelines/city_details/buildings_of_note_recife.py`) | **Pronto para começar** |
 | 51 | Postes no meio da rua no centro: a posição da Prefeitura cai dentro da pista porque a largura da rua é estimada. Levar para o meio-fio, como já é feito com os semáforos (`pipelines/city_details/objects.py`). Pedido em 25/12/2026 | **Aguardando** as praças (item 45), que mexem no mesmo arquivo |
 | 46 | Mobiliário das ruas do Recife inteiro: postes, fiação, placas, faixas de pedestres, cones e lixeiras. Postes: 90.275 pontos da Prefeitura (os do centro já entram no item 44). Fiação: conferir se o campo `barrament0` liga um poste ao outro. Placas: o OpenStreetMap só tem 7, então procurar outra fonte, como as placas detectadas do Mapillary. Faixas de pedestres e lixeiras: OpenStreetMap e Prefeitura. Cones: nenhuma fonte conhecida tem posição, e desenhá-los seria ilustrativo. Pedido em 25/12/2026 | **Aguardando** as praças (item 45), que mexem nos mesmos arquivos |
 | 47 | Referência visual das ruas. O usuário autorizou em 25/12/2026 usar as fotos de `screenshot/coordinates` e consultar o Google Maps só para ver como o lugar é: imagem, textura, medida e posição do Google não entram no programa. Mapillary: comparar fotos reais de rua do Recife com o mapa, incluindo as árvores, e listar as diferenças. As fotos servem só para comparar e não entram no programa, decidido pelo usuário em 25/12/2026. A licença das fotos é CC BY-SA | **Aguardando** a chave gratuita de acesso do Mapillary, que exige conta do usuário |

@@ -13,13 +13,13 @@
 Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
-- Prédios do Marco Zero como na realidade.
 - Praças e parques do Recife.
 
 **Próximo**
 1. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Prédios em volta do Marco Zero como são: Caixa Cultural, Associação Comercial, Santander Cultural, Torre Malakoff, Sinagoga e os sobrados da Rua do Bom Jesus, 63 descritos um a um por fotos de licença livre (`buildings/notes.rs`, `buildings/style.rs`, `pipelines/city_details/buildings_of_note.py`). Em zona preservada, a altura não escolhe mais fachada de torre moderna.
 - A câmera não atravessa mais prédios, telhados, pontes, cais, monumentos, postes nem troncos, em todos os modos. A pé, desliza na parede, sobe degraus de até 45 cm e cai das bordas (`earth-core::collision`, `camera/collision.rs`). Falta experimentar na janela.
 - Porto e rios ao nível da maré em uma superfície plana. Antes a água era pintada sobre o relevo do fundo e parecia ter ondas paradas; as sombras de prédios sobre ela também saíram (`shaders/water_surface.wgsl`, `sea.wgsl`). O cais do centro fica sempre acima da maré alta.
 - Árvores com folhas e cascas de fotos reais (CC0), galhos, três formas por espécie e imagens em 3D ao longe (`layers/vegetation`), e 2.127 palmeiras nas posições do Censo Arbóreo da Prefeitura (`data/regions/recife/vegetation/palms.json`).
