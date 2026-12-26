@@ -92,7 +92,7 @@ impl Viewer {
         {
             lines.push((sea.line, TEXT_COLOR));
         }
-        if focused == Body::Earth && self.settings.current.graphics.clouds {
+        if focused == Body::Earth && self.cloud_detail().is_some() {
             let (latitude, longitude) = self.camera.focus();
             if let Some((text, is_warning)) =
                 self.clouds.status(self.clock.now(), latitude, longitude)
@@ -611,11 +611,12 @@ impl Viewer {
         if let Some(stars) = &self.stars {
             credits.push(stars.metadata.attribution.clone());
         }
-        if self.settings.current.graphics.clouds
+        if self.cloud_detail().is_some()
             && self.camera.body() == Body::Earth
             && let Some(attribution) = self.clouds.attribution(self.clock.now())
         {
             credits.push(attribution.to_owned());
+            credits.push(crate::layers::clouds::CREDIT.to_owned());
         }
         if self.shows_snow && self.camera.body() == Body::Earth {
             let focus = Geodetic::new(latitude, longitude, 0.0);

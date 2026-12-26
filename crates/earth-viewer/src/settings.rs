@@ -79,6 +79,13 @@ choice!(Sea {
     Complete => "complete", "completas";
 });
 
+choice!(Clouds {
+    Off => "off", "desligadas";
+    Simple => "simple", "simples";
+    Normal => "normal", "normais";
+    Complete => "complete", "completas";
+});
+
 choice!(Facades {
     Off => "off", "desligadas";
     Simple => "simple", "só fachadas";
@@ -116,7 +123,7 @@ pub struct Graphics {
     pub shadows: Shadows,
     pub occlusion: bool,
     pub sea: Sea,
-    pub clouds: bool,
+    pub clouds: Clouds,
     pub physical_sky: bool,
     pub facades: Facades,
 }
@@ -188,7 +195,7 @@ impl Graphics {
             shadows: Shadows::Complete,
             occlusion: true,
             sea: Sea::Complete,
-            clouds: true,
+            clouds: Clouds::Normal,
             physical_sky: true,
             facades: Facades::Complete,
         };
@@ -201,6 +208,7 @@ impl Graphics {
                 shadows: Shadows::Simple,
                 occlusion: false,
                 sea: Sea::Simple,
+                clouds: Clouds::Simple,
                 facades: Facades::Simple,
                 ..quality
             },
@@ -212,6 +220,7 @@ impl Graphics {
             },
             Profile::Quality => quality,
             Profile::Maximum => Self {
+                clouds: Clouds::Complete,
                 view: Distance::Farthest,
                 tree_distance: Distance::Farthest,
                 plants: Plants::Dense,
@@ -279,10 +288,10 @@ mod tests {
     #[test]
     fn a_change_by_hand_makes_the_profile_custom() {
         let mut settings = Settings::default();
-        settings.graphics.clouds = false;
+        settings.graphics.clouds = Clouds::Off;
         assert_eq!(settings.profile(), None);
         assert_eq!(settings.profile_name(), "Personalizado");
-        settings.graphics.clouds = true;
+        settings.graphics.clouds = Clouds::Normal;
         assert_eq!(settings.profile(), Some(Profile::Quality));
     }
 
@@ -304,9 +313,10 @@ mod tests {
         assert!(!graphics.automatic);
         assert_eq!(graphics.render_scale, 100);
         assert!(graphics.view.reach() >= 1.5);
-        assert!(graphics.trees && graphics.occlusion && graphics.clouds && graphics.physical_sky);
+        assert!(graphics.trees && graphics.occlusion && graphics.physical_sky);
         assert_eq!(graphics.shadows, Shadows::Complete);
         assert_eq!(graphics.facades, Facades::Complete);
+        assert_ne!(graphics.clouds, Clouds::Off);
     }
 
     #[test]

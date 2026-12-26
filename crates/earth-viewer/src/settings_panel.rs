@@ -1,6 +1,6 @@
 use crate::format;
 use crate::settings::{
-    Choice, Distance, Facades, Names, Overlay, Plants, Profile, RATE_LIMITS, RENDER_SCALES,
+    Choice, Clouds, Distance, Facades, Names, Overlay, Plants, Profile, RATE_LIMITS, RENDER_SCALES,
     SOUND_VOLUMES, Sea, Settings, Shadows, TARGET_RATES, TEXT_SIZES,
 };
 
@@ -182,10 +182,13 @@ impl Setting {
 
     pub fn weight(self) -> &'static str {
         match self {
-            Self::RenderScale | Self::View | Self::Shadows | Self::Trees | Self::Plants => "pesado",
-            Self::Occlusion | Self::PhysicalSky | Self::Clouds | Self::Sea | Self::Facades => {
-                "médio"
-            }
+            Self::RenderScale
+            | Self::View
+            | Self::Shadows
+            | Self::Clouds
+            | Self::Trees
+            | Self::Plants => "pesado",
+            Self::Occlusion | Self::PhysicalSky | Self::Sea | Self::Facades => "médio",
             _ => "leve",
         }
     }
@@ -211,7 +214,7 @@ impl Setting {
                 "Cor do céu e da neblina calculada pela física do ar, conforme a altura do Sol."
             }
             Self::Clouds => {
-                "Nuvens nas posições informadas pelo serviço de tempo guardado no mapa."
+                "Nuvens com volume, na altura, na quantidade e no vento da previsão. Completas têm mais detalhe e pesam bastante."
             }
             Self::Sea => {
                 "Simples: ondulação leve. Completas: ondas e espuma calculadas a partir do vento."
@@ -254,7 +257,7 @@ impl Setting {
             Self::Shadows => graphics.shadows.label().to_owned(),
             Self::Occlusion => switched(graphics.occlusion, "a"),
             Self::PhysicalSky => switched(graphics.physical_sky, "o"),
-            Self::Clouds => switched(graphics.clouds, "as"),
+            Self::Clouds => graphics.clouds.label().to_owned(),
             Self::Sea => graphics.sea.label().to_owned(),
             Self::Trees if !graphics.trees => "desligadas".to_owned(),
             Self::Trees => graphics.tree_distance.label().to_owned(),
@@ -292,7 +295,7 @@ impl Setting {
             Self::Shadows => graphics.shadows = Shadows::stepped(graphics.shadows, step),
             Self::Occlusion => graphics.occlusion = !graphics.occlusion,
             Self::PhysicalSky => graphics.physical_sky = !graphics.physical_sky,
-            Self::Clouds => graphics.clouds = !graphics.clouds,
+            Self::Clouds => graphics.clouds = Clouds::stepped(graphics.clouds, step),
             Self::Sea => graphics.sea = Sea::stepped(graphics.sea, step),
             Self::Trees => {
                 let choices = Distance::ALL.len() as isize + 1;

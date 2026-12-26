@@ -866,12 +866,13 @@ impl Viewer {
                     self.uses_real_sun,
                 )
             });
-            let clouds = (graphics.clouds && earth_radius_pixels >= MARKER_BELOW_PIXELS)
-                .then(|| {
+            let clouds = self
+                .cloud_detail()
+                .filter(|_| earth_radius_pixels >= MARKER_BELOW_PIXELS)
+                .and_then(|detail| {
                     self.clouds
-                        .frame(instant, pose.eye, self.exaggeration, reach)
-                })
-                .flatten();
+                        .frame(instant, pose.eye, self.exaggeration, reach, detail)
+                });
             (stars, clouds)
         };
         let shows_sea_ice = self.shows_sea && !environment.is_underwater;

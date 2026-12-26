@@ -15,7 +15,7 @@ use crate::layers::ambient_occlusion::{AmbientOcclusionLayer, OcclusionView};
 use crate::layers::bodies::{BodyInstance, BodyLayer};
 use crate::layers::buildings::{BuildingBlock, BuildingLayer};
 use crate::layers::city_details::{CityDetailsBlock, CityDetailsLayer};
-use crate::layers::clouds::{CloudFrame, CloudLayer};
+use crate::layers::clouds::{CloudFrame, CloudLayer, CloudScene, CloudShade};
 use crate::layers::facades::FacadeView;
 use crate::layers::orbits::{LineVertex, OrbitLayer};
 use crate::layers::remarkable::{RemarkableBlock, RemarkableLayer};
@@ -146,6 +146,7 @@ pub struct Renderer {
     sky: SkyLayer,
     stars: StarLayer,
     clouds: CloudLayer,
+    cloud_shade: CloudShade,
     water: WaterLayer,
     airports: AirportLayer,
     streets: StreetLayer,
@@ -334,9 +335,11 @@ impl Renderer {
             .into_iter()
             .chain(shadows::layout_entries())
             .chain(GroundSurface::layout_entries())
+            .chain(CloudShade::layout_entries())
             .collect::<Vec<_>>(),
         });
         let snow = SnowTexture::empty(gpu);
+        let cloud_shade = CloudShade::new(device);
         let ground = GroundSurface::new(gpu);
         let shadow_texture = ShadowMaps::texture(device);
         let shadow_maps = ShadowMaps::new(device, &shadow_texture);
@@ -347,6 +350,7 @@ impl Renderer {
             .entries()
             .into_iter()
             .chain(ground.bind_entries())
+            .chain(cloud_shade.bind_entries())
             .collect();
         let shadows = ShadowLayer::new(
             &factory,
@@ -358,6 +362,7 @@ impl Renderer {
             &shadow_maps,
         );
         let occlusion = AmbientOcclusionLayer::new(device, format, &layout, SAMPLES);
+        let clouds = CloudLayer::new(&factory, &globals, &sky.entries());
         let (color, depth) = attachments(device, format, width, height);
         let bind_group = globals_group(
             device,
@@ -366,7 +371,7 @@ impl Renderer {
             &snow,
             &shadow_maps,
             &sky,
-            &ground,
+            (&ground, &cloud_shade),
         );
         Ok(Self {
             globals,
@@ -378,7 +383,8 @@ impl Renderer {
             ground,
             sky,
             stars: StarLayer::new(&factory),
-            clouds: CloudLayer::new(&factory),
+            clouds,
+            cloud_shade,
             water: WaterLayer::new(&factory, gpu, &layout),
             airports: AirportLayer::new(&factory),
             streets: StreetLayer::new(&factory),
@@ -485,7 +491,7 @@ impl Renderer {
                 &self.snow,
                 &self.shadow_maps,
                 &self.sky,
-                &self.ground,
+                (&self.ground, &self.cloud_shade),
             );
         }
         self.ground.update(gpu, &frame.ground)?;
@@ -523,10 +529,16 @@ impl Renderer {
         let haze_offset = std::mem::offset_of!(Globals, haze) as u64;
         self.sky
             .prepare(gpu, &mut encoder, &air, &self.globals, haze_offset);
-        if let Some(clouds) = &frame.clouds {
-            self.clouds
-                .prepare(gpu, &mut encoder, &self.bind_group, size, clouds);
-        }
+        let cloud_scene = CloudScene {
+            sun: environment.sun_direction,
+            uses_real_sun: environment.uses_real_sun,
+            sea_level: environment.sea_level,
+            sea: environment.sea,
+            near: frame.near,
+        };
+        let (shade, clouds) = (&self.cloud_shade, frame.clouds.as_ref());
+        self.clouds
+            .prepare(gpu, &mut encoder, shade, clouds, &cloud_scene);
         let scene = self.upscaling.scene(target);
         self.shadows.render(
             gpu,
@@ -607,7 +619,7 @@ impl Renderer {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Discard,
+                        store: wgpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
                 }),
@@ -639,14 +651,10 @@ impl Renderer {
                 .draw_glass(gpu, &mut pass, pose.eye, &frame.remarkable);
             self.sky.draw_from_above(&mut pass, &air);
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
-            if frame.clouds.is_some() {
-                self.clouds.draw_from_below(&mut pass);
-            }
         }
-        if frame.clouds.is_some() {
-            let mut pass = load_pass(&mut encoder, "over world", scene);
-            self.clouds.draw_from_above(&mut pass, &self.bind_group);
-        }
+        let (shade, depth) = (&self.cloud_shade, &self.depth);
+        self.clouds
+            .draw(gpu, &mut encoder, shade, depth, size, scene);
         self.upscaling.draw(&mut encoder, target);
         {
             let mut pass = load_pass(&mut encoder, "text", target);
@@ -689,7 +697,7 @@ fn globals_group(
     snow: &SnowTexture,
     shadows: &ShadowMaps,
     sky: &SkyLayer,
-    ground: &GroundSurface,
+    (ground, cloud_shade): (&GroundSurface, &CloudShade),
 ) -> wgpu::BindGroup {
     let [uniform, maps, sampler] = shadows.entries();
     let [sky_view, sky_sampler, transmittance, multiple] = sky.entries();
@@ -719,6 +727,7 @@ fn globals_group(
         ]
         .into_iter()
         .chain(ground.bind_entries())
+        .chain(cloud_shade.bind_entries())
         .collect::<Vec<_>>(),
     })
 }

@@ -15,6 +15,7 @@ import numpy as np
 import rasterio
 from rasterio.io import MemoryFile
 
+import clouds
 import sea_ice
 from remote import SourceUnavailable, fetch, log
 
@@ -118,11 +119,20 @@ def remove_old_versions(output: Path, current: str) -> None:
         shutil.rmtree(path)
 
 
+def update_clouds(output: Path) -> None:
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+        clouds.publish(output)
+    except SourceUnavailable as error:
+        log(f"Nuvens não atualizadas: {error}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Atualiza o tempo, a neve e o gelo atuais com o ciclo mais recente do GFS.")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "data/weather/current")
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
+    update_clouds(options.output.parent / "clouds")
     metadata_path = options.output / "metadata.json"
 
     now = datetime.now(timezone.utc)

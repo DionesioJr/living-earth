@@ -6,6 +6,8 @@ use serde::Deserialize;
 use crate::data_file::{DataError, inflate_exact, parse_metadata, read};
 use crate::geodesy::wrap_longitude;
 
+pub mod clouds;
+
 const FIELD_COUNT: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

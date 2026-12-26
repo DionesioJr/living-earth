@@ -1,6 +1,9 @@
 use crate::layers::{PipelineSpec, SurfaceKind};
 
-pub const RECEIVE: &str = include_str!("../../shaders/shadow_receive.wgsl");
+pub const RECEIVE: &str = concat!(
+    include_str!("../../shaders/shadow_receive.wgsl"),
+    include_str!("../../shaders/clouds_shadow.wgsl")
+);
 const LEAVES: &str = include_str!("../../shaders/shadow_leaves.wgsl");
 const SLOPE_BIAS: f32 = -1.5;
 

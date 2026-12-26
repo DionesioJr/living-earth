@@ -93,11 +93,12 @@ fn shadow_visibility(position: vec3<f32>, normal: vec3<f32>) -> vec2<f32> {
 
 fn cast_shadow(position: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     let facing = smoothstep(0.0, 0.15, dot(normal, shadows.direction));
-    if shadows.strength * facing <= 0.0 {
-        return vec3<f32>(1.0);
+    var hidden = 0.0;
+    if shadows.strength * facing > 0.0 {
+        hidden = shadows.strength * facing * (1.0 - shadow_visibility(position, normal).x);
     }
-    let hidden = 1.0 - shadow_visibility(position, normal).x;
-    return mix(vec3<f32>(1.0), SHADOW_SHADE, shadows.strength * facing * hidden);
+    let clouded = cloud_shadow(position) * smoothstep(0.0, 0.15, dot(normal, cloud_shade.sun.xyz));
+    return mix(vec3<f32>(1.0), SHADOW_SHADE, 1.0 - (1.0 - hidden) * (1.0 - clouded));
 }
 
 fn shadow_coverage(position: vec3<f32>) -> f32 {

@@ -2,13 +2,14 @@ use earth_core::vegetation::VegetationStore;
 use glam::DVec3;
 
 use super::{Rect, Viewer};
+use crate::layers::clouds::CloudDetail;
 use crate::layers::vegetation::TreeCluster;
 use crate::menu::{Menu, MenuKind, MenuState};
 use crate::quality::{Quality, Wanted};
 use crate::settings::file::Store;
 use crate::settings::{
-    DEFAULT_SOUND_VOLUME, Distance, Facades, GroundPlants, Names, Profile, SOUND_VOLUMES, Sea,
-    Settings, Shadows,
+    Clouds, DEFAULT_SOUND_VOLUME, Distance, Facades, GroundPlants, Names, Profile, SOUND_VOLUMES,
+    Sea, Settings, Shadows,
 };
 use crate::settings_panel::{Hit, Key, LINES, Line, Setting, SettingsPanel, stepped_number};
 use crate::sound::SoundSettings;
@@ -126,7 +127,7 @@ impl Viewer {
             shows_shadows: self.settings.current.graphics.shadows != Shadows::Off,
             shows_facades: self.facade_detail().0,
             shows_names: self.settings.current.names != Names::Off,
-            shows_clouds: self.settings.current.graphics.clouds,
+            shows_clouds: self.settings.current.graphics.clouds != Clouds::Off,
             shows_snow: self.shows_snow,
             shows_physical_sky: self.settings.current.graphics.physical_sky,
             shows_waves: self.settings.current.graphics.sea == Sea::Complete,
@@ -260,8 +261,23 @@ impl Viewer {
         });
     }
 
+    pub(super) fn cloud_detail(&self) -> Option<CloudDetail> {
+        match self.settings.current.graphics.clouds {
+            Clouds::Off => None,
+            Clouds::Simple => Some(CloudDetail::Simple),
+            Clouds::Normal => Some(CloudDetail::Normal),
+            Clouds::Complete => Some(CloudDetail::Complete),
+        }
+    }
+
     pub(super) fn toggle_clouds(&mut self) {
-        self.change_graphics(|settings| settings.graphics.clouds = !settings.graphics.clouds);
+        self.change_graphics(|settings| {
+            settings.graphics.clouds = if settings.graphics.clouds == Clouds::Off {
+                Clouds::Normal
+            } else {
+                Clouds::Off
+            };
+        });
     }
 
     pub(super) fn toggle_physical_sky(&mut self) {
