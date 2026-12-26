@@ -125,3 +125,13 @@ fn a_crossing_is_painted_and_wires_hang_between_posts() {
         .fold(f32::MAX, f32::min);
     assert!(lowest < 6.5 && lowest > 5.8, "sag: {lowest}");
 }
+
+#[test]
+fn old_centre_pavements_stack_above_the_floors_they_replace() {
+    let kinds: Vec<FloorKind> =
+        serde_json::from_str(r#"["sett","rail","portuguese","portuguese_plain"]"#).unwrap();
+    let [sett, rail, drawn, plain] = [kinds[0], kinds[1], kinds[2], kinds[3]];
+    assert!(floors::lift(rail, 6) > floors::lift(sett, 6));
+    assert!(floors::lift(drawn, 0) > floors::lift(FloorKind::Plaza, 0));
+    assert_eq!(floors::lift(drawn, 0), floors::lift(plain, 0));
+}

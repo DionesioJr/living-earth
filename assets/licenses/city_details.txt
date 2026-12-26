@@ -1,0 +1,27 @@
+Detalhes das ruas do centro do Recife
+
+Dados
+
+OpenStreetMap (ODbL 1.0), https://www.openstreetmap.org/copyright
+  trilhos desativados (railway=disused), blocos de pedra (barrier=block) e contorno da Sinagoga Kahal Zur Israel,
+  baixados em 26/12/2026 pelo pipelines/city_details/download.py
+
+Fotos usadas para descrever o desenho (nenhuma imagem é copiada para o programa)
+
+"Rua do Bom Jesus - Recife Antigo - Recife, Pernambuco, Brasil", Abdias Jr, CC BY 2.0
+  https://www.flickr.com/photos/82566904@N05/8645557331
+  paralelepípedo escuro e trilho no calçamento
+"Rua do Bom Jesus - Recife Antigo - Recife, Pernambuco, Brasil", Abdias Jr, CC BY 2.0
+  https://www.flickr.com/photos/82566904@N05/8646644308
+  calçada de pedra clara
+"Rua do Bom Jesus", Lucíola Correia, CC BY 2.0
+  https://www.flickr.com/photos/44941176@N05/22364162103
+  calçada de pedra portuguesa miúda
+"Avenida Rio Branco, Recife (PE).jpg", Marcos Elias de Oliveira Júnior, CC0 1.0
+  https://commons.wikimedia.org/wiki/File:Avenida_Rio_Branco,_Recife_(PE).jpg
+  calçada de pedra portuguesa com desenho em curvas
+"Synagogue Kahal Zua Israel, Rua Bom Jesus, Recife Antigo, Recife.jpg", Antoine Guillas, CC BY-SA 4.0
+  https://commons.wikimedia.org/wiki/File:Synagogue_Kahal_Zua_Israel,_Rua_Bom_Jesus,_Recife_Antigo,_Recife.jpg
+  vasos com palmeiras na calçada diante da sinagoga
+
+O desenho das calçadas, o formato dos blocos, os vasos e as palmeiras são ilustrativos.

@@ -29,6 +29,30 @@ fn grained(uv: vec2<f32>, size: f32, fine: f32, broad: f32) -> f32 {
     return 1.0 + (speckle(floor(uv / size)) - 0.5) * fine * detail + (noise(uv / 3.0) - 0.5) * broad;
 }
 
+fn mosaic(uv: vec2<f32>) -> f32 {
+    let pixel = max(length(fwidth(uv)), 0.0005);
+    let stone = floor(uv / 0.07 + vec2<f32>(noise(uv / 0.11), noise(uv / 0.13)));
+    let near = 1.0 - smoothstep(0.015, 0.06, pixel);
+    return 1.0 + (speckle(stone) - 0.5) * 0.45 * near + (noise(uv / 1.9) - 0.5) * 0.12;
+}
+
+fn portuguese_stone(uv: vec2<f32>) -> f32 {
+    let size = 1.4;
+    let cell = floor(uv / size);
+    var local = uv / size - cell;
+    if speckle(cell) > 0.5 {
+        local.x = 1.0 - local.x;
+    }
+    let swirl = min(
+        abs(length(local) - 0.5),
+        abs(length(local - vec2<f32>(1.0)) - 0.5),
+    ) * size;
+    let pixel = max(length(fwidth(uv)), 0.0005);
+    let drawing = 1.0 - smoothstep(0.13 - pixel, 0.13 + pixel, swirl);
+    let coverage = mix(drawing, 0.29, smoothstep(0.25, 0.9, pixel));
+    return mosaic(uv) * mix(1.0, 0.12, coverage);
+}
+
 fn pattern(material: u32, uv: vec2<f32>) -> f32 {
     let broad = 1.0 + (speckle(floor(uv / 7.0)) - 0.5) * 0.04;
     switch material {
@@ -54,6 +78,12 @@ fn pattern(material: u32, uv: vec2<f32>) -> f32 {
             let near = 1.0 - smoothstep(0.02, 0.12, length(fwidth(uv)));
             return 1.0 + (noise(uv / 0.11) - 0.5) * 0.7 * near + (noise(uv / 1.3) - 0.5) * 0.3
                 + (noise(uv / 6.0) - 0.5) * 0.3;
+        }
+        case PORTUGUESE_STONE: {
+            return broad * portuguese_stone(uv);
+        }
+        case MOSAIC: {
+            return broad * mosaic(uv);
         }
         case PLANKS: {
             return jointed(uv, vec2<f32>(2.2, 0.16), 0.008, 0.4, 0.35);

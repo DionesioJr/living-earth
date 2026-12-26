@@ -15,19 +15,22 @@ from courts import courts_of
 from floors import build_floors
 from geometry import Projection, area_of, lines_of, polygons_of
 from objects import build_objects
+from pavements import Carriageways, blocks, planters, rail_floors, read_centre, stone_floors, walk_floors
 from quays import build_quays, stairs_of
-from regions import REGIONS, output_path, source_folder
+from regions import DATA, REGIONS, output_path, source_folder
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
 from square_objects import square_objects
 from squares import MARCO_ZERO_CLEARANCE_M, Cover, Squares, edges_of, floors_of, segments_of
 from street_furniture import CITY_BOUNDS, stored_at
+from street_index import read_streets
 
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
 SMALLEST_AREA_M2 = 1.0
 HIDDEN_UNDER_ROSE_M = 0.15
 SAME_BIN_M = 2.0
+THIN_KINDS = {"paint", "rail"}
 WATER_CLASS = "agua"
 BUILT_CLASS = "construida"
 REPLACING = {"rio_branco", "crystal_column", "statue", "bust", "monument", "obelisk", "crab"}
@@ -76,7 +79,7 @@ def roses_of(elements, projection) -> list:
                    "radius_m": round(math.sqrt(area.area / math.pi), 2)}
 
 
-def add_squares(tiles, counts, source, projection, frame, marco) -> tuple[list, list]:
+def add_squares(tiles, counts, source, projection, frame, marco, roads) -> tuple[list, list]:
     answer = json.loads((source / "osm_squares.json").read_text(encoding="utf-8"))
     elements = answer["elements"]
     city = json.loads((source / "squares.geojson").read_text(encoding="utf-8"))
@@ -85,9 +88,9 @@ def add_squares(tiles, counts, source, projection, frame, marco) -> tuple[list, 
     cover = Cover(source / "landcover.geojson", projection)
     floors, water, paved = floors_of(squares, cover, elements, projection, keep_out, frame)
     for kind, area in floors:
-        add_floor(tiles, counts, projection, kind, 0, area)
+        add_floor(tiles, counts, projection, kind, 0, area, roads)
     paint, court_objects = courts_of(elements, projection, squares)
-    add_floor(tiles, counts, projection, "paint", 0, unary_union(paint).difference(keep_out))
+    add_floor(tiles, counts, projection, "paint", 0, unary_union(paint).difference(keep_out), roads)
     for kind, line in edges_of(squares, elements, projection, water, paved, keep_out):
         for first, second in segments_of(line):
             ends = [projection.degrees(first), projection.degrees(second)]
@@ -99,14 +102,14 @@ def add_squares(tiles, counts, source, projection, frame, marco) -> tuple[list, 
     return objects + court_objects, [*projection.degrees((west, south)), *projection.degrees((east, north))]
 
 
-def add_floor(tiles, counts, projection, kind, order, area) -> None:
+def add_floor(tiles, counts, projection, kind, order, area, roads) -> None:
     if area.is_empty:
         return
     for tile in tiles_over(area, projection):
-        for polygon in polygons_of(area.intersection(tile_box(tile, projection))):
-            if polygon.area < SMALLEST_AREA_M2 and kind != "paint":
+        for polygon in polygons_of(roads.cut(kind, area.intersection(tile_box(tile, projection)))):
+            if polygon.area < SMALLEST_AREA_M2 and kind not in THIN_KINDS:
                 continue
-            polygon = polygon.simplify(0.02 if kind == "paint" else 0.15)
+            polygon = polygon.simplify(0.02 if kind in THIN_KINDS else 0.15)
             if polygon.geom_type == "Polygon" and not polygon.is_empty:
                 tiles[tile]["floors"].append({"kind": kind, "order": order, "rings": rings_of(polygon, projection)})
                 counts[kind] += 1
@@ -145,6 +148,12 @@ def main() -> None:
         disc = Point(projection.metres(*rose["center"])).buffer(rose["radius_m"] - HIDDEN_UNDER_ROSE_M, 48)
         floors = [(kind, order, area.difference(disc)) for kind, order, area in floors]
     paved = unary_union([area for kind, _, area in floors if kind in ("plaza", "marco_zero")])
+    streets = read_streets(DATA / "regions" / region / "streets", CITY_BOUNDS, projection)
+    centre = read_centre(source)
+    roads = Carriageways(streets)
+    dry = frame.difference(water)
+    floors += stone_floors(streets, dry) + walk_floors(streets, dry)
+    floors += rail_floors(centre, streets, paved, projection)
     bridges = build_bridges(elements, water, projection)
     decks = unary_union([bridge["outline"] for bridge in bridges])
 
@@ -153,7 +162,7 @@ def main() -> None:
                  "crossings": [], "wires": []})
     counts = Counter()
     for kind, order, area in floors:
-        add_floor(tiles, counts, projection, kind, order, area.difference(decks.buffer(-0.5)))
+        add_floor(tiles, counts, projection, kind, order, area.difference(decks.buffer(-0.5)), roads)
     quays = build_quays(land, water, paved, frame)
     for quay in quays:
         for line in lines_of(quay.difference(decks)):
@@ -183,12 +192,13 @@ def main() -> None:
     replaced = []
     centre_count = len(objects)
     marco = unary_union([area for kind, _, area in floors if kind == "marco_zero"])
-    extra, square_bounds = add_squares(tiles, counts, source, projection, frame, marco)
+    extra, square_bounds = add_squares(tiles, counts, source, projection, frame, marco, roads)
     objects += extra
     if not stored_at(source).exists():
         raise SystemExit("Falta o mobiliário de rua: rode as etapas de street_furniture.py antes.")
     furniture = json.loads(stored_at(source).read_text(encoding="utf-8"))
     objects += without_doubles(furniture["objects"], objects)
+    objects += blocks(centre, projection) + planters(centre, streets, projection)
     add_street_lines(tiles, counts, projection, furniture)
     for index, item in enumerate(objects):
         item["point"] = projection.degrees(item["point"])
@@ -221,7 +231,9 @@ def main() -> None:
         "Pontos de Coleta e Equipamentos de Fiscalização de Trânsito (ODbL)."
         " Fonte do Entroncamento desenhada a partir de fotos de Laís Castro (CC BY-SA 2.0), A. Júnior e"
         " Abdias Jr (CC BY 2.0), no Wikimedia Commons."
-        " Rosa dos Ventos adaptada de foto de Portal da Copa/ME e Juniorpetjua (CC BY 3.0 br)",
+        " Rosa dos Ventos adaptada de foto de Portal da Copa/ME e Juniorpetjua (CC BY 3.0 br)."
+        " Calçamento e vasos do centro antigo desenhados a partir de fotos de Abdias Jr e Lucíola Correia (CC BY 2.0),"
+        " Marcos Elias de Oliveira Júnior (CC0) e Antoine Guillas (CC BY-SA 4.0)",
         "license": "ODbL-1.0",
         "data_timestamp": answer["osm3s"]["timestamp_osm_base"],
         "generated": date.today().isoformat(),
@@ -233,7 +245,8 @@ def main() -> None:
         "illustrative": ["alturas de pontes, pilares, postes, monumentos e cais", "desenho da Rosa dos Ventos",
                          "posição dos postes na calçada, fios entre postes, desenho das placas e das faixas",
                          "modelos e tamanhos de brinquedos, aparelhos de ginástica, coretos, grades, traves e baobás",
-                         "marcação das quadras no padrão do esporte"],
+                         "marcação das quadras no padrão do esporte",
+                         "desenho das calçadas de pedra portuguesa, formato dos blocos de pedra e vasos com palmeiras"],
     }
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, {metadata['counts']}")

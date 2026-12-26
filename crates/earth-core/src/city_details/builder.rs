@@ -13,6 +13,8 @@ pub const GRAIN: u8 = 7;
 pub const GRASS: u8 = 8;
 pub const RIPPLES: u8 = 9;
 pub const PLANKS: u8 = 10;
+pub const PORTUGUESE_STONE: u8 = 11;
+pub const MOSAIC: u8 = 12;
 
 pub type Color = [f32; 3];
 

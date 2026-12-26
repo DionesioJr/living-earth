@@ -1,4 +1,5 @@
 from geometry import area_of
+from pavements import SETT_STREETS
 from shapely.geometry import LineString, box
 from shapely.ops import unary_union
 
@@ -82,6 +83,8 @@ def stone_streets_of(elements: list, projection):
         if element["type"] != "way" or highway not in STREET_ORDER or not is_at_ground(tags) or tags.get("area") == "yes":
             continue
         if surface not in COBBLES | {"paving_stones"} or highway in ("footway", "steps"):
+            continue
+        if tags.get("name") in SETT_STREETS:
             continue
         width = width_of(tags, STREET_WIDTH_M.get(highway, 4.0))
         if (area := line_area(element, projection, width)) is not None:

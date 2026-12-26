@@ -18,6 +18,10 @@ const WOOD: Color = [0.19, 0.095, 0.035];
 const SIGNAL_BODY: Color = [0.02, 0.022, 0.025];
 const SIGNAL_LIGHTS: [Color; 3] = [[0.55, 0.02, 0.015], [0.5, 0.3, 0.01], [0.01, 0.4, 0.09]];
 const STOP_BLUE: Color = [0.02, 0.10, 0.34];
+const GRANITE: Color = [0.24, 0.23, 0.22];
+const PLANTER_STONE: Color = [0.33, 0.31, 0.28];
+const PALM_TRUNK: Color = [0.14, 0.11, 0.07];
+const PALM_LEAF: Color = [0.045, 0.13, 0.03];
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -66,6 +70,8 @@ pub enum PropKind {
     Bollard,
     Hydrant,
     BikeRack,
+    StoneBlock,
+    PalmPlanter,
 }
 
 pub struct PropModel {
@@ -77,7 +83,7 @@ pub struct PropModel {
 }
 
 impl PropKind {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 46] = [
         Self::Lamp,
         Self::Arm,
         Self::Lantern,
@@ -122,6 +128,8 @@ impl PropKind {
         Self::Bollard,
         Self::Hydrant,
         Self::BikeRack,
+        Self::StoneBlock,
+        Self::PalmPlanter,
     ];
 
     pub fn reach_m(self) -> f64 {
@@ -142,6 +150,8 @@ impl PropKind {
             Self::Bandstand => 1_200.0,
             Self::Baobab => 4_000.0,
             Self::IronFountain => 900.0,
+            Self::StoneBlock => 180.0,
+            Self::PalmPlanter => 420.0,
         }
     }
 
@@ -306,11 +316,31 @@ fn street_furniture(builder: &mut Builder, kind: PropKind) {
             block(builder, [0.0, 0.02], [1.8, 0.46], [0.42, 0.48], WOOD);
             block(builder, [0.0, -0.23], [1.8, 0.05], [0.62, 0.9], WOOD);
         }
+        PropKind::StoneBlock => {
+            block(builder, [0.0, 0.0], [0.5, 0.5], [0.0, 0.45], GRANITE);
+            block(builder, [0.0, 0.0], [0.38, 0.38], [0.45, 0.52], GRANITE);
+        }
+        PropKind::PalmPlanter => palm_planter(builder),
         PropKind::BusStop => {
             column(builder, [1.4, 0.0], [0.0, 2.7], 0.05, GALVANISED);
             block(builder, [1.4, 0.0], [0.5, 0.05], [2.2, 2.72], STOP_BLUE);
         }
         _ => {}
+    }
+}
+
+fn palm_planter(builder: &mut Builder) {
+    column(builder, [0.0, 0.0], [0.0, 0.75], 0.42, PLANTER_STONE);
+    column(builder, [0.0, 0.0], [0.75, 0.8], 0.36, WOOD);
+    column(builder, [0.0, 0.0], [0.8, 2.9], 0.09, PALM_TRUNK);
+    for leaf in 0..9 {
+        let angle = f64::from(leaf) / 9.0 * std::f64::consts::TAU;
+        let (east, north) = (angle.cos(), angle.sin());
+        let rise = if leaf % 2 == 0 { 0.55 } else { 0.3 };
+        let middle = at(east * 0.65, north * 0.65, 2.9 + rise);
+        let tip = at(east * 1.35, north * 1.35, 2.55 + rise * 0.6);
+        builder.beam([at(0.0, 0.0, 2.85), middle], 0.22, 0.04, PALM_LEAF, PLAIN);
+        builder.beam([middle, tip], 0.16, 0.03, PALM_LEAF, PLAIN);
     }
 }
 

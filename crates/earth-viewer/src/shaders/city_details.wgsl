@@ -33,6 +33,8 @@ const GRAIN: u32 = 7u;
 const GRASS: u32 = 8u;
 const RIPPLES: u32 = 9u;
 const PLANKS: u32 = 10u;
+const PORTUGUESE_STONE: u32 = 11u;
+const MOSAIC: u32 = 12u;
 const SURFACE_BIAS_PIXELS: f32 = 2.0;
 
 fn turned(local: vec2<f32>, turn: vec4<f32>) -> vec2<f32> {

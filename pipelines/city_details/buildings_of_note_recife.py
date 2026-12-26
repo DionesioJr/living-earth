@@ -138,7 +138,7 @@ def styles() -> dict:
 def buildings() -> dict:
     silver = dome("round", "#c4c0b4", "#aaa596", 2.5, finial_m=4.0)
     slate = dome("pointed", "#7b7f88", "#d9ce9f", 2.6, finial_m=2.4)
-    gold = dome("round", "#c4983c", "#ece8da", 2.7, finial_m=1.6, is_open=True)
+    pale = dome("round", "#aaa79b", "#ece8da", 2.7, finial_m=1.6, is_open=True)
     white = dome("round", "#dfe4e8", "#f1f3f2", 1.8, finial_m=1.4, is_open=True)
     grey = dome("round", "#8d9096", "#ebe2c2", 2.8, finial_m=1.0)
     entries = {
@@ -156,7 +156,7 @@ def buildings() -> dict:
         "recife:528923": {"style": "attic_acp"},
         "recife:529235": {"style": "attic_acp"},
         "recife:686460": {"style": "santander", "roof": "#8a867e"},
-        "recife:528111": {"style": "attic_santander", "from_m": 17.8, "height_m": 25.4, "dome": gold},
+        "recife:528111": {"style": "attic_santander", "from_m": 17.8, "height_m": 25.4, "dome": pale},
         "recife:528077": {"style": "attic_santander"},
         "recife:529010": {"style": "attic_santander"},
         "recife:686459": {"style": "blue_palace", "roof": "#c9ccc8"},

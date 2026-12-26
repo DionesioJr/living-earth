@@ -65,6 +65,17 @@ def build_query(bounds: tuple[float, float, float, float]) -> str:
 out body geom qt;"""
 
 
+def build_centre_query(bounds: tuple[float, float, float, float]) -> str:
+    west, south, east, north = bounds
+    return f"""[out:json][timeout:120][bbox:{south},{west},{north},{east}];
+(
+  way["railway"="disused"];
+  node["barrier"="block"];
+  way(371960112);
+);
+out body geom qt;"""
+
+
 def build_squares_query() -> str:
     return """[out:json][timeout:300][maxsize:536870912];
 area["boundary"="administrative"]["admin_level"="8"]["name"="Recife"]->.city;
@@ -141,7 +152,9 @@ def main() -> None:
     query = urllib.parse.urlencode({"data": build_query(REGIONS[options.region])}).encode()
     squares_query = urllib.parse.urlencode({"data": build_squares_query()}).encode()
     furniture_query = urllib.parse.urlencode({"data": build_furniture_query()}).encode()
+    centre_query = urllib.parse.urlencode({"data": build_centre_query(REGIONS[options.region])}).encode()
     jobs = [(folder / "osm.json", OVERPASS, query, check_openstreetmap),
+            (folder / "osm_centre.json", OVERPASS, centre_query, check_openstreetmap),
             (folder / "osm_furniture.json", OVERPASS, furniture_query, check_openstreetmap),
             (folder / "osm_squares.json", OVERPASS, squares_query, check_openstreetmap)]
     jobs += [(folder / name, f"{PORTAL}/{url}", None, lambda path: None)

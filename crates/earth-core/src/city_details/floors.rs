@@ -1,7 +1,8 @@
 use glam::DVec2;
 
 use super::builder::{
-    Builder, COBBLES, CONCRETE, Color, GRAIN, GRASS, PAVERS, PLAIN, PLANKS, RIPPLES, SLABS,
+    Builder, COBBLES, CONCRETE, Color, GRAIN, GRASS, MOSAIC, PAVERS, PLAIN, PLANKS,
+    PORTUGUESE_STONE, RIPPLES, SLABS,
 };
 use super::mesh::Site;
 use super::{Floor, FloorKind};
@@ -13,6 +14,7 @@ const STREET_LIFT_M: f64 = 0.35;
 const STREET_LIFT_BY_CLASS_M: f64 = 0.35;
 const HIGHEST_STREET_ORDER: f64 = 17.0;
 const ABOVE_STREET_M: f64 = 0.1;
+const RAIL_PROUD_M: f64 = 0.012;
 const COARSE_M: f64 = 10.0;
 const FINE_M: f64 = 7.0;
 
@@ -22,6 +24,8 @@ pub fn lift(kind: FloorKind, order: u8) -> f64 {
         FloorKind::Plaza => PLAZA_LIFT_M,
         FloorKind::MarcoZero => MARCO_ZERO_LIFT_M,
         FloorKind::Paver | FloorKind::Sett => street_lift(order) + ABOVE_STREET_M,
+        FloorKind::Rail => street_lift(order) + ABOVE_STREET_M + RAIL_PROUD_M,
+        FloorKind::Portuguese | FloorKind::PortuguesePlain => 0.448,
         FloorKind::Earth => 0.37,
         FloorKind::Lawn => 0.38,
         FloorKind::Bed => 0.385,
@@ -49,6 +53,9 @@ fn look(kind: FloorKind) -> (Color, u8, f64) {
         FloorKind::MarcoZero => ([0.45, 0.29, 0.24], SLABS, FINE_M),
         FloorKind::Paver => ([0.30, 0.26, 0.22], PAVERS, FINE_M),
         FloorKind::Sett => ([0.17, 0.16, 0.15], COBBLES, FINE_M),
+        FloorKind::Portuguese => ([0.55, 0.53, 0.47], PORTUGUESE_STONE, FINE_M),
+        FloorKind::PortuguesePlain => ([0.50, 0.48, 0.43], MOSAIC, FINE_M),
+        FloorKind::Rail => ([0.085, 0.07, 0.06], PLAIN, FINE_M),
         FloorKind::Lawn => ([0.085, 0.165, 0.035], GRASS, COARSE_M),
         FloorKind::CourtGrass => ([0.07, 0.19, 0.045], GRASS, COARSE_M),
         FloorKind::Bed => ([0.11, 0.065, 0.035], GRAIN, FINE_M),

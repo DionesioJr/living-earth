@@ -50,6 +50,9 @@ pub enum FloorKind {
     WalkPavers,
     WalkStone,
     WalkGravel,
+    Portuguese,
+    PortuguesePlain,
+    Rail,
 }
 
 #[derive(Clone, Debug, Deserialize)]
