@@ -1,4 +1,4 @@
-use earth_core::vegetation::Species;
+use earth_core::vegetation::{Species, TREE_VARIANTS};
 
 use super::broadleaf::Detail;
 use super::library::{Library, MODELS};
@@ -269,7 +269,7 @@ pub fn bake(
         }
         gpu.queue.submit([encoder.finish()]);
     }
-    debug_assert_eq!(MODELS, Species::ALL.len() * 3);
+    debug_assert_eq!(MODELS, Species::ALL.len() * usize::from(TREE_VARIANTS));
     let [color, normal] = atlases.map(|atlas| {
         atlas.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),

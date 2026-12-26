@@ -1,11 +1,20 @@
-Tree textures in assets/vegetation, composed from photographed and scanned sources.
+Vegetation models and textures in assets/vegetation, composed from photographed and scanned sources.
 
 Poly Haven (https://polyhaven.com), CC0 1.0 Universal, https://polyhaven.com/license
-Leaf textures of the models jacaranda_tree and island_tree_01.
-Bark textures bark_brown_02, japanese_zelkova_bark, bark_platanus and palm_tree_bark.
+
+Trees: leaf textures of the models jacaranda_tree and island_tree_01; bark textures
+bark_brown_02, japanese_zelkova_bark, bark_platanus and palm_tree_bark.
+
+Ground plants: models and textures grass_medium_01, grass_medium_02, grass_bermuda_01,
+shrub_01, shrub_02, shrub_04, fern_02, weed_plant_02, anthurium_botany_01,
+calathea_orbifolia_01, periwinkle_plant, flower_gazania, wild_rooibos_bush and dandelion_01.
 
 ambientCG (https://ambientcg.com), CC0 1.0 Universal, https://docs.ambientcg.com/license/
 LeafSet003, LeafSet013, LeafSet018 and LeafSet022.
 
-Changes: leaves cut out, rotated, scaled, recoloured and arranged on drawn twigs
+Changes: tree leaves cut out, rotated, scaled, recoloured and arranged on drawn twigs
 (one 1024 px cell per species, colour with alpha and normal map); bark resized to 1024 px.
+Ground plants are built by pipelines/vegetation/plants.py: models reduced, thinned,
+recombined with generated blades, stems and leaf cards into three levels of detail;
+colour and alpha maps merged and resized to 1024 px.
+The plants, their places and their species are illustrative.

@@ -221,7 +221,7 @@ impl Setting {
             }
             Self::Trees => "Até que distância as árvores são desenhadas.",
             Self::Plants => {
-                "Quantidade e distância do mato e das plantas rasteiras. Ainda sem efeito nesta versão."
+                "Quantidade e distância do capim, dos arbustos e das plantas rasteiras."
             }
             Self::Facades => {
                 "Janelas e portas desenhadas nos prédios. São ilustrativas: a fachada real é desconhecida."

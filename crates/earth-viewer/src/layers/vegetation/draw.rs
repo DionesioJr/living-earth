@@ -7,13 +7,14 @@ use earth_core::vegetation::{
 };
 use glam::DVec3;
 
+use super::super::ground_plants::PlantView;
 use super::broadleaf::Detail;
 use super::library::MODELS;
 use super::{ClusterInstance, Settings, TreeCluster, VegetationLayer};
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::renderer::Gpu;
 
-const CLOSE_END_M: f32 = 90.0;
+const CLOSE_END_M: f32 = 55.0;
 const NEAR_END_M: f32 = 250.0;
 const MIDDLE_END_M: f32 = 900.0;
 const FADE_SHARE: f32 = 0.12;
@@ -29,6 +30,7 @@ pub struct TreeView<'a> {
     pub aspect: f32,
     pub render_scale: f64,
     pub exaggeration: f64,
+    pub plants: PlantView<'a>,
 }
 
 struct Batch {
@@ -118,7 +120,12 @@ impl TreeCluster {
     }
 }
 
-fn is_in_view(pose: &Pose, aspect: f32, position: DVec3, radius: f64) -> bool {
+pub(in crate::layers) fn is_in_view(
+    pose: &Pose,
+    aspect: f32,
+    position: DVec3,
+    radius: f64,
+) -> bool {
     let distance = position.length();
     if distance <= radius {
         return true;
@@ -145,6 +152,9 @@ impl VegetationLayer {
         cascade: usize,
         reaches: impl Fn(DVec3, f64) -> bool,
     ) {
+        if cascade == 0 {
+            self.plants.draw_casters(gpu, pass, eye);
+        }
         let detail = [Detail::Coarse, Detail::Coarse, Detail::Blob][cascade.min(2)];
         let mut gathered = Batches::default();
         let mut instances = Vec::new();
@@ -259,6 +269,9 @@ impl VegetationLayer {
         };
         gpu.queue
             .write_buffer(&self.settings, 0, bytemuck::bytes_of(&settings));
+        let plants_view = (view.aspect, settings.mip_bias);
+        self.plants
+            .draw(gpu, pass, view.pose, plants_view, &view.plants);
         let (gathered, whole) = self.select(view, clusters);
         if gathered.batches.is_empty() && whole.is_empty() {
             return;
@@ -337,8 +350,8 @@ mod tests {
             variation,
             ..TreeInstance::zeroed()
         };
-        let models = [0, 1, 2, 3].map(|variation| model_of(&tree(variation)));
-        assert_eq!(models, [6, 7, 8, 6]);
+        let models = [0, 1, 4, 5].map(|variation| model_of(&tree(variation)));
+        assert_eq!(models, [10, 11, 14, 10]);
     }
 
     #[test]

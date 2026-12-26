@@ -30,6 +30,7 @@ fn grid(cells: &[(usize, usize, u8, u8)]) -> VegetationGrid {
         kinds: vec![0; GRID_BYTES],
         heights: vec![0; GRID_BYTES],
         palms: Vec::new(),
+        paving: None,
     };
     for (column, row, kind, height) in cells {
         grid.kinds[row * GRID_CELLS + column] = *kind;
@@ -43,6 +44,7 @@ fn forest() -> VegetationGrid {
         kinds: vec![TREE; GRID_BYTES],
         heights: vec![12; GRID_BYTES],
         palms: Vec::new(),
+        paving: None,
     }
 }
 

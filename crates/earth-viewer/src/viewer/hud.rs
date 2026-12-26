@@ -158,7 +158,10 @@ impl Viewer {
                             format::number(UNKNOWN_TREE_HEIGHT_M, 0)
                         ),
                     };
-                    lines.push((format!("Árvores: posição gerada, {height}"), MUTED_COLOR));
+                    let text = format!(
+                        "Árvores: posição gerada, {height}. Espécies e plantas pequenas ilustrativas"
+                    );
+                    lines.push((text, MUTED_COLOR));
                 }
             }
         }

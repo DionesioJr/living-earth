@@ -7,6 +7,7 @@ use glam::{Vec2, Vec3, vec2, vec3};
 pub const WOOD: f32 = 0.0;
 pub const LEAF: f32 = 1.0;
 pub const SHADOW: f32 = 2.0;
+pub const BLOOM: f32 = 3.0;
 pub const ASPECT: f32 = 2.2;
 const BARK_TILES_PER_UNIT: f32 = 3.5;
 

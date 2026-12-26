@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::{GRID_CELLS, Palm, Species, UNKNOWN_HEIGHT, UNKNOWN_TREE_HEIGHT_M};
+use super::{GRID_CELLS, Palm, Paving, Species, UNKNOWN_HEIGHT, UNKNOWN_TREE_HEIGHT_M};
 use crate::geodesy::SEMI_MAJOR_AXIS_M;
 use crate::tile::TileId;
 
@@ -18,12 +18,15 @@ const PALM_HEIGHT_M: f64 = 6.0;
 const PALM_CROWN_PER_HEIGHT: f64 = 0.8;
 const PALM_CROWNS_M: (f64, f64) = (2.5, 7.0);
 const PALM_CLEARANCE_CELLS: f64 = 0.7;
+const STEPS_ASIDE_CELLS: [f64; 3] = [0.4, 0.8, 1.2];
+const DIRECTIONS_ASIDE: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct VegetationGrid {
     pub(super) kinds: Vec<u8>,
     pub(super) heights: Vec<u8>,
     pub(super) palms: Vec<Palm>,
+    pub(super) paving: Option<Paving>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -112,6 +115,9 @@ impl VegetationGrid {
                 let jitter = |salt| (chance(tile, cell, salt) * 2.0 - 1.0) * JITTER_CELLS;
                 let column = (cell % GRID_CELLS) as f64 + 0.5 + jitter(salt + 1);
                 let row = (cell / GRID_CELLS) as f64 + 0.5 + jitter(salt + 2);
+                let Some((column, row)) = self.off_paving(column, row) else {
+                    continue;
+                };
                 if is_beside_palm(column, row) {
                     continue;
                 }
@@ -133,6 +139,28 @@ impl VegetationGrid {
         }
         trees.extend(palms);
         trees
+    }
+
+    pub fn kind_at(&self, column_fraction: f64, row_fraction: f64) -> u8 {
+        let index =
+            |fraction: f64| ((fraction * GRID_CELLS as f64).max(0.0) as usize).min(GRID_CELLS - 1);
+        self.kinds[index(row_fraction) * GRID_CELLS + index(column_fraction)]
+    }
+
+    fn off_paving(&self, column: f64, row: f64) -> Option<(f64, f64)> {
+        let Some(paving) = &self.paving else {
+            return Some((column, row));
+        };
+        let is_free = |(column, row): &(f64, f64)| {
+            !paving.covers(column / GRID_CELLS as f64, row / GRID_CELLS as f64)
+        };
+        let aside = STEPS_ASIDE_CELLS.iter().flat_map(|step| {
+            (0..DIRECTIONS_ASIDE).map(move |turn| {
+                let angle = f64::from(turn) / f64::from(DIRECTIONS_ASIDE) * std::f64::consts::TAU;
+                (column + angle.cos() * step, row + angle.sin() * step)
+            })
+        });
+        std::iter::once((column, row)).chain(aside).find(is_free)
     }
 
     fn crown(&self, tile: TileId, cell: usize, detail: VegetationDetail) -> Crown {

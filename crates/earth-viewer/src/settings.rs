@@ -144,7 +144,7 @@ pub struct Settings {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GroundPlants {
     pub density: f64,
-    pub reach_m: f64,
+    pub reach: f64,
 }
 
 impl Distance {
@@ -172,13 +172,13 @@ impl Distance {
 
 impl Plants {
     pub fn ground_plants(self) -> GroundPlants {
-        let (density, reach_m) = match self {
+        let (density, reach) = match self {
             Self::Off => (0.0, 0.0),
-            Self::Sparse => (0.35, 40.0),
-            Self::Normal => (1.0, 80.0),
-            Self::Dense => (1.5, 140.0),
+            Self::Sparse => (0.35, 0.6),
+            Self::Normal => (1.0, 1.0),
+            Self::Dense => (1.5, 1.25),
         };
-        GroundPlants { density, reach_m }
+        GroundPlants { density, reach }
     }
 }
 

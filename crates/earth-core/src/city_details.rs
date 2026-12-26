@@ -15,6 +15,7 @@ use serde::Deserialize;
 
 pub use builder::DetailVertex;
 pub use crossings::StopLines;
+pub use floors::lift as floor_lift_m;
 pub use mesh::{DetailMesh, DetailPlacement};
 pub use props::{PropKind, PropModel, models};
 pub use wires::WireVertex;

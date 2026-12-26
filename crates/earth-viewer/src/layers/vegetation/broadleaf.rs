@@ -3,7 +3,8 @@ use std::f32::consts::TAU;
 use earth_core::vegetation::Species;
 use glam::{Vec2, Vec3, vec2, vec3};
 
-use super::mesh::{ASPECT, LEAF, Models, Point, curve};
+use super::crown::{Clump, Crown, clumps};
+use super::mesh::{ASPECT, BLOOM, LEAF, Models, Point, curve};
 use super::random::Random;
 
 const GOLDEN_ANGLE: f32 = 2.399_963;
@@ -15,111 +16,6 @@ pub enum Detail {
     Middle,
     Coarse,
     Blob,
-}
-
-struct Crown {
-    fork: f32,
-    middle: f32,
-    half_height: f32,
-    width: f32,
-    clumps: usize,
-    clump: f32,
-    cards: usize,
-    card: f32,
-    flatness: f32,
-    trunk: f32,
-}
-
-struct Clump {
-    center: Vec3,
-    radius: f32,
-}
-
-impl Crown {
-    fn of(species: Species) -> Self {
-        let values = match species {
-            Species::Mango => (0.20, 0.62, 0.37, 0.95, 22, 0.37, 520, 0.20, 0.0, 0.085),
-            Species::Oiti => (0.26, 0.64, 0.34, 0.95, 26, 0.32, 520, 0.165, 0.0, 0.07),
-            Species::Ficus => (0.19, 0.60, 0.39, 1.0, 28, 0.32, 560, 0.17, 0.1, 0.095),
-            Species::Flamboyant => (0.34, 0.83, 0.15, 1.08, 22, 0.34, 400, 0.24, 0.75, 0.08),
-            Species::Mangrove => (0.30, 0.66, 0.32, 0.88, 20, 0.31, 440, 0.165, 0.1, 0.055),
-            Species::Palm => (0.8, 0.9, 0.1, 1.0, 0, 0.0, 0, 0.0, 0.0, 0.07),
-        };
-        let (fork, middle, half_height, width, clumps, clump, cards, card, flatness, trunk) =
-            values;
-        Self {
-            fork: fork * ASPECT,
-            middle: middle * ASPECT,
-            half_height: half_height * ASPECT,
-            width,
-            clumps,
-            clump,
-            cards,
-            card,
-            flatness,
-            trunk,
-        }
-    }
-
-    fn center(&self) -> Vec3 {
-        vec3(0.0, 0.0, self.middle)
-    }
-
-    fn depth(&self, point: Vec3) -> f32 {
-        let from = point - self.center();
-        vec3(
-            from.x / self.width,
-            from.y / self.width,
-            from.z / self.half_height,
-        )
-        .length()
-    }
-
-    fn shade(&self, point: Vec3) -> f32 {
-        let depth = smooth(0.3, 1.0, self.depth(point));
-        let height = smooth(-1.0, 1.0, (point.z - self.middle) / self.half_height);
-        (0.26 + 0.5 * depth + 0.3 * height).min(1.0)
-    }
-}
-
-fn smooth(from: f32, to: f32, value: f32) -> f32 {
-    let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn clumps(crown: &Crown, random: &mut Random) -> Vec<Clump> {
-    let count = crown.clumps;
-    let phase = random.between(0.0, TAU);
-    let gap = random.between(0.0, TAU);
-    (0..count)
-        .map(|index| {
-            let inner = index % 6 == 5;
-            let height = 1.0 - 1.85 * (index as f32 + 0.5) / count as f32;
-            let height = (height + random.between(-0.12, 0.12)).clamp(-0.9, 1.0);
-            let ring = (1.0 - height * height).max(0.0).sqrt();
-            let angle = phase + GOLDEN_ANGLE * index as f32 + random.between(-0.35, 0.35);
-            let radius = crown.clump * random.between(0.75, 1.2);
-            let opening = if (angle - gap).rem_euclid(TAU) < 0.9 {
-                0.72
-            } else {
-                1.0
-            };
-            let reach = if inner {
-                random.between(0.2, 0.55)
-            } else {
-                random.between(0.72, 1.12) * opening
-            };
-            let across = (crown.width - radius * 0.8) * reach;
-            let up = (crown.half_height - radius * 0.8).max(0.05) * reach.max(0.75);
-            let center = crown.center()
-                + vec3(
-                    angle.cos() * ring * across,
-                    angle.sin() * ring * across,
-                    height * up,
-                );
-            Clump { center, radius }
-        })
-        .collect()
 }
 
 fn trunk(models: &mut Models, crown: &Crown, random: &mut Random, sides: u32) -> Vec3 {
@@ -134,8 +30,25 @@ fn trunk(models: &mut Models, crown: &Crown, random: &mut Random, sides: u32) ->
     let mut path = curve(Vec3::ZERO, bend, knee, (radius, radius * 0.72), 4);
     path[0].1 *= 1.28;
     path.insert(1, (path[0].0.lerp(path[1].0, 0.3), radius * 1.02));
+    path.push((knee + Vec3::Z * radius * 0.9, radius * 0.4));
+    path.push((knee + Vec3::Z * radius * 1.2, radius * 0.02));
     models.tube(&path, sides, 1.0);
     knee
+}
+
+fn surface_roots(models: &mut Models, crown: &Crown, random: &mut Random, sides: u32) {
+    let roots = 7;
+    let turn = random.between(0.0, TAU);
+    for root in 0..roots {
+        let angle = turn + TAU * root as f32 / roots as f32 + random.between(-0.3, 0.3);
+        let out = vec3(angle.cos(), angle.sin(), 0.0);
+        let radius = crown.trunk;
+        let start = out * radius * 0.5 + Vec3::Z * random.between(0.018, 0.04);
+        let bend = out * radius * 1.25 + Vec3::Z * 0.002;
+        let end = out * radius * random.between(2.0, 3.0) - Vec3::Z * 0.008;
+        let thick = (radius * random.between(0.28, 0.42), radius * 0.05);
+        models.tube(&curve(start, bend, end, thick, 4), sides, 0.8);
+    }
 }
 
 fn branches(
@@ -182,26 +95,26 @@ fn branches(
                     .total_cmp(&b.distance(clump.center))
             })
             .unwrap_or(knee);
-        let bend = joint.lerp(clump.center, 0.5)
+        let bend = joint.lerp(clump.center, 0.45)
             + vec3(
-                random.between(-0.08, 0.08),
-                random.between(-0.08, 0.08),
-                random.between(0.02, 0.2),
+                random.between(-0.14, 0.14),
+                random.between(-0.14, 0.14),
+                random.between(0.04, 0.24),
             );
-        let thick = (crown.trunk * 0.26, crown.trunk * 0.1);
-        let shade = crown.shade(clump.center.lerp(joint, 0.5));
-        models.tube(&curve(joint, bend, clump.center, thick, 3), 5, shade);
-        for _ in 0..3 {
+        let thick = (crown.trunk * 0.24, crown.trunk * 0.08);
+        let shade = crown.shade(clump.center.lerp(joint, 0.5)).max(0.55);
+        models.tube(&curve(joint, bend, clump.center, thick, 4), 5, shade);
+        for _ in 0..5 {
             let out = vec3(
                 random.between(-1.0, 1.0),
                 random.between(-1.0, 1.0),
-                random.between(-0.5, 0.9),
+                random.between(-0.8, 0.9),
             )
             .normalize_or(Vec3::Z);
-            let end = clump.center + out * clump.radius * 0.85;
-            let thin = (crown.trunk * 0.09, crown.trunk * 0.03);
-            let middle = clump.center.lerp(end, 0.5) + Vec3::Z * 0.04;
-            models.tube(&curve(clump.center, middle, end, thin, 2), 3, shade);
+            let end = clump.center + out * clump.radius * 0.9;
+            let thin = (crown.trunk * 0.055, crown.trunk * 0.014);
+            let middle = clump.center.lerp(end, 0.55) + Vec3::Z * random.between(0.0, 0.09);
+            models.tube(&curve(clump.center, middle, end, thin, 3), 3, shade);
         }
     }
 }
@@ -274,10 +187,10 @@ fn foliage(
 ) {
     let (cards, size) = match detail {
         Detail::Near => (crown.cards, 1.0),
-        Detail::Reduced => (crown.cards * 3 / 10, 1.7),
-        Detail::Middle => (crown.cards / 8, 2.4),
-        Detail::Coarse => (crown.cards / 16, 3.0),
-        Detail::Blob => (8, 4.6),
+        Detail::Reduced => (crown.cards / 5, 2.1),
+        Detail::Middle => (crown.cards / 14, 3.3),
+        Detail::Coarse => (crown.cards / 30, 4.4),
+        Detail::Blob => (8, 7.0),
     };
     let weights: f32 = clumps.iter().map(|clump| clump.radius.powi(2)).sum();
     let mut owed = 0.0;
@@ -301,7 +214,9 @@ fn foliage(
                     * reach;
             let half = crown.card * size * random.between(0.75, 1.2);
             let highest = ASPECT - half * 0.55;
-            let position = position.with_z(position.z.min(highest));
+            let hangs = index % 9 == 4 && clump.center.z < crown.middle;
+            let drop = if hangs { clump.radius * 0.4 } else { 0.0 };
+            let position = position.with_z((position.z - drop).min(highest));
             card(
                 models,
                 crown,
@@ -328,6 +243,38 @@ fn prop_roots(models: &mut Models, detail: Detail, random: &mut Random) {
     }
 }
 
+fn blossoms(models: &mut Models, crown: &Crown, clumps: &[Clump], detail: Detail, seed: u64) {
+    let mut random = Random::new(seed ^ 0xB10);
+    let (share, size) = match detail {
+        Detail::Near => (14, 1.0),
+        Detail::Reduced => (4, 1.8),
+        Detail::Middle => (2, 2.6),
+        Detail::Coarse | Detail::Blob => (1, 3.4),
+    };
+    for clump in clumps
+        .iter()
+        .filter(|clump| clump.center.z > crown.middle * 0.98)
+    {
+        for _ in 0..share {
+            let angle = random.between(0.0, TAU);
+            let reach = random.between(0.1, 1.0) * clump.radius;
+            let position = clump.center
+                + vec3(
+                    angle.cos() * reach,
+                    angle.sin() * reach,
+                    clump.radius * random.between(0.2, 0.55),
+                );
+            let half = crown.card * 0.55 * size;
+            let position = position.with_z(position.z.min(ASPECT - half * 0.55));
+            let first = models.vertices.len();
+            card(models, crown, clump, position, half, false, &mut random);
+            for vertex in &mut models.vertices[first..] {
+                vertex.place[3] = BLOOM;
+            }
+        }
+    }
+}
+
 pub fn broadleaf(models: &mut Models, species: Species, variant: u64, detail: Detail) {
     let crown = Crown::of(species);
     let mut random = Random::new(species as u64 * 97 + variant * 1009 + 7);
@@ -339,10 +286,16 @@ pub fn broadleaf(models: &mut Models, species: Species, variant: u64, detail: De
     };
     if detail != Detail::Blob {
         let knee = trunk(models, &crown, &mut random, sides);
+        if matches!(detail, Detail::Near | Detail::Reduced) {
+            surface_roots(models, &crown, &mut random, sides.min(5));
+        }
         branches(models, &crown, &clumps, knee, detail, &mut random);
     }
     if species == Species::Mangrove && matches!(detail, Detail::Near | Detail::Reduced) {
         prop_roots(models, detail, &mut random);
     }
     foliage(models, &crown, &clumps, detail, &mut random);
+    if species == Species::Flamboyant && variant % 2 == 1 {
+        blossoms(models, &crown, &clumps, detail, variant);
+    }
 }

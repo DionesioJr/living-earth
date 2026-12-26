@@ -1,24 +1,28 @@
 mod broadleaf;
+mod crown;
 mod draw;
 mod impostors;
 mod library;
 mod mesh;
 mod palm;
 mod random;
-mod textures;
+pub(super) mod textures;
 
 use bytemuck::{Pod, Zeroable};
 use earth_core::vegetation::{TreeBlock, TreeGroup, TreeInstance};
 use glam::{DVec3, Vec3};
 
 pub use self::draw::TreeView;
+pub(super) use self::draw::is_in_view;
 use self::library::Library;
 use self::mesh::ModelVertex;
 pub use self::textures::CREDIT;
 use self::textures::Textures;
+use super::ground_plants::GroundPlantsLayer;
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
 
+const LIGHT: &str = include_str!("../shaders/vegetation_light.wgsl");
 const COMMON: &str = include_str!("../shaders/vegetation_common.wgsl");
 const MESH: &str = include_str!("../shaders/vegetation.wgsl");
 const IMPOSTOR: &str = include_str!("../shaders/vegetation_impostor.wgsl");
@@ -62,6 +66,7 @@ pub struct VegetationLayer {
     indices: wgpu::Buffer,
     materials: wgpu::BindGroup,
     settings: wgpu::Buffer,
+    plants: GroundPlantsLayer,
 }
 
 impl TreeCluster {
@@ -146,7 +151,7 @@ impl VegetationLayer {
             trees.clone(),
             cluster.clone(),
         ];
-        let mesh_source = [COMMON, MESH].join("\n");
+        let mesh_source = [LIGHT, COMMON, MESH].join("\n");
         let mesh = |factory: &PipelineFactory, surface| {
             factory.build_with(
                 PipelineSpec {
@@ -162,7 +167,7 @@ impl VegetationLayer {
         };
         let impostors = factory.build_with(
             PipelineSpec {
-                source: &[COMMON, IMPOSTOR].join("\n"),
+                source: &[LIGHT, COMMON, IMPOSTOR].join("\n"),
                 uses_tiles: false,
                 buffers: &[trees.clone(), cluster.clone()],
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
@@ -239,6 +244,7 @@ impl VegetationLayer {
             indices,
             materials,
             settings,
+            plants: GroundPlantsLayer::new(factory, gpu),
         }
     }
 }

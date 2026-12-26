@@ -7,7 +7,7 @@ const HALF_TURN: f32 = 3.14159265;
 const ASPECT: f32 = 2.2;
 const BOUND: f32 = 1.4;
 const VIEWS: u32 = 24u;
-const VARIANTS: u32 = 3u;
+const VARIANTS: u32 = 5u;
 const ELEVATIONS: vec3<f32> = vec3<f32>(0.09, 0.61, 1.31);
 
 struct VertexInput {
@@ -78,6 +78,8 @@ fn fragment_main(input: VertexOutput) -> Surface {
         }
     } else if leaf.a < 0.5 {
         discard;
+    } else if input.kind.x == 3u {
+        albedo = vec3<f32>(0.78, 0.07, 0.008) * (dot(leaf.rgb, vec3<f32>(0.3, 0.6, 0.1)) * 3.0 + 0.45);
     }
     var output: Surface;
     output.color = vec4<f32>(albedo, 1.0);

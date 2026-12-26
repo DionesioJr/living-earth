@@ -6,14 +6,15 @@ use crate::layers::vegetation::TreeCluster;
 use crate::renderer::Gpu;
 use crate::tile_stream::TileSource;
 
+pub const EVERY_TREE: VegetationDetail = VegetationDetail {
+    block_cells: 1,
+    widening: 1.0,
+    narrowest_crown_m: 4.0,
+    widest_crown_m: 16.0,
+};
 const REACHES_M: [f64; 3] = [1_200.0, 3_500.0, 9_000.0];
 const DETAILS: [VegetationDetail; 3] = [
-    VegetationDetail {
-        block_cells: 1,
-        widening: 1.0,
-        narrowest_crown_m: 4.0,
-        widest_crown_m: 16.0,
-    },
+    EVERY_TREE,
     VegetationDetail {
         block_cells: 3,
         widening: 1.8,

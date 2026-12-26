@@ -5,6 +5,7 @@ pub mod buildings;
 pub mod city_details;
 pub mod clouds;
 pub mod facades;
+pub mod ground_plants;
 pub mod orbits;
 pub mod remarkable;
 pub mod shadows;

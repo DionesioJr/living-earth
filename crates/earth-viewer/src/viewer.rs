@@ -46,6 +46,7 @@ use crate::layers::bodies::{
 use crate::layers::buildings::BuildingBlock;
 use crate::layers::clouds::CloudData;
 use crate::layers::facades::FacadeView;
+use crate::layers::ground_plants::{FARTHEST_PLANT_M, Meadow, MeadowFolders, PlantView};
 use crate::layers::orbits::LineVertex;
 use crate::layers::shadows::{self, ShadowScene};
 use crate::layers::snow::SnowData;
@@ -173,6 +174,7 @@ pub struct Viewer {
     airports: TileStream<AirportStore>,
     streets: TileStream<StreetStore>,
     vegetation: TileStream<VegetationStore>,
+    meadow: Meadow,
     world_names: WorldNames,
     known_places: KnownPlaces,
     search: PlaceSearch,
@@ -297,7 +299,14 @@ impl Viewer {
         let solids = SolidSource::open(&folders.regions, &details_folder)
             .map_err(|error| error.to_string())?;
         let sound = Sound::new(data, &folders.regions);
+        let meadow_folders = MeadowFolders {
+            regions: folders.regions.clone(),
+            details: details_folder.clone(),
+        };
         let loader = Loader::start(folders, store, water.atlas.clone());
+        let colors = loader.ground_color();
+        let meadow = Meadow::start(&meadow_folders, ground.clone(), colors, water.atlas.clone())
+            .map_err(|error| error.to_string())?;
         Ok(Self {
             camera,
             cursor: (0.0, 0.0),
@@ -341,6 +350,7 @@ impl Viewer {
             airports: TileStream::start(airports, ground.clone()),
             streets: TileStream::start(streets, ground.clone()),
             vegetation: TileStream::start(vegetation, ground),
+            meadow,
             world_names,
             search: PlaceSearch::start(folders_places, landmarks.clone()),
             known_places: KnownPlaces::start(landmarks),
@@ -540,7 +550,7 @@ impl Viewer {
             format::number(self.quality.reach() * 100.0, 0),
             format::number(self.quality.render_scale() * 100.0, 0),
             format::number(self.ground_plants().density, 1),
-            format::number(self.ground_plants().reach_m, 0),
+            format::number(self.ground_plants().reach * FARTHEST_PLANT_M, 0),
             self.drawn.len(),
             self.tiles.len(),
             format::number(triangles as f64 / 1.0e6, 1),
@@ -811,6 +821,16 @@ impl Viewer {
             reductions,
             graphics.trees && on_earth,
         );
+        let plants = self.ground_plants();
+        self.meadow.update(
+            pose.eye,
+            clearance,
+            plants.reach,
+            plants.density > 0.0 && on_earth,
+        );
+        if let Some(problem) = self.meadow.problem.take() {
+            self.problem = Some(problem);
+        }
         self.world_names.receive();
         self.known_places.receive();
         self.receive_search();
@@ -825,6 +845,7 @@ impl Viewer {
             + self.airports.pending()
             + self.streets.pending()
             + self.vegetation.pending()
+            + self.meadow.pending()
             + usize::from(self.world_names.is_loading())
             + usize::from(self.known_places.is_loading())
             + usize::from(self.search.is_loading())
@@ -894,12 +915,16 @@ impl Viewer {
             buildings: self.buildings.casters(pose.eye, range),
             city_details: self.city_details.casters(pose.eye, range),
             remarkable: self.remarkable.casters(pose.eye, range),
-            vegetation: settings::tree_casters(
-                &self.vegetation,
-                is_complete && graphics.trees,
-                pose.eye,
-                range,
-            ),
+            vegetation: {
+                let mut casters = settings::tree_casters(
+                    &self.vegetation,
+                    is_complete && graphics.trees,
+                    pose.eye,
+                    range,
+                );
+                casters.signature ^= self.meadow.signature();
+                casters
+            },
             height_above_ground_m: clearance,
             exaggeration: self.exaggeration,
             reach,
@@ -944,6 +969,11 @@ impl Viewer {
                 reach: facade_reach,
             },
             vegetation: self.vegetation.drawn().collect(),
+            plants: PlantView {
+                chunks: self.meadow.chunks(),
+                reach: plants.reach,
+                density: plants.density,
+            },
             bodies,
             overlays,
             lines: orbit_lines(&system, &pose),

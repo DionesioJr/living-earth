@@ -17,6 +17,7 @@ use crate::layers::buildings::{BuildingBlock, BuildingLayer};
 use crate::layers::city_details::{CityDetailsBlock, CityDetailsLayer};
 use crate::layers::clouds::{CloudFrame, CloudLayer, CloudScene, CloudShade};
 use crate::layers::facades::FacadeView;
+use crate::layers::ground_plants::PlantView;
 use crate::layers::orbits::{LineVertex, OrbitLayer};
 use crate::layers::remarkable::{RemarkableBlock, RemarkableLayer};
 use crate::layers::shadows::{self, ShadowLayer, ShadowMaps, ShadowScene};
@@ -117,6 +118,7 @@ pub struct Frame<'a> {
     pub city_details: Vec<&'a CityDetailsBlock>,
     pub remarkable: Vec<&'a RemarkableBlock>,
     pub vegetation: Vec<&'a TreeCluster>,
+    pub plants: PlantView<'a>,
     pub shadows: Option<ShadowScene<'a>>,
     pub bodies: Vec<BodyInstance>,
     pub overlays: Vec<BodyInstance>,
@@ -631,6 +633,7 @@ impl Renderer {
                 aspect,
                 render_scale: frame.render_scale,
                 exaggeration: frame.exaggeration,
+                plants: frame.plants,
             };
             self.vegetation
                 .draw(gpu, &mut pass, &trees, &frame.vegetation);

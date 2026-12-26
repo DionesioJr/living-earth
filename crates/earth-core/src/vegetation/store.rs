@@ -2,11 +2,13 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::{GRID_BYTES, GRID_CELLS, VegetationGrid};
+use super::{GRID_BYTES, GRID_CELLS, Paving, VegetationGrid};
+use crate::city_details::CityDetailsStore;
 use crate::data_file::{
     DataError, inflate_exact, open_layers, parse_metadata, read_optional, region_folders,
 };
 use crate::tile::TileId;
+use crate::vector_tiles::StreetStore;
 
 const PLANES: [&str; 3] = ["kind", "height_m", "height_source"];
 const PALMS_FILE: &str = "palms.json";
@@ -32,6 +34,8 @@ pub struct VegetationMetadata {
 pub struct VegetationStore {
     layers: Vec<(PathBuf, VegetationMetadata)>,
     palms: Vec<Palm>,
+    streets: StreetStore,
+    details: CityDetailsStore,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -91,7 +95,12 @@ impl VegetationStore {
             metadata.attribution = format!("{}; {}", metadata.attribution, file.attribution);
             palms.extend(file.palms);
         }
-        Ok(Self { layers, palms })
+        Ok(Self {
+            layers,
+            palms,
+            streets: StreetStore::open(regions)?,
+            details: CityDetailsStore::open(regions)?,
+        })
     }
 
     pub fn metadata(&self) -> impl Iterator<Item = &VegetationMetadata> {
@@ -128,6 +137,7 @@ impl VegetationStore {
                     kinds: vec![0; GRID_BYTES],
                     heights: vec![0; GRID_BYTES],
                     palms,
+                    paving: None,
                 }));
             };
             let mut kinds = inflate_exact(&compressed, GRID_BYTES * PLANES.len())
@@ -138,8 +148,18 @@ impl VegetationStore {
                 kinds,
                 heights,
                 palms,
+                paving: self.paving(tile)?,
             }));
         }
         Ok(None)
+    }
+
+    fn paving(&self, tile: TileId) -> Result<Option<Paving>, DataError> {
+        if !self.details.covers(tile) {
+            return Ok(None);
+        }
+        let details = self.details.load(tile)?;
+        let streets = self.streets.load(tile)?.streets;
+        Ok(Paving::build(tile, &details, &streets))
     }
 }

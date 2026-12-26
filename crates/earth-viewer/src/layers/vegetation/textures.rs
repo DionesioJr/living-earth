@@ -2,7 +2,7 @@ use earth_core::vegetation::Species;
 
 use crate::renderer::Gpu;
 
-pub const CREDIT: &str = "Folhas e cascas das árvores: Poly Haven e ambientCG (CC0)";
+pub const CREDIT: &str = "Plantas, folhas e cascas: Poly Haven e ambientCG (CC0); espécies e plantas pequenas ilustrativas";
 
 const LEAF_COLOR: &[u8] = include_bytes!("../../../../../assets/vegetation/leaves_color.png");
 const LEAF_NORMAL: &[u8] = include_bytes!("../../../../../assets/vegetation/leaves_normal.png");
@@ -104,7 +104,12 @@ fn mip_chain(layer: &[u8], keeps_coverage: bool) -> Vec<u8> {
     chain
 }
 
-fn upload(gpu: &Gpu, bytes: &[u8], format: wgpu::TextureFormat, cuts: bool) -> wgpu::TextureView {
+pub(in crate::layers) fn upload(
+    gpu: &Gpu,
+    bytes: &[u8],
+    format: wgpu::TextureFormat,
+    cuts: bool,
+) -> wgpu::TextureView {
     use wgpu::util::DeviceExt;
     let image = decode(bytes);
     let layer_bytes = (SIZE * SIZE * 4) as usize;

@@ -84,7 +84,7 @@ mod tests {
         let library = Library::build();
         for model in 0..MODELS {
             let counts = DETAILS.map(|detail| triangles(library.part(model, detail)));
-            assert!(counts[0] <= 6_000, "{model}: {counts:?}");
+            assert!(counts[0] <= 14_000, "{model}: {counts:?}");
             assert!(
                 counts.windows(2).all(|pair| pair[1] < pair[0]),
                 "{model}: {counts:?}"
@@ -104,7 +104,7 @@ mod tests {
                 .iter()
                 .filter(|vertex| vertex.place[3] == LEAF)
                 .count();
-            assert!(leaves / 12 >= 300, "{species:?}: {}", leaves / 12);
+            assert!(leaves / 6 >= 800, "{species:?}: {}", leaves / 12);
         }
     }
 
@@ -112,7 +112,7 @@ mod tests {
     fn all_models_fit_in_a_small_share_of_the_memory() {
         let models = Library::build().models;
         let bytes = size_of_val(&models.vertices[..]) + size_of_val(&models.indices[..]);
-        assert!(bytes < 32 << 20, "{bytes}");
+        assert!(bytes < 64 << 20, "{bytes}");
     }
 
     #[test]
@@ -130,6 +130,7 @@ mod tests {
                 .collect();
             assert_ne!(shapes[0], shapes[1]);
             assert_ne!(shapes[1], shapes[2]);
+            assert_ne!(shapes[3], shapes[4]);
         }
     }
 
