@@ -13,7 +13,8 @@
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
-| Nenhuma tarefa rodando | | | | |
+| Fachadas das casas em toda a região (item 53) | Ubuntu | `Earth house facades`, Sonnet médio | Iniciado | Alturas abertas, tipos de casa, juntar |
+| Postes e mobiliário das ruas (itens 46 e 51) | Ubuntu | `Earth street furniture`, Sonnet médio | Iniciado | Posição dos postes por rua primeiro, depois fiação, faixas, placas e lixeiras |
 
 ## Na tela
 
@@ -28,8 +29,9 @@
 | 52 | Física da água em qualquer lugar: ondas com relevo de verdade perto da câmera, e não só luz e sombra; água acima de 4 m de altitude, longe da maré, ainda acompanha o relevo do dado. Pedido em 25/12/2026 | **Pronto para começar** |
 | 49 | Conferir na janela a colisão da câmera: sensação ao andar e voar, escadas do cais, travessia das pontes a pé e custo. No mapa, arrastar sobre um prédio ainda sobe a câmera de uma vez (`camera/collision.rs`) | **Aguardando** o usuário experimentar |
 | 50 | Acabamento do casario do centro: marcar os outros prédios modernos das zonas preservadas, que hoje recebem fachada antiga; casar as cores dos sobrados casa a casa; letreiros e marquises; etapa no `city_standard.toml` (`pipelines/city_details/buildings_of_note_recife.py`) | **Pronto para começar** |
-| 51 | 111 postes ainda dentro da pista, em cruzamentos e canteiros estreitos, e postes fora do centro não conferidos (`pipelines/city_details/kerbs.py`) | **Pronto para começar** |
-| 46 | Mobiliário das ruas do Recife inteiro: postes, fiação, placas, faixas de pedestres, cones e lixeiras. Postes: 90.275 pontos da Prefeitura (os do centro já entram no item 44). Fiação: conferir se o campo `barrament0` liga um poste ao outro. Placas: o OpenStreetMap só tem 7, então procurar outra fonte, como as placas detectadas do Mapillary. Faixas de pedestres e lixeiras: OpenStreetMap e Prefeitura. Cones: nenhuma fonte conhecida tem posição, e desenhá-los seria ilustrativo. Pedido em 25/12/2026 | **Pronto para começar** |
+| 53 | Fachadas nas casas de Pernambuco como um todo, não só no centro, começando pelo bairro Desterro, em Abreu e Lima. Hoje só 30% dos 1.748.224 prédios da região têm altura na fonte, e sem altura não há fachada: no Desterro, nenhum dos 3.634. Fonte: alturas do Google Open Buildings 2.5D (CC BY 4.0), marcadas como estimadas. O interior do estado ainda não tem prédios no mapa. Pedido em 25/12/2026 | **Em andamento** |
+| 51 | Posição dos postes: o ponto da Prefeitura varia alguns metros (42% na pista desenhada, 5% dentro de prédios, sem desvio geral), e a correção poste a poste os deixou no meio da calçada. Tratar cada rua como um conjunto. Pedido em 25/12/2026 | **Em andamento** |
+| 46 | Mobiliário das ruas do Recife inteiro: postes, fiação, placas, faixas de pedestres, cones e lixeiras. Postes: 90.275 pontos da Prefeitura (os do centro já entram no item 44). Fiação: conferir se o campo `barrament0` liga um poste ao outro. Placas: o OpenStreetMap só tem 7, então procurar outra fonte, como as placas detectadas do Mapillary. Faixas de pedestres e lixeiras: OpenStreetMap e Prefeitura. Cones: nenhuma fonte conhecida tem posição, e desenhá-los seria ilustrativo. Pedido em 25/12/2026 | **Em andamento** |
 | 47 | Referência visual das ruas. O usuário autorizou em 25/12/2026 usar as fotos de `screenshot/coordinates` e consultar o Google Maps só para ver como o lugar é: imagem, textura, medida e posição do Google não entram no programa. Mapillary: comparar fotos reais de rua do Recife com o mapa, incluindo as árvores, e listar as diferenças. As fotos servem só para comparar e não entram no programa, decidido pelo usuário em 25/12/2026. A licença das fotos é CC BY-SA | **Aguardando** a chave gratuita de acesso do Mapillary, que exige conta do usuário |
 | 48 | Carros, veículos e pessoas | **Decidido não fazer agora**, pelo usuário em 25/12/2026 |
 | 43 | Levar as cidades que já existem ao padrão do Recife (`python pipelines/check_city.py`). João Pessoa deve altura dos prédios, relevo sem prédios, telhados, areia e aeroporto. Rio de Janeiro deve o mesmo e as faixas das ruas. Noronha deve altura dos prédios e relevo sem prédios. Pedido em 25/12/2026 | **Aguardando** o usuário pedir para começar |
