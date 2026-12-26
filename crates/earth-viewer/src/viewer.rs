@@ -61,6 +61,7 @@ use crate::renderer::{Environment, Frame, Gpu, Renderer};
 use crate::search::PlaceSearch;
 use crate::settings::file::Store;
 use crate::settings::{Names, Sea, Shadows};
+use crate::sound::{Listener, Sound, SoundSettings};
 use crate::tile_stream::TileStream;
 use crate::uploader::Uploader;
 use crate::walker::Motion;
@@ -141,6 +142,7 @@ pub struct Viewer {
     pub notice: Option<String>,
     pub clock: Clock,
     pub keys: Keys,
+    pub sound: Sound,
     viewport: Viewport,
     drag: Option<navigation::Drag>,
     uses_real_sun: bool,
@@ -292,6 +294,7 @@ impl Viewer {
         let catalog = store.catalog().clone();
         let solids = SolidSource::open(&folders.regions, &details_folder)
             .map_err(|error| error.to_string())?;
+        let sound = Sound::new(data, &folders.regions);
         let loader = Loader::start(folders, store, water.atlas.clone());
         Ok(Self {
             camera,
@@ -305,6 +308,7 @@ impl Viewer {
             notice: None,
             clock,
             keys: Keys::default(),
+            sound,
             viewport: Viewport::default(),
             drag: None,
             uses_real_sun: true,
@@ -436,6 +440,8 @@ impl Viewer {
             Action::ToggleSnow => self.shows_snow = !self.shows_snow,
             Action::TogglePhysicalSky => self.toggle_physical_sky(),
             Action::ToggleWaves => self.toggle_waves(),
+            Action::ToggleSound => self.toggle_sound(),
+            Action::CycleVolume => self.cycle_volume(),
             Action::ToggleCredits => self.shows_credits = !self.shows_credits,
             Action::ToggleUpscaling => self.toggle_upscaling(),
             Action::ToggleEarthTurning => self.turns_earth = !self.turns_earth,
@@ -661,6 +667,19 @@ impl Viewer {
         let clearance = (eye.height_m - floor).max(MIN_CLEARANCE_M);
 
         let environment = self.environment(&system, &pose);
+        self.sound.settings = SoundSettings::at(self.settings.current.sound_volume);
+        self.sound.hear(Listener {
+            latitude_deg: eye.latitude_deg,
+            longitude_deg: eye.longitude_deg,
+            altitude_m: if on_earth {
+                eye.height_m
+            } else {
+                f64::INFINITY
+            },
+            height_above_ground_m: clearance / self.exaggeration,
+            is_underwater: environment.is_underwater,
+            sun_elevation_deg: eye.up().dot(environment.sun_direction).asin().to_degrees(),
+        });
         let pixels_per_radian = renderer.pixels_per_radian();
         let earth_radius_pixels =
             Body::Earth.mean_radius_m() / pose.eye.length() * pixels_per_radian;

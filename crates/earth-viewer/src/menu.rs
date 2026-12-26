@@ -6,6 +6,7 @@ use crate::camera::{CameraMode, Sight};
 use crate::helicopter::TOUR_NAME;
 use crate::places::{Place, matches, search};
 use crate::search::RESULT_LIMIT;
+use crate::sound::SoundSettings;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MenuKind {
@@ -31,6 +32,8 @@ pub enum Action {
     ToggleSnow,
     TogglePhysicalSky,
     ToggleWaves,
+    ToggleSound,
+    CycleVolume,
     ToggleCredits,
     ToggleUpscaling,
     ToggleEarthTurning,
@@ -71,6 +74,7 @@ pub struct MenuState {
     pub shows_snow: bool,
     pub shows_physical_sky: bool,
     pub shows_waves: bool,
+    pub sound: SoundSettings,
     pub shows_credits: bool,
     pub turns_earth: bool,
     pub profile: &'static str,
@@ -241,6 +245,15 @@ fn main_items(state: &MenuState) -> Vec<MenuItem> {
             "Ondas e espuma (F6)",
             state.shows_waves,
             Action::ToggleWaves,
+        ),
+        switch(
+            "Som ambiente (F7)",
+            state.sound.enabled,
+            Action::ToggleSound,
+        ),
+        item(
+            &format!("Volume do som: {}% (F8 muda)", state.sound.percent()),
+            Action::CycleVolume,
         ),
         switch(
             "Céu físico (F5)",

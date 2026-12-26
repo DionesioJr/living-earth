@@ -1,7 +1,7 @@
 use crate::format;
 use crate::settings::{
-    Choice, Distance, Facades, Names, Overlay, Plants, Profile, RATE_LIMITS, RENDER_SCALES, Sea,
-    Settings, Shadows, TARGET_RATES, TEXT_SIZES,
+    Choice, Distance, Facades, Names, Overlay, Plants, Profile, RATE_LIMITS, RENDER_SCALES,
+    SOUND_VOLUMES, Sea, Settings, Shadows, TARGET_RATES, TEXT_SIZES,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +20,7 @@ pub enum Setting {
     Names,
     Overlay,
     TextSize,
+    Sound,
     RateLimit,
     Vsync,
 }
@@ -33,7 +34,7 @@ pub enum Line {
     Close,
 }
 
-pub const LINES: [Line; 24] = [
+pub const LINES: [Line; 26] = [
     Line::Heading("Perfil"),
     Line::Profiles,
     Line::Option(Setting::TargetRate),
@@ -55,6 +56,8 @@ pub const LINES: [Line; 24] = [
     Line::Option(Setting::TextSize),
     Line::Option(Setting::RateLimit),
     Line::Option(Setting::Vsync),
+    Line::Heading("Som"),
+    Line::Option(Setting::Sound),
     Line::Heading("Outros"),
     Line::Restore,
     Line::Close,
@@ -128,7 +131,7 @@ impl SettingsPanel {
     }
 }
 
-fn stepped_number(value: u32, allowed: &[u32], step: isize) -> u32 {
+pub fn stepped_number(value: u32, allowed: &[u32], step: isize) -> u32 {
     let position = allowed
         .iter()
         .position(|known| *known >= value)
@@ -149,6 +152,7 @@ impl Setting {
                 | Self::Names
                 | Self::Overlay
                 | Self::TextSize
+                | Self::Sound
                 | Self::RateLimit
                 | Self::Vsync
         )
@@ -170,6 +174,7 @@ impl Setting {
             Self::Names => "Nomes de lugares",
             Self::Overlay => "Informações na tela",
             Self::TextSize => "Tamanho do texto",
+            Self::Sound => "Som ambiente",
             Self::RateLimit => "Limite de FPS",
             Self::Vsync => "Sincronia vertical",
         }
@@ -225,6 +230,7 @@ impl Setting {
                 "Textos sobre o mapa. Ocultas deixa só o botão de configurações e os avisos."
             }
             Self::TextSize => "Aumenta ou diminui as letras da tela.",
+            Self::Sound => "Volume do mar, do vento, da chuva, dos pássaros e da cidade.",
             Self::RateLimit => {
                 "Máximo de quadros por segundo. Um limite menor esquenta e gasta menos o computador."
             }
@@ -257,6 +263,8 @@ impl Setting {
             Self::Names => settings.names.label().to_owned(),
             Self::Overlay => settings.overlay.label().to_owned(),
             Self::TextSize => format!("{}%", settings.text_size),
+            Self::Sound if settings.sound_volume == 0 => "desligado".to_owned(),
+            Self::Sound => format!("{}%", settings.sound_volume),
             Self::RateLimit if settings.rate_limit == 0 => "sem limite".to_owned(),
             Self::RateLimit => {
                 format!("{} FPS", format::number(f64::from(settings.rate_limit), 0))
@@ -308,6 +316,9 @@ impl Setting {
             Self::Overlay => settings.overlay = Overlay::stepped(settings.overlay, step),
             Self::TextSize => {
                 settings.text_size = stepped_number(settings.text_size, &TEXT_SIZES, step);
+            }
+            Self::Sound => {
+                settings.sound_volume = stepped_number(settings.sound_volume, &SOUND_VOLUMES, step);
             }
             Self::RateLimit => {
                 settings.rate_limit = stepped_number(settings.rate_limit, &RATE_LIMITS, step);

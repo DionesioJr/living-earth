@@ -22,6 +22,7 @@ mod renderer;
 mod search;
 mod settings;
 mod settings_panel;
+mod sound;
 mod streets;
 mod tile_stream;
 mod uploader;

@@ -109,9 +109,11 @@ fn the_command_line_wins_for_the_run_and_is_not_saved() {
     store.for_this_run(|settings| settings.apply(Profile::Performance));
     assert_eq!(store.current.profile(), Some(Profile::Performance));
     store.change(|settings| settings.text_size = 150);
+    store.change(|settings| settings.sound_volume = 0);
     let reread = Store::open(Some(folder.file()));
     assert_eq!(reread.current.profile(), Some(Profile::Maximum));
     assert_eq!(reread.current.text_size, 150);
+    assert_eq!(reread.current.sound_volume, 0);
 }
 
 #[test]

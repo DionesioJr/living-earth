@@ -1,0 +1,56 @@
+Gravações de som ambiente em assets/sounds. Licença de cada uma conferida na página do arquivo em 26/12/2026.
+Todas em domínio público (CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/).
+
+Edições feitas em todas: trecho escolhido, filtros, laço sem emenda, volume igualado e compressão OGG Vorbis.
+Arquivos do Freesound baixados na versão OGG de alta qualidade da própria página.
+
+surf_near.ogg
+  kyles, "waves beach medium1 close"
+  https://freesound.org/people/kyles/sounds/362066/
+
+surf_far.ogg
+  CHallSmith, "Surf Rumble, Distant, Constant, No Waves, LtRt"
+  https://freesound.org/people/CHallSmith/sounds/870558/
+
+water.ogg
+  TRP, "Water lapping gurgling under dock 05" (lago, sob um píer pequeno)
+  https://freesound.org/people/TRP/sounds/574869/
+
+wind_trees.ogg
+  TRP, "Wind bright trees med white noise slow variability Saint John 190928"
+  https://freesound.org/people/TRP/sounds/574550/
+
+wind_open.ogg
+  felix.blume, "Wind blowing in the bush on the top of Kitt Peak mountain"
+  https://freesound.org/people/felix.blume/sounds/135193/
+
+rain_light.ogg
+  jmbphilmes, "Rain light 2 (rural)" (Brasil)
+  https://freesound.org/people/jmbphilmes/sounds/200273/
+
+rain_heavy.ogg
+  TRP, "230405 Rain heavy, concrete, trees" (Toronto)
+  https://freesound.org/people/TRP/sounds/717843/
+
+birds_morning.ogg
+  marc.om, "Early Morning Birds at a Fazenda in Goiás, Brazil"
+  https://freesound.org/people/marc.om/sounds/426276/
+
+night.ogg
+  felix.blume, "Night Frogs and Crickets, Rorota Trail, French Guiana"
+  https://freesound.org/people/felix.blume/sounds/868987/
+
+city.ogg (cortado acima de 700 Hz, para que nenhuma voz seja reconhecível)
+  HECKFRICKER, "City Ambience, Night" (Vancouver)
+  https://freesound.org/people/HECKFRICKER/sounds/723696/
+
+kiskadee.ogg (bem-te-vi, Pitangus sulphuratus: chamados recortados e espaçados)
+  Observações do iNaturalist em Salvador, BA, sons marcados como CC0
+  https://www.inaturalist.org/observations/388892764 (som 2107896)
+  https://www.inaturalist.org/observations/392188240 (som 2123410)
+  https://www.inaturalist.org/observations/393965302 (som 2131756)
+  https://www.inaturalist.org/observations/351968783 (som 1874996)
+
+thrush.ogg (sabiá-laranjeira, Turdus rufiventris, gravado em Curitiba, PR)
+  Icoeng, "Turdus rufiventris brasilian.ogg"
+  https://commons.wikimedia.org/wiki/File:Turdus_rufiventris_brasilian.ogg

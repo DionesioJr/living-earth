@@ -13,6 +13,7 @@ pub mod places;
 pub mod remarkable;
 pub mod search;
 pub mod solar;
+pub mod soundscape;
 pub mod stars;
 pub mod streets;
 pub mod terrain;

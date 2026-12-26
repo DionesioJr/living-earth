@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use super::{Choice, Profile, RATE_LIMITS, RENDER_SCALES, Settings, TARGET_RATES, TEXT_SIZES};
+use super::{
+    Choice, Profile, RATE_LIMITS, RENDER_SCALES, SOUND_VOLUMES, Settings, TARGET_RATES, TEXT_SIZES,
+};
 
 const FILE_NAME: &str = "settings.json";
 const DAMAGED_NAME: &str = "settings.damaged.json";
@@ -162,6 +164,7 @@ fn fields(settings: &Settings) -> Map<String, Value> {
         ("names", settings.names.key().into()),
         ("on_screen_information", settings.overlay.key().into()),
         ("text_size", settings.text_size.into()),
+        ("sound_volume", settings.sound_volume.into()),
         ("fps_limit", settings.rate_limit.into()),
         ("vsync", settings.vsync.into()),
         ("suggestion_dismissed", settings.suggestion_dismissed.into()),
@@ -191,6 +194,7 @@ fn set(settings: &mut Settings, name: &str, value: &Value) {
         "names" => choice(&mut settings.names, value),
         "on_screen_information" => choice(&mut settings.overlay, value),
         "text_size" => one_of(&mut settings.text_size, value, &TEXT_SIZES),
+        "sound_volume" => one_of(&mut settings.sound_volume, value, &SOUND_VOLUMES),
         "fps_limit" => one_of(&mut settings.rate_limit, value, &RATE_LIMITS),
         "vsync" => flag(&mut settings.vsync, value),
         "suggestion_dismissed" => flag(&mut settings.suggestion_dismissed, value),

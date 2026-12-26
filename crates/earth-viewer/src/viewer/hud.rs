@@ -631,6 +631,7 @@ impl Viewer {
         if self.settings.current.graphics.shadows != Shadows::Off {
             credits.push(SHADOW_CREDIT.to_owned());
         }
+        credits.push(crate::sound::CREDIT.to_owned());
         merged_credits(&credits)
     }
 

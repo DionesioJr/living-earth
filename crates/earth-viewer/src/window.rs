@@ -65,7 +65,8 @@ struct App {
     failure: Option<String>,
 }
 
-pub fn run(viewer: Viewer) -> Result<(), String> {
+pub fn run(mut viewer: Viewer) -> Result<(), String> {
+    viewer.sound.start();
     let event_loop =
         EventLoop::new().map_err(|e| format!("Não foi possível abrir a janela: {e}"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
@@ -327,6 +328,8 @@ impl App {
             Key::Named(NamedKey::F4) => viewer.perform(Action::ToggleFacades),
             Key::Named(NamedKey::F5) => viewer.perform(Action::TogglePhysicalSky),
             Key::Named(NamedKey::F6) => viewer.perform(Action::ToggleWaves),
+            Key::Named(NamedKey::F7) => viewer.perform(Action::ToggleSound),
+            Key::Named(NamedKey::F8) => viewer.perform(Action::CycleVolume),
             Key::Character(key) => match key.to_lowercase().as_str() {
                 "b" => viewer.perform(Action::ToggleBuildings),
                 "c" => viewer.cycle_mode(),
@@ -388,22 +391,6 @@ impl App {
             _ => {}
         }
     }
-
-    fn measure_rate(&mut self, frame_seconds: f64) {
-        if frame_seconds >= IDLE_FRAME_INTERVAL.as_secs_f64() && self.viewer.is_idle() {
-            self.rate_started = Instant::now();
-            self.rate_frames = 0;
-            return;
-        }
-        self.rate_frames += 1;
-        let elapsed = self.rate_started.elapsed().as_secs_f64();
-        if elapsed >= RATE_WINDOW_SECONDS {
-            self.viewer
-                .observe_rate(f64::from(self.rate_frames) / elapsed);
-            self.rate_started = Instant::now();
-            self.rate_frames = 0;
-        }
-    }
 }
 
 impl ApplicationHandler for App {
@@ -457,7 +444,9 @@ impl ApplicationHandler for App {
                 MouseScrollDelta::LineDelta(_, lines) => f64::from(lines),
                 MouseScrollDelta::PixelDelta(position) => position.y / PIXELS_PER_NOTCH,
             }),
+            WindowEvent::Focused(true) => self.viewer.sound.focus(true),
             WindowEvent::Focused(false) => {
+                self.viewer.sound.focus(false);
                 self.viewer.keys = Keys::default();
                 self.viewer.end_drag(false);
                 self.dragging = None;

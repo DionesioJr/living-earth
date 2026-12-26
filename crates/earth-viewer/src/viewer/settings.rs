@@ -6,8 +6,12 @@ use crate::layers::vegetation::TreeCluster;
 use crate::menu::{Menu, MenuKind, MenuState};
 use crate::quality::{Quality, Wanted};
 use crate::settings::file::Store;
-use crate::settings::{Distance, Facades, GroundPlants, Names, Profile, Sea, Settings, Shadows};
-use crate::settings_panel::{Hit, Key, LINES, Line, Setting, SettingsPanel};
+use crate::settings::{
+    DEFAULT_SOUND_VOLUME, Distance, Facades, GroundPlants, Names, Profile, SOUND_VOLUMES, Sea,
+    Settings, Shadows,
+};
+use crate::settings_panel::{Hit, Key, LINES, Line, Setting, SettingsPanel, stepped_number};
+use crate::sound::SoundSettings;
 use crate::tile_stream::TileStream;
 use crate::tile_stream::casters::Casters;
 
@@ -126,6 +130,7 @@ impl Viewer {
             shows_snow: self.shows_snow,
             shows_physical_sky: self.settings.current.graphics.physical_sky,
             shows_waves: self.settings.current.graphics.sea == Sea::Complete,
+            sound: SoundSettings::at(self.settings.current.sound_volume),
             shows_credits: self.shows_credits,
             turns_earth: self.turns_earth,
             profile: self.settings.current.profile_name(),
@@ -272,6 +277,21 @@ impl Viewer {
             } else {
                 Sea::Complete
             };
+        });
+    }
+
+    pub(super) fn toggle_sound(&mut self) {
+        self.settings.change(|settings| {
+            settings.sound_volume = match settings.sound_volume {
+                0 => DEFAULT_SOUND_VOLUME,
+                _ => 0,
+            };
+        });
+    }
+
+    pub(super) fn cycle_volume(&mut self) {
+        self.settings.change(|settings| {
+            settings.sound_volume = stepped_number(settings.sound_volume, &SOUND_VOLUMES[1..], 1);
         });
     }
 

@@ -100,6 +100,8 @@ choice!(Overlay {
 pub const RENDER_SCALES: [u32; 6] = [50, 59, 67, 77, 85, 100];
 pub const TARGET_RATES: [u32; 4] = [24, 30, 45, 60];
 pub const TEXT_SIZES: [u32; 4] = [90, 100, 125, 150];
+pub const SOUND_VOLUMES: [u32; 5] = [0, 15, 35, 60, 100];
+pub const DEFAULT_SOUND_VOLUME: u32 = 35;
 pub const RATE_LIMITS: [u32; 5] = [0, 30, 45, 60, 120];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,6 +128,7 @@ pub struct Settings {
     pub names: Names,
     pub overlay: Overlay,
     pub text_size: u32,
+    pub sound_volume: u32,
     pub rate_limit: u32,
     pub vsync: bool,
     pub suggestion_dismissed: bool,
@@ -235,6 +238,7 @@ impl Default for Settings {
             names: Names::All,
             overlay: Overlay::Complete,
             text_size: 100,
+            sound_volume: DEFAULT_SOUND_VOLUME,
             rate_limit: 0,
             vsync: true,
             suggestion_dismissed: false,
@@ -287,6 +291,7 @@ mod tests {
         let settings = Settings {
             names: Names::Off,
             text_size: 150,
+            sound_volume: DEFAULT_SOUND_VOLUME,
             vsync: false,
             ..Settings::default()
         };
