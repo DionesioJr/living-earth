@@ -103,7 +103,12 @@ impl Offscreen {
         viewer.cursor = (width / 2.0, height / 2.0);
         let started = Instant::now();
         let mut settled = 0;
-        while settled < SETTLED_FRAMES {
+        let mut restarted = false;
+        while settled < SETTLED_FRAMES || !restarted || !self.renderer.clouds_converged() {
+            if settled == SETTLED_FRAMES && !restarted {
+                self.renderer.restart_clouds();
+                restarted = true;
+            }
             if started.elapsed() > LOAD_TIMEOUT {
                 return Err("O relevo demorou demais para carregar".to_owned());
             }

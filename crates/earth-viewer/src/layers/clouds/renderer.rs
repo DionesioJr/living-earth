@@ -1,21 +1,20 @@
-use bytemuck::Zeroable;
 use earth_core::geodesy::Geodetic;
 use glam::{DVec3, Vec4};
 
 use super::CloudFrame;
 use super::gpu::Textures;
+use super::history::{Camera, History};
 use super::pipelines::{
-    DEPTH, IMAGE_FORMAT, UNIFORM, entry, field_entries, image_view, layout, load_pass, module,
-    screen_pipeline, texture_entry,
+    DEPTH, DISTANCE_FORMAT, IMAGE_FORMAT, UNIFORM, entry, field_entries, layout, module,
+    screen_pipeline, target_pass, texture_entry,
 };
-use super::shade::{CloudShade, SHADE_SIZE};
-use super::uniform::{self, ShadeUniform, Uniform};
+use super::shade::CloudShade;
+use super::shadow_pass::{Anchor, ShadowPass};
+use super::uniform::{self, Uniform};
 use crate::layers::PipelineFactory;
 use crate::layers::sky::SkyLuts;
 use crate::renderer::Gpu;
 
-const SHADE_KEPT_S: f64 = 2.0;
-const SAME_SUN: f64 = 0.999_999;
 const NEAR_BOUNDS_DEG: f64 = 5.0;
 const SPACE_ABOVE_M: f64 = 100_000.0;
 
@@ -25,27 +24,16 @@ pub struct CloudScene {
     pub sea_level: f64,
     pub sea: f64,
     pub near: f64,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct Shaded {
-    eye: DVec3,
-    seconds: f64,
-    sun: DVec3,
-    exaggeration: f64,
-}
-
-impl Shaded {
-    fn still_holds(&self, other: &Self) -> bool {
-        self.eye == other.eye
-            && self.exaggeration == other.exaggeration
-            && (self.seconds - other.seconds).abs() < SHADE_KEPT_S
-            && self.sun.dot(other.sun) > SAME_SUN
-    }
+    pub view: [Vec4; 3],
 }
 
 struct Ready {
-    shrink: u32,
+    encoded: Uniform,
+    camera: Camera,
+    near: f64,
+    sea_level: f64,
+    sea: f64,
+    height: f64,
 }
 
 pub struct CloudLayer {
@@ -54,16 +42,14 @@ pub struct CloudLayer {
     shade_layout: wgpu::BindGroupLayout,
     composite_layout: wgpu::BindGroupLayout,
     march: wgpu::RenderPipeline,
-    shade: wgpu::ComputePipeline,
     composite: wgpu::RenderPipeline,
-    empty: wgpu::BindGroup,
     uniform: wgpu::Buffer,
     composite_uniform: wgpu::Buffer,
     globals_buffer: wgpu::Buffer,
     textures: Option<Textures>,
-    image: Option<((u32, u32), wgpu::TextureView)>,
+    history: History,
+    shadow: ShadowPass,
     ready: Option<Ready>,
-    shaded: Option<Shaded>,
 }
 
 impl CloudLayer {
@@ -109,6 +95,7 @@ impl CloudLayer {
 
         let globals_source = include_str!("../../shaders/globals.wgsl");
         let field = include_str!("../../shaders/clouds_field.wgsl");
+        let layers = include_str!("../../shaders/clouds_layers.wgsl");
         let march_module = module(
             device,
             &[
@@ -116,6 +103,8 @@ impl CloudLayer {
                 include_str!("../../shaders/atmosphere.wgsl"),
                 include_str!("../../shaders/sky_view.wgsl"),
                 field,
+                layers,
+                include_str!("../../shaders/clouds_light.wgsl"),
                 include_str!("../../shaders/clouds_march.wgsl"),
             ],
         );
@@ -123,7 +112,7 @@ impl CloudLayer {
             device,
             &[Some(&globals_layout), Some(&field_layout)],
             &march_module,
-            IMAGE_FORMAT.into(),
+            &[IMAGE_FORMAT.into(), DISTANCE_FORMAT.into()],
         );
         let composite_module = module(
             device,
@@ -137,37 +126,23 @@ impl CloudLayer {
             device,
             &[Some(&composite_layout)],
             &composite_module,
-            wgpu::ColorTargetState {
+            &[wgpu::ColorTargetState {
                 format: factory.format,
                 blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
-            },
+            }],
         );
 
-        let empty_layout = layout(device, &[]);
-        let shade_pipeline_layout =
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("cloud shade"),
-                bind_group_layouts: &[Some(&empty_layout), Some(&shade_layout)],
-                immediate_size: 0,
-            });
-        let shade_module = module(
+        let shadow = ShadowPass::new(
             device,
-            &[field, include_str!("../../shaders/clouds_shadow_map.wgsl")],
+            &shade_layout,
+            &[
+                field,
+                layers,
+                include_str!("../../shaders/clouds_above.wgsl"),
+                include_str!("../../shaders/clouds_shadow_map.wgsl"),
+            ],
         );
-        let shade = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("cloud shade"),
-            layout: Some(&shade_pipeline_layout),
-            module: &shade_module,
-            entry_point: Some("shade_main"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        let empty = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("cloud shade"),
-            layout: &empty_layout,
-            entries: &[],
-        });
         let buffer = |size: usize| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("clouds"),
@@ -182,17 +157,23 @@ impl CloudLayer {
             shade_layout,
             composite_layout,
             march,
-            shade,
             composite,
-            empty,
             uniform: buffer(size_of::<Uniform>()),
-            composite_uniform: buffer(size_of::<[f32; 8]>()),
+            composite_uniform: buffer(size_of::<[f32; 4]>()),
             globals_buffer: globals_buffer.clone(),
             textures: None,
-            image: None,
+            history: History::new(device),
+            shadow,
             ready: None,
-            shaded: None,
         }
+    }
+
+    pub fn is_converged(&self) -> bool {
+        self.ready.is_none() || self.history.is_converged()
+    }
+
+    pub fn restart(&mut self) {
+        self.history.restart();
     }
 
     pub fn prepare(
@@ -205,14 +186,13 @@ impl CloudLayer {
     ) {
         self.ready = None;
         let Some(frame) = frame else {
-            let off = ShadeUniform::zeroed();
-            gpu.queue
-                .write_buffer(&shade.uniform, 0, bytemuck::bytes_of(&off));
+            self.shadow.clear(gpu, shade);
+            self.history.restart();
             return;
         };
         let textures = self
             .textures
-            .get_or_insert_with(|| Textures::new(gpu, frame.sky));
+            .get_or_insert_with(|| Textures::new(gpu, &frame.sky.noises));
         textures.load(gpu, frame.sky, [frame.moment.first, frame.moment.second]);
 
         let place = Geodetic::from_ecef(frame.eye);
@@ -257,47 +237,38 @@ impl CloudLayer {
             shade: shading,
             flow: [Vec4::ZERO; 3],
             shift: [Vec4::ZERO; 6],
+            frame: Vec4::ZERO,
+            image: Vec4::ZERO,
         };
         encoded.drift(frame.seconds);
-        gpu.queue
-            .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&encoded));
-        gpu.queue
-            .write_buffer(&shade.uniform, 0, bytemuck::bytes_of(&shading));
-        let composite = [
-            encoded.quality.w,
-            scene.near as f32,
-            scene.sea_level as f32,
-            scene.sea as f32,
-            place.height_m as f32,
-            0.0,
-            0.0,
-            0.0,
-        ];
-        gpu.queue
-            .write_buffer(&self.composite_uniform, 0, bytemuck::cast_slice(&composite));
 
         let group = self.field_group(
             gpu,
             &self.shade_layout,
-            wgpu::BindingResource::TextureView(&shade.view),
+            &self.shadow.uniform,
+            wgpu::BindingResource::TextureView(&self.shadow.scratch_view),
         );
-        let wanted = Shaded {
+        let wanted = Anchor {
             eye: frame.eye,
             seconds: frame.seconds,
             sun: scene.sun,
             exaggeration: frame.exaggeration,
+            shade: shading,
         };
-        let is_current = self.shaded.is_some_and(|done| done.still_holds(&wanted));
-        if shading.up.w > 0.0 && !is_current {
-            self.shaded = Some(wanted);
-            let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&self.shade);
-            pass.set_bind_group(0, &self.empty, &[]);
-            pass.set_bind_group(1, &group, &[]);
-            pass.dispatch_workgroups(SHADE_SIZE / 8, SHADE_SIZE / 8, 1);
-        }
+        self.shadow
+            .prepare(gpu, encoder, shade, (wanted, encoded), &group);
         self.ready = Some(Ready {
-            shrink: encoded.quality.w as u32,
+            encoded,
+            camera: Camera {
+                eye: frame.eye,
+                view: scene.view,
+                seconds: frame.seconds,
+                look: frame.detail as u64,
+            },
+            near: scene.near,
+            sea_level: scene.sea_level,
+            sea: scene.sea,
+            height: place.height_m,
         });
     }
 
@@ -305,12 +276,13 @@ impl CloudLayer {
         &self,
         gpu: &Gpu,
         layout: &wgpu::BindGroupLayout,
+        uniform: &wgpu::Buffer,
         last: wgpu::BindingResource,
     ) -> wgpu::BindGroup {
         let textures = self.textures.as_ref().expect("textures are loaded first");
         let mut entries = vec![wgpu::BindGroupEntry {
             binding: 0,
-            resource: self.uniform.as_entire_binding(),
+            resource: uniform.as_entire_binding(),
         }];
         let views = textures.step_views.iter().chain(&textures.noise_views);
         entries.extend(views.enumerate().map(|(index, view)| wgpu::BindGroupEntry {
@@ -321,6 +293,14 @@ impl CloudLayer {
             binding: 10,
             resource: wgpu::BindingResource::Sampler(&textures.sampler),
         });
+        if matches!(last, wgpu::BindingResource::TextureView(_))
+            && std::ptr::eq(layout, &self.field_layout)
+        {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 12,
+                resource: wgpu::BindingResource::TextureView(&textures.blue_view),
+            });
+        }
         entries.push(wgpu::BindGroupEntry {
             binding: 11,
             resource: last,
@@ -344,21 +324,38 @@ impl CloudLayer {
         let Some(ready) = &self.ready else {
             return;
         };
-        let shrink = ready.shrink.max(1);
+        let shrink = ready.encoded.quality.w.max(1.0) as u32;
         let size = (width.div_ceil(shrink), height.div_ceil(shrink));
-        let image = match self.image.take() {
-            Some((known, view)) if known == size => view,
-            _ => image_view(gpu, size),
-        };
+        self.history.prepare(gpu, ready.camera, size);
+        let [offset_x, offset_y] = self.history.offset();
+        let mut encoded = ready.encoded;
+        encoded.frame = Vec4::new(
+            offset_x as f32,
+            offset_y as f32,
+            self.history.sample() as f32,
+            0.0,
+        );
+        encoded.image = Vec4::new(size.0 as f32, size.1 as f32, 0.0, 0.0);
+        gpu.queue
+            .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&encoded));
+        let composite = [
+            ready.near as f32,
+            ready.sea_level as f32,
+            ready.sea as f32,
+            ready.height as f32,
+        ];
+        gpu.queue
+            .write_buffer(&self.composite_uniform, 0, bytemuck::cast_slice(&composite));
         let field = self.field_group(
             gpu,
             &self.field_layout,
+            &self.uniform,
             wgpu::BindingResource::TextureView(depth),
         );
-        {
-            let mut pass = load_pass(
+        if let Some(marched) = self.history.marched() {
+            let mut pass = target_pass(
                 encoder,
-                &image,
+                &marched,
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             );
             pass.set_pipeline(&self.march);
@@ -366,6 +363,10 @@ impl CloudLayer {
             pass.set_bind_group(1, &field, &[]);
             pass.draw(0..3, 0..1);
         }
+        self.history.resolve(gpu, encoder);
+        let Some(image) = self.history.image() else {
+            return;
+        };
         let mut entries = vec![
             wgpu::BindGroupEntry {
                 binding: 0,
@@ -373,7 +374,7 @@ impl CloudLayer {
             },
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::TextureView(&image),
+                resource: wgpu::BindingResource::TextureView(image),
             },
             wgpu::BindGroupEntry {
                 binding: 2,
@@ -390,12 +391,9 @@ impl CloudLayer {
             layout: &self.composite_layout,
             entries: &entries,
         });
-        {
-            let mut pass = load_pass(encoder, target, wgpu::LoadOp::Load);
-            pass.set_pipeline(&self.composite);
-            pass.set_bind_group(0, &group, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        self.image = Some((size, image));
+        let mut pass = target_pass(encoder, &[target], wgpu::LoadOp::Load);
+        pass.set_pipeline(&self.composite);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
     }
 }

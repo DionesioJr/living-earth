@@ -2,10 +2,29 @@ use bytemuck::Zeroable;
 
 use super::uniform::ShadeUniform;
 
-pub const SHADE_SIZE: u32 = 1024;
+pub const SHADE_SIZE: u32 = 768;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+pub fn map(device: &wgpu::Device, usage: wgpu::TextureUsages) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("cloud shade"),
+        size: wgpu::Extent3d {
+            width: SHADE_SIZE,
+            height: SHADE_SIZE,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        texture_binding_view_dimension: None,
+        format: FORMAT,
+        usage,
+        view_formats: &[],
+    })
+}
+
 pub struct CloudShade {
+    pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     pub uniform: wgpu::Buffer,
     sampler: wgpu::Sampler,
@@ -13,23 +32,11 @@ pub struct CloudShade {
 
 impl CloudShade {
     pub fn new(device: &wgpu::Device) -> Self {
-        let view = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("cloud shade"),
-                size: wgpu::Extent3d {
-                    width: SHADE_SIZE,
-                    height: SHADE_SIZE,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                texture_binding_view_dimension: None,
-                format: FORMAT,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&Default::default());
+        let texture = map(
+            device,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        let view = texture.create_view(&Default::default());
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("cloud shade"),
             size: size_of_val(&ShadeUniform::zeroed()) as u64,
@@ -43,6 +50,7 @@ impl CloudShade {
             ..Default::default()
         });
         Self {
+            texture,
             view,
             uniform,
             sampler,

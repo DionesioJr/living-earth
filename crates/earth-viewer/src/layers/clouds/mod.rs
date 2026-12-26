@@ -1,11 +1,15 @@
+#[cfg(test)]
+mod coverage;
 mod gpu;
 mod ground;
+mod history;
 mod maps;
 mod noise;
 mod patterns;
 mod pipelines;
 mod renderer;
 mod shade;
+mod shadow_pass;
 mod status;
 mod uniform;
 
@@ -20,7 +24,7 @@ use glam::DVec3;
 pub use renderer::{CloudLayer, CloudScene};
 pub use shade::CloudShade;
 
-pub const CREDIT: &str = "Nuvens em volume: ruído adaptado de TileableVolumeNoise (MIT, Sébastien Hillaire), método de Schneider e Hillaire";
+pub const CREDIT: &str = "Nuvens em volume: ruído adaptado de TileableVolumeNoise (MIT, Sébastien Hillaire), método de Schneider e Hillaire; ruído azul de Christoph Peters (CC0)";
 
 const FOLDER_VARIABLE: &str = "EARTH_CLOUDS";
 const PLACEMENT_SIDE: usize = 1024;
@@ -36,13 +40,28 @@ pub enum CloudDetail {
     Complete,
 }
 
-struct Sky {
-    forecast: CloudForecast,
-    ground: Vec<f64>,
+struct Noises {
     placement: Vec<[u8; 4]>,
     sheets: Vec<[u8; 4]>,
     billows: Vec<[u8; 4]>,
     erosion: Vec<[u8; 4]>,
+}
+
+struct Sky {
+    forecast: CloudForecast,
+    ground: Vec<f64>,
+    noises: Noises,
+}
+
+impl Noises {
+    fn generate() -> Self {
+        Self {
+            placement: patterns::placement(PLACEMENT_SIDE),
+            sheets: patterns::sheets(PLACEMENT_SIDE),
+            billows: noise::billow_volume(BILLOW_SIDE),
+            erosion: noise::erosion_volume(EROSION_SIDE),
+        }
+    }
 }
 
 pub struct CloudData {
@@ -85,10 +104,7 @@ impl Sky {
         Ok(Some(Box::new(Self {
             forecast,
             ground,
-            placement: patterns::placement(PLACEMENT_SIDE),
-            sheets: patterns::sheets(PLACEMENT_SIDE),
-            billows: noise::billow_volume(BILLOW_SIDE),
-            erosion: noise::erosion_volume(EROSION_SIDE),
+            noises: Noises::generate(),
         })))
     }
 }
@@ -155,7 +171,8 @@ impl CloudData {
             return None;
         }
         let Some(sky) = self.sky.as_deref() else {
-            let text = "Nuvens: sem previsão salva, rode pipelines/weather/clouds.py".to_owned();
+            let text = "Nuvens: sem previsão salva. Baixe com: uv run pipelines/weather/update.py"
+                .to_owned();
             return Some((text, true));
         };
         Some(status::text(&sky.forecast, now, latitude, longitude))

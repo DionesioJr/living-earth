@@ -1,9 +1,14 @@
 use std::path::PathBuf;
 
 use earth_core::weather::clouds::{Column, Layer};
+use glam::{DVec3, Vec4};
+
+use super::gpu;
+use super::history::{Camera, Motion};
 
 use super::maps::texel;
 use super::patterns;
+use super::shadow_pass::Anchor;
 use super::status::describe;
 use super::uniform::phases;
 use super::*;
@@ -119,6 +124,60 @@ fn lower_quality_reduces_detail_and_complete_is_the_default() {
     assert_eq!(CloudDetail::Normal.within(0.4), CloudDetail::Simple);
     let shrink = |detail| uniform::quality(detail).w;
     assert!(shrink(CloudDetail::Simple) > shrink(CloudDetail::Complete));
+}
+
+#[test]
+fn still_camera_accumulates_and_a_jump_forgets() {
+    let camera = Camera {
+        eye: DVec3::new(6_378_137.0, 0.0, 0.0),
+        view: [Vec4::new(0.0, 1.0, 0.0, 0.7); 3],
+        seconds: 100.0,
+        look: 2,
+    };
+    assert_eq!(camera.motion_since(None), Motion::Lost);
+    assert_eq!(camera.motion_since(Some(&camera)), Motion::Still);
+    let walked = Camera {
+        eye: camera.eye + DVec3::new(0.0, 2.0, 0.0),
+        ..camera
+    };
+    assert_eq!(walked.motion_since(Some(&camera)), Motion::Moving);
+    let turned = Camera {
+        view: [Vec4::new(0.1, 1.0, 0.0, 0.7); 3],
+        ..camera
+    };
+    assert_eq!(turned.motion_since(Some(&camera)), Motion::Moving);
+    let jumped = Camera {
+        seconds: 4_000.0,
+        ..camera
+    };
+    assert_eq!(jumped.motion_since(Some(&camera)), Motion::Lost);
+}
+
+#[test]
+fn shadow_map_is_reused_near_where_it_was_made() {
+    let eye = DVec3::new(6_378_137.0, 0.0, 0.0);
+    let made = Anchor {
+        eye,
+        seconds: 0.0,
+        sun: DVec3::X,
+        exaggeration: 1.0,
+        shade: uniform::shade(eye, DVec3::X, true, 0.0),
+    };
+    let moved = |metres: f64| Anchor {
+        eye: eye + DVec3::Y * metres,
+        ..made
+    };
+    assert!(made.still_holds(&moved(100.0)) && !made.is_lost(&moved(100.0)));
+    assert!(!made.still_holds(&moved(2_000.0)) && !made.is_lost(&moved(2_000.0)));
+    assert!(made.is_lost(&moved(100_000.0)));
+}
+
+#[test]
+fn blue_noise_spreads_every_level_evenly() {
+    let (side, texels) = gpu::decode_blue_noise();
+    assert_eq!((side, texels.len()), (64, 64 * 64));
+    let mean = texels.iter().map(|t| f64::from(t[0])).sum::<f64>() / texels.len() as f64;
+    assert!((mean - 127.5).abs() < 1.0, "{mean}");
 }
 
 #[test]

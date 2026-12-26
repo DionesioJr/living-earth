@@ -120,24 +120,17 @@ def remove_old_versions(output: Path, current: str) -> None:
 
 
 def update_clouds(output: Path) -> None:
-    try:
-        output.mkdir(parents=True, exist_ok=True)
-        clouds.publish(output)
-    except SourceUnavailable as error:
-        log(f"Nuvens não atualizadas: {error}")
+    output.mkdir(parents=True, exist_ok=True)
+    clouds.publish(output)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Atualiza o tempo, a neve e o gelo atuais com o ciclo mais recente do GFS.")
-    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "data/weather/current")
-    options = parser.parse_args()
-    options.output.mkdir(parents=True, exist_ok=True)
-    update_clouds(options.output.parent / "clouds")
-    metadata_path = options.output / "metadata.json"
+def update_current(output: Path) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    metadata_path = output / "metadata.json"
 
     now = datetime.now(timezone.utc)
     cycle, forecast_hour, indexes = find_latest(now)
-    ice = sea_ice.load_latest(options.output, now.date())
+    ice = sea_ice.load_latest(output, now.date())
     valid_time = cycle + timedelta(hours=forecast_hour)
     times = {"cycle": cycle.strftime(TIME_FORMAT), "valid_time": valid_time.strftime(TIME_FORMAT)}
     ice_time = f"{ice.day}T12:00:00Z"
@@ -169,7 +162,7 @@ def main() -> None:
     contents["sea_ice_origin"] = zlib.compress(origin.tobytes(), 6)
 
     version = f"{cycle:%Y%m%dT%HZ}_f{forecast_hour:03d}_ice{ice.day:%Y%m%d}"
-    directory = options.output / version
+    directory = output / version
     if directory.exists():
         shutil.rmtree(directory)
     directory.mkdir()
@@ -195,13 +188,30 @@ def main() -> None:
     temporary = metadata_path.with_name("metadata.json.tmp")
     temporary.write_text(json.dumps(metadata, indent=2) + "\n")
     temporary.replace(metadata_path)
-    remove_old_versions(options.output, version)
+    remove_old_versions(output, version)
     downloaded, published_size = (sum(map(len, group.values())) / 1e6 for group in (messages, contents))
     log(f"Publicado em {directory}: {downloaded:.1f} MB baixados, {published_size:.1f} MB gravados")
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Atualiza de uma vez o tempo, a neve, o gelo e a previsão de nuvens com os ciclos mais recentes do GFS.")
+    parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[2] / "data/weather/current", help="pasta do tempo atual; as nuvens vão para a pasta clouds ao lado dela")
+    options = parser.parse_args()
+    parts = {
+        "Nuvens": lambda: update_clouds(options.output.parent / "clouds"),
+        "Tempo, neve e gelo": lambda: update_current(options.output),
+    }
+    failed = []
+    for name, update in parts.items():
+        try:
+            update()
+        except (SourceUnavailable, SystemExit, OSError) as error:
+            log(f"{name} sem atualização: {error}. Os dados já publicados continuam intactos.")
+            failed.append(name)
+    if failed:
+        raise SystemExit(f"Não atualizado: {', '.join(failed)}.")
+    log("Tudo atualizado.")
+
+
 if __name__ == "__main__":
-    try:
-        main()
-    except SourceUnavailable as error:
-        raise SystemExit(f"{error}. Os dados já publicados continuam intactos.")
+    main()

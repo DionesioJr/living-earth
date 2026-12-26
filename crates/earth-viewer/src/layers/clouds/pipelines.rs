@@ -1,6 +1,7 @@
 use crate::renderer::Gpu;
 
 pub const IMAGE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub const DISTANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
 pub fn entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
@@ -48,10 +49,11 @@ pub fn field_entries(last: wgpu::BindingType) -> Vec<wgpu::BindGroupLayoutEntry>
         wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
     ));
     let mut extra = entry(11, last);
-    if matches!(last, wgpu::BindingType::StorageTexture { .. }) {
-        extra.visibility = wgpu::ShaderStages::COMPUTE;
-    } else {
+    if matches!(last, wgpu::BindingType::Texture { .. }) {
         extra.visibility = wgpu::ShaderStages::FRAGMENT;
+        entries.push(texture_entry(12, D2));
+    } else {
+        extra.visibility = wgpu::ShaderStages::COMPUTE;
     }
     entries.push(extra);
     entries
@@ -78,7 +80,7 @@ pub fn screen_pipeline(
     device: &wgpu::Device,
     layouts: &[Option<&wgpu::BindGroupLayout>],
     module: &wgpu::ShaderModule,
-    target: wgpu::ColorTargetState,
+    targets: &[wgpu::ColorTargetState],
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("clouds"),
@@ -101,34 +103,44 @@ pub fn screen_pipeline(
             module,
             entry_point: Some("fragment_main"),
             compilation_options: Default::default(),
-            targets: &[Some(target)],
+            targets: &targets.iter().cloned().map(Some).collect::<Vec<_>>(),
         }),
         multiview_mask: None,
         cache: None,
     })
 }
 
-pub fn load_pass<'a>(
+pub fn target_pass<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
-    view: &wgpu::TextureView,
+    views: &[&wgpu::TextureView],
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'a> {
+    let attachments: Vec<_> = views
+        .iter()
+        .map(|view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        })
+        .collect();
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("clouds"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load,
-                store: wgpu::StoreOp::Store,
-            },
-        })],
+        color_attachments: &attachments,
         ..Default::default()
     })
 }
 
-pub fn image_view(gpu: &Gpu, (width, height): (u32, u32)) -> wgpu::TextureView {
+pub fn image_view(
+    gpu: &Gpu,
+    (width, height): (u32, u32),
+    format: wgpu::TextureFormat,
+) -> wgpu::TextureView {
     gpu.device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("clouds"),
@@ -141,7 +153,7 @@ pub fn image_view(gpu: &Gpu, (width, height): (u32, u32)) -> wgpu::TextureView {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             texture_binding_view_dimension: None,
-            format: IMAGE_FORMAT,
+            format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })

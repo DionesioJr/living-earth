@@ -20,6 +20,8 @@ pub struct Uniform {
     pub shade: ShadeUniform,
     pub flow: [Vec4; 3],
     pub shift: [Vec4; 6],
+    pub frame: Vec4,
+    pub image: Vec4,
 }
 
 #[repr(C)]
@@ -29,6 +31,7 @@ pub struct ShadeUniform {
     pub north: Vec4,
     pub up: Vec4,
     pub sun: Vec4,
+    pub offset: Vec4,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,9 +83,9 @@ impl Uniform {
 
 pub fn quality(detail: CloudDetail) -> Vec4 {
     match detail {
-        CloudDetail::Simple => Vec4::new(0.45, 3.0, 0.0, 4.0),
-        CloudDetail::Normal => Vec4::new(0.7, 4.0, 1.0, 3.0),
-        CloudDetail::Complete => Vec4::new(1.0, 5.0, 1.0, 2.0),
+        CloudDetail::Simple => Vec4::new(0.55, 2.0, 0.0, 4.0),
+        CloudDetail::Normal => Vec4::new(0.75, 2.0, 1.0, 3.0),
+        CloudDetail::Complete => Vec4::new(1.0, 3.0, 1.0, 2.0),
     }
 }
 
@@ -109,5 +112,6 @@ pub fn shade(eye: DVec3, sun: DVec3, uses_real_sun: bool, sea_level: f64) -> Sha
         north: frame.north.as_vec3().extend(place.height_m as f32),
         up: up.as_vec3().extend(strength as f32),
         sun: sun.as_vec3().extend(sea_level as f32),
+        offset: Vec4::ZERO,
     }
 }

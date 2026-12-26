@@ -1,5 +1,4 @@
 struct Composite {
-    shrink: f32,
     near: f32,
     sea_level: f32,
     sea: f32,
@@ -25,22 +24,23 @@ fn closeness(depth: f32) -> f32 {
 @fragment
 fn fragment_main(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
     let size = textureDimensions(scene_depth);
-    let shrink = u32(composite.shrink);
     let full = min(vec2<u32>(pixel.xy), size - 1u);
     let depth = textureLoad(scene_depth, full, 0);
     let own = closeness(depth);
     let image = vec2<i32>(textureDimensions(cloud_image));
-    let center = (vec2<f32>(full) - f32(shrink / 2u)) / f32(shrink);
-    let corner = vec2<i32>(floor(center + 0.5));
+    let scale = vec2<f32>(image) / vec2<f32>(size);
+    let position = (vec2<f32>(full) + 0.5) * scale - 0.5;
+    let base = vec2<i32>(floor(position));
+    let part = position - floor(position);
     var total = vec4<f32>(0.0);
     var weight_sum = 0.0;
-    for (var row = -2; row <= 2; row += 1) {
-        for (var column = -2; column <= 2; column += 1) {
-            let texel = clamp(corner + vec2<i32>(column, row), vec2<i32>(0), image - 1);
-            let at = min(vec2<u32>(texel) * shrink + shrink / 2u, size - 1u);
-            let apart = vec2<f32>(texel) - center;
+    for (var row = 0; row <= 1; row += 1) {
+        for (var column = 0; column <= 1; column += 1) {
+            let texel = clamp(base + vec2<i32>(column, row), vec2<i32>(0), image - 1);
+            let at = min(vec2<u32>((vec2<f32>(texel) + 0.5) / scale), size - 1u);
             let other = closeness(textureLoad(scene_depth, at, 0));
-            let weight = exp(-dot(apart, apart) * 0.55) * (exp(-abs(other - own) * 6.0) + 1.0e-4);
+            let near = select(1.0 - part.x, part.x, column == 1) * select(1.0 - part.y, part.y, row == 1);
+            let weight = (near + 0.02) * (exp(-abs(other - own) * 6.0) + 1.0e-4);
             total += textureLoad(cloud_image, texel, 0) * weight;
             weight_sum += weight;
         }

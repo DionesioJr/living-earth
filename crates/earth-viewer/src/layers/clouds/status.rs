@@ -47,7 +47,7 @@ pub fn text(
 ) -> (String, bool) {
     let Some(moment) = forecast.moment(now) else {
         let text = format!(
-            "Nuvens escondidas: a previsão NOAA salva vai de {} a {}",
+            "Nuvens escondidas: previsão NOAA salva só de {} a {}. Atualize com: uv run pipelines/weather/update.py",
             date_text(forecast.first_time()),
             date_text(forecast.last_time())
         );

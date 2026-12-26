@@ -189,6 +189,8 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
+                required_features: wgpu::Features::TIMESTAMP_QUERY
+                    | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS,
                 ..Default::default()
             })
             .await
@@ -425,6 +427,14 @@ impl Renderer {
         (f64::from(self.width), f64::from(self.height))
     }
 
+    pub fn clouds_converged(&self) -> bool {
+        self.clouds.is_converged()
+    }
+
+    pub fn restart_clouds(&mut self) {
+        self.clouds.restart();
+    }
+
     pub fn pixels_per_radian(&self) -> f64 {
         f64::from(self.height) / (2.0 * (VERTICAL_FOV / 2.0).tan())
     }
@@ -541,10 +551,22 @@ impl Renderer {
             sea_level: environment.sea_level,
             sea: environment.sea,
             near: frame.near,
+            view: [
+                globals.camera_right,
+                globals.camera_up,
+                globals.camera_forward,
+            ],
         };
         let (shade, clouds) = (&self.cloud_shade, frame.clouds.as_ref());
+        let probe = gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
+            label: None,
+            ty: wgpu::QueryType::Timestamp,
+            count: 4,
+        });
+        encoder.write_timestamp(&probe, 0);
         self.clouds
             .prepare(gpu, &mut encoder, shade, clouds, &cloud_scene);
+        encoder.write_timestamp(&probe, 1);
         let scene = self.upscaling.scene(target);
         self.shadows.render(
             gpu,
@@ -664,8 +686,10 @@ impl Renderer {
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
         }
         let (shade, depth) = (&self.cloud_shade, &self.depth);
+        encoder.write_timestamp(&probe, 2);
         self.clouds
             .draw(gpu, &mut encoder, shade, depth, size, scene);
+        encoder.write_timestamp(&probe, 3);
         self.upscaling.draw(&mut encoder, target);
         {
             let mut pass = load_pass(&mut encoder, "text", target);
@@ -676,7 +700,31 @@ impl Renderer {
             }
             self.text.draw(&mut pass);
         }
+        let make = |usage| {
+            gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: 32,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let solved = make(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC);
+        let read = make(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        encoder.resolve_query_set(&probe, 0..4, &solved, 0);
+        encoder.copy_buffer_to_buffer(&solved, 0, &read, 0, 32);
         gpu.queue.submit([encoder.finish()]);
+        let slice = read.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |_| {});
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        if let Ok(data) = slice.get_mapped_range() {
+            let t: &[u64] = bytemuck::cast_slice(&data);
+            let ms = f64::from(gpu.queue.get_timestamp_period()) / 1.0e6;
+            eprintln!(
+                "PROBE {:.3} {:.3}",
+                t[1].saturating_sub(t[0]) as f64 * ms,
+                t[3].saturating_sub(t[2]) as f64 * ms
+            );
+        }
         Ok(())
     }
 }

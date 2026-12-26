@@ -1,4 +1,4 @@
-use super::noise::{Perlin, Worley};
+use super::noise::{Perlin, Worley, hash};
 
 pub fn evenly_spread(layer: &[f64]) -> Vec<u8> {
     let mut order: Vec<usize> = (0..layer.len()).collect();
@@ -83,14 +83,52 @@ fn altocumulus(side: usize) -> Vec<u8> {
     })
 }
 
+fn hooked_streaks(side: usize, count: u64, seed: u64) -> Vec<f64> {
+    let mut field = vec![0.0_f64; side * side];
+    let size = side as f64;
+    for index in 0..count {
+        let random = |part: u64| hash(seed + index * 7 + part);
+        let (start_x, start_y) = (random(0), random(1));
+        let length = 0.14 + 0.18 * random(2);
+        let hook = 0.025 + 0.03 * random(3);
+        let strength = 0.45 + 0.55 * random(4);
+        let steps = (length * size) as usize;
+        for step in 0..=steps {
+            let along = step as f64 / steps as f64;
+            let curl = ((along - 0.7) / 0.3).max(0.0);
+            let x = (start_x + length * (along - 0.12 * curl * curl * curl)) * size;
+            let y = (start_y + hook * curl * curl + 0.01 * (along - 0.5).powi(2)) * size;
+            let radius = size * (0.0025 + 0.008 * along * along);
+            let value = strength * (0.15 + 0.85 * along.powf(1.6));
+            let reach = (radius * 2.0).ceil() as i64;
+            for down in -reach..=reach {
+                for right in -reach..=reach {
+                    let (column, row) = (x as i64 + right, y as i64 + down);
+                    let apart = (column as f64 - x).powi(2) + (row as f64 - y).powi(2);
+                    let weight = value * (-apart / (radius * radius)).exp();
+                    let at = row.rem_euclid(side as i64) as usize * side
+                        + column.rem_euclid(side as i64) as usize;
+                    field[at] = field[at].max(weight);
+                }
+            }
+        }
+    }
+    field
+}
+
 fn cirrus(side: usize) -> Vec<u8> {
     let long = fbm([3, 36], 4, 51);
     let fine = fbm([9, 120], 2, 52);
     let bend = fbm([3, 5], 3, 53);
     let patches = fbm([3, 6], 3, 54);
+    let hooks = hooked_streaks(side, 150, 56);
+    let size = side as f64;
     plane(side, move |x, y| {
         let lifted = y + bend(x, y) * 0.09;
-        long(x, lifted) + fine(x, lifted) * 0.45 + patches(x, lifted) * 0.9
+        let ragged = y + fine(x, lifted) * 0.012;
+        let at =
+            (ragged.rem_euclid(1.0) * size) as usize % side * side + (x * size) as usize % side;
+        long(x, lifted) * 0.7 + fine(x, lifted) * 0.2 + patches(x, lifted) * 0.8 + hooks[at] * 1.3
     })
 }
 

@@ -170,6 +170,7 @@ fn low_layer(air: &Sounding, instability: f64, storm: f64) -> Layer {
     let heaped = convective
         .max(reported)
         .max(600.0 + 900.0 * instability)
+        .min(500.0 + 2_800.0 * cover)
         .min(2_800.0);
     let tower = convective.clamp(4_000.0, 12_000.0);
     let thickness = if form <= 2.0 / 3.0 {

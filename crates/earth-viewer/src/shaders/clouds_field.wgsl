@@ -8,8 +8,11 @@ struct Clouds {
     north: vec4<f32>,
     up: vec4<f32>,
     sun: vec4<f32>,
+    offset: vec4<f32>,
     flow: array<vec4<f32>, 3>,
     shift: array<vec4<f32>, 6>,
+    frame: vec4<f32>,
+    image: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> clouds: Clouds;
@@ -32,10 +35,13 @@ const LOW: u32 = 0u;
 const MIDDLE: u32 = 1u;
 const HIGH: u32 = 2u;
 const COARSE: f32 = 3000.0;
-const EDGE_LOSS: f32 = 0.55;
 const OUTLINE: u32 = 0u;
 const SHAPED: u32 = 1u;
 const ERODED: u32 = 2u;
+const PROBE: u32 = 3u;
+
+var<private> single_phase: i32 = -1;
+var<private> cloud_top: f32 = 1.0;
 
 struct Place {
     up: vec3<f32>,
@@ -161,7 +167,7 @@ fn low_pattern(point: vec3<f32>, up: vec3<f32>, form: f32, footprint: f32, far: 
             fine = quantile_sum(cells, heaped.x, saturate(form * 3.0 - 1.0));
         }
     }
-    return quantile_sum(fine, meso, mix(0.3, 1.0, far));
+    return quantile_sum(fine, meso, mix(0.14, 1.0, far));
 }
 
 fn middle_pattern(point: vec3<f32>, up: vec3<f32>, form: f32, footprint: f32, far: f32) -> f32 {
@@ -171,7 +177,7 @@ fn middle_pattern(point: vec3<f32>, up: vec3<f32>, form: f32, footprint: f32, fa
     }
     let puffs = flat_noise(point, up, 24000.0, footprint, false).z;
     let sheet = flat_noise(point.yzx, up.yzx, 96000.0, footprint, true).x;
-    return quantile_sum(quantile_sum(puffs, sheet, form), meso, mix(0.35, 1.0, far));
+    return quantile_sum(quantile_sum(puffs, sheet, form), meso, mix(0.2, 1.0, far));
 }
 
 fn fibres(point: vec3<f32>, place: Place, wind: vec2<f32>, footprint: f32) -> f32 {
@@ -218,129 +224,4 @@ fn high_pattern(point: vec3<f32>, place: Place, sky: Sky, footprint: f32) -> f32
 
 fn edge_width(footprint: f32) -> f32 {
     return mix(0.05, 0.45, smoothstep(2500.0, 20000.0, footprint));
-}
-
-fn low_extinction(relative: vec3<f32>, place: Place, sky: Sky, height: f32, footprint: f32, detail: u32) -> f32 {
-    let cover = sky.cover.x;
-    let rise = (height - sky.base.x) / max(sky.thickness.x, 100.0);
-    if cover < 0.02 || rise <= 0.0 || rise >= 1.0 {
-        return 0.0;
-    }
-    let form = sky.form.x;
-    let heaped = smoothstep(0.34, 0.66, form);
-    let far = smoothstep(300.0, 2000.0, footprint);
-    let lift = height - sky.base.x;
-    var value = vec2<f32>(0.0);
-    var points: array<vec3<f32>, 2>;
-    for (var phase = 0u; phase < 2u; phase += 1u) {
-        points[phase] = drifted(relative, place, sky.wind_low, LOW, phase);
-        value[phase] = low_pattern(points[phase], place.up, form, footprint, far);
-    }
-    let share = clouds.flow[LOW].z;
-    var margin = quantile_sum(value.x, value.y, share) - (1.0 - cover);
-    margin += EDGE_LOSS * cover * (1.0 - cover) * (1.0 - far);
-    let reachable = 0.75 * min(cover, 1.0 - cover) * 2.0 + 0.15 + edge_width(footprint);
-    if margin < -reachable {
-        return 0.0;
-    }
-    var billow = vec2<f32>(0.0);
-    if footprint < COARSE && detail != OUTLINE {
-        for (var phase = 0u; phase < 2u; phase += 1u) {
-            let boil = place.up * clouds.flow[LOW][phase] * 1.2;
-            let noise = volume_noise(points[phase] - boil, 4800.0, footprint);
-            billow[phase] = (noise.x - 0.5) * 1.3 + (noise.y - 0.5) * 0.7;
-        }
-    }
-    let body = mix(billow.x, billow.y, share) * (1.0 - far);
-    margin += body * (0.25 + 0.55 * rise) * mix(0.5, 1.0, heaped) * min(cover, 1.0 - cover) * 2.0;
-    margin += smoothstep(0.7, 0.95, rise) * 0.15 * smoothstep(0.85, 1.0, form);
-    let edge = edge_width(footprint);
-    let across = smoothstep(-edge, edge, margin);
-    if across <= 0.0 {
-        return 0.0;
-    }
-    let core = saturate(margin / (0.45 * cover + 0.06));
-    let dome = mix(0.22, 0.92, sqrt(core)) + body * 0.45;
-    let rolls = smoothstep(0.15, 0.34, form);
-    let flat_top = mix(0.78 + 0.2 * core, 0.3 + 0.7 * core, rolls) + body * mix(0.15, 0.6, rolls);
-    let top = min(mix(flat_top, dome, heaped), 1.0);
-    let floor_softness = mix(0.3, 0.07, heaped);
-    let ragged = max(body, 0.0) * 0.5 * (1.0 - heaped);
-    let upward = smoothstep(ragged, ragged + floor_softness, rise) * (1.0 - smoothstep(top - 0.18, top, rise));
-    var density = mix(across * upward, upward * cover * (1.0 - 0.3 * rise), far * smoothstep(8000.0, 20000.0, footprint));
-    if detail == ERODED && density > 0.0 && footprint < 300.0 {
-        let point = drifted(relative, place, sky.wind_low, LOW, u32(share > 0.5));
-        let drifting = point - place.up * lift * 0.25;
-        let coarse = textureSampleLevel(erosion_map, repeat_sampler, drifting / 1200.0, 0.0).x;
-        let fine = textureSampleLevel(erosion_map, repeat_sampler, drifting.zxy / 300.0, 0.0).x;
-        let grain = saturate(coarse * 0.75 + fine * 0.45 - 0.1);
-        let bite = grain * mix(0.18, 0.55, saturate(rise * 1.6)) * (0.65 + 0.35 * heaped);
-        density = saturate((density - bite) / (1.0 - bite));
-    }
-    return density * mix(0.018, 0.055, heaped) * (1.0 + sky.darkness);
-}
-
-fn middle_extinction(relative: vec3<f32>, place: Place, sky: Sky, height: f32, footprint: f32, detail: u32) -> f32 {
-    let cover = sky.cover.y;
-    let rise = (height - sky.base.y) / max(sky.thickness.y, 100.0);
-    if cover < 0.02 || rise <= 0.0 || rise >= 1.0 {
-        return 0.0;
-    }
-    let form = sky.form.y;
-    let far = smoothstep(200.0, 1200.0, footprint);
-    var value = vec2<f32>(0.0);
-    var billow = vec2<f32>(0.0);
-    for (var phase = 0u; phase < 2u; phase += 1u) {
-        let point = drifted(relative, place, sky.wind_middle, MIDDLE, phase);
-        value[phase] = middle_pattern(point, place.up, form, footprint, far);
-        if footprint < COARSE && detail != OUTLINE {
-            billow[phase] = volume_noise(point, 2400.0, footprint).y - 0.5;
-        }
-    }
-    let share = clouds.flow[MIDDLE].z;
-    let body = mix(billow.x, billow.y, share) * (1.0 - far);
-    var margin = quantile_sum(value.x, value.y, share) - (1.0 - cover);
-    margin += body * 0.3 * min(cover, 1.0 - cover) * (1.0 - form);
-    let edge = edge_width(footprint) + 0.05 * form;
-    let across = smoothstep(-edge, edge, margin);
-    if across <= 0.0 {
-        return 0.0;
-    }
-    let core = saturate(margin / (0.4 * cover + 0.08));
-    let top = mix(0.4 + 0.6 * sqrt(core) + body * 0.4, 1.0, form);
-    let upward = smoothstep(0.0, 0.2, rise) * (1.0 - smoothstep(top - 0.3, top, rise));
-    var density = across * upward;
-    if detail == ERODED && density > 0.0 && footprint < 120.0 {
-        let point = drifted(relative, place, sky.wind_middle, MIDDLE, u32(share > 0.5));
-        let grain = textureSampleLevel(erosion_map, repeat_sampler, point / 500.0, 0.0).x;
-        let bite = grain * 0.4 * (1.0 - 0.7 * form);
-        density = saturate((density - bite) / (1.0 - bite));
-    }
-    return density * mix(0.014, 0.0035, form) * (1.0 + sky.darkness);
-}
-
-fn high_depth(relative: vec3<f32>, place: Place, sky: Sky, footprint: f32) -> f32 {
-    let cover = sky.cover.z;
-    if cover < 0.02 {
-        return 0.0;
-    }
-    var value = vec2<f32>(0.0);
-    for (var phase = 0u; phase < 2u; phase += 1u) {
-        let point = drifted(relative, place, sky.wind_high, HIGH, phase);
-        value[phase] = high_pattern(point, place, sky, footprint);
-    }
-    let margin = quantile_sum(value.x, value.y, clouds.flow[HIGH].z) - (1.0 - cover);
-    let form = sky.form.z;
-    let edge = max(mix(0.16, 0.07, 1.0 - abs(form * 2.0 - 1.0)), edge_width(footprint));
-    let core = saturate(margin / (0.5 * cover + 0.1));
-    var strength = mix(0.08 + 0.75 * core * core, 0.45, saturate(form * 2.0));
-    strength = mix(strength, 0.3 + 0.35 * core, saturate(form * 2.0 - 1.0));
-    return smoothstep(-edge, edge, margin) * strength;
-}
-
-fn layer_extinction(layer: u32, relative: vec3<f32>, place: Place, sky: Sky, height: f32, footprint: f32, detail: u32) -> f32 {
-    if layer == LOW {
-        return low_extinction(relative, place, sky, height, footprint, detail);
-    }
-    return middle_extinction(relative, place, sky, height, footprint, detail);
 }

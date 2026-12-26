@@ -137,3 +137,19 @@ fn layers_are_stacked_and_towers_are_tall() {
     });
     assert!(calm.low.top_m < calm.middle.base_m && calm.middle.top_m < calm.high.base_m);
 }
+
+#[test]
+fn scattered_cumulus_stay_shallow() {
+    let depth = |cover| {
+        let low = column(&Sounding {
+            low_cover: cover,
+            cape: 1500.0,
+            convective_top_m: Some(9_000.0),
+            ..Sounding::default()
+        })
+        .low;
+        low.top_m - low.base_m
+    };
+    assert!(depth(0.09) < 800.0);
+    assert!(depth(0.5) > 1_500.0);
+}
