@@ -13,7 +13,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Em chamada, contar sempre em voz alta o que apareceu na tela, em resumo, sem pedir que o usuário leia.
 - Não abrir o mapa (janela do programa) sem o usuário pedir.
 - Não iniciar tarefa nova sem o usuário pedir, mesmo que ela seja a próxima da fila. O que já está em execução vai até o fim, com conferência e commit. Pedido em 25/12/2026.
-- Exceção: o Recife é prioridade. Tudo o que melhora o realismo do Recife segue sozinho, uma etapa após a outra, em paralelo quando não mexer nos mesmos arquivos. Cidades novas e o resto continuam esperando pedido. Decidido em 25/12/2026.
+- Exceção: o Recife é prioridade. Tudo o que melhora o realismo do Recife segue sozinho, uma etapa após a outra, em paralelo quando não mexer nos mesmos arquivos. Cidades novas e o resto continuam esperando pedido. Decidido em 25/12/2026. **Suspensa desde 26/12/2026, 16h50**: nenhuma tarefa nova, nem do Recife, até o usuário pedir. Só registrar no backlog. As que já rodavam vão até o fim.
 - Realismo antes de fluidez: FPS baixo nesta máquina não é problema. A luz é sempre natural, como o planeta realmente é. Decidido em 25/12/2026.
 
 ## Idioma do código
