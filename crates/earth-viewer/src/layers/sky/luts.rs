@@ -15,7 +15,7 @@ pub struct LutParams {
     pub radius: f32,
     pub sun_cosine: f32,
     pub moon_cosine: f32,
-    pub exposure: f32,
+    pub spare: f32,
     pub forward_sun: f32,
     pub forward_moon: f32,
     pub moon_strength: f32,

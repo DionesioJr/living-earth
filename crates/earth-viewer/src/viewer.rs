@@ -51,6 +51,7 @@ use crate::layers::ground_plants::{FARTHEST_PLANT_M, Meadow, MeadowFolders, Plan
 use crate::layers::near_facades::{MARGIN_M, NearFacades, NearLimits};
 use crate::layers::orbits::LineVertex;
 use crate::layers::shadows::{self, ShadowScene};
+use crate::layers::sky;
 use crate::layers::snow::SnowData;
 use crate::layers::stars::StarFrame;
 use crate::layers::tiles::TileMesh;
@@ -161,6 +162,7 @@ pub struct Viewer {
     stars: Option<StarCatalog>,
     clouds: CloudData,
     shows_snow: bool,
+    eye_light: sky::Eye,
     shows_credits: bool,
     snow: SnowData,
     menu_areas: Vec<Rect>,
@@ -341,6 +343,7 @@ impl Viewer {
             stars,
             clouds,
             shows_snow: true,
+            eye_light: sky::Eye::default(),
             shows_credits: false,
             snow,
             menu_areas: Vec::new(),
@@ -692,7 +695,7 @@ impl Viewer {
         let floor = self.floor_below(eye.latitude_deg, eye.longitude_deg);
         let clearance = (eye.height_m - floor).max(MIN_CLEARANCE_M);
 
-        let environment = self.environment(&system, &pose);
+        let mut environment = self.environment(&system, &pose);
         self.sound.settings = SoundSettings::at(self.settings.current.sound_volume);
         self.sound.hear(Listener {
             latitude_deg: eye.latitude_deg,
@@ -938,6 +941,17 @@ impl Viewer {
             (stars, clouds)
         };
         let shows_sea_ice = self.shows_sea && !environment.is_underwater;
+        let overcast = clouds
+            .as_ref()
+            .map_or(0.0, |clouds| clouds.overcast_over(&eye));
+        let (sun, moon, real) = (
+            environment.sun_direction,
+            environment.moon,
+            environment.uses_real_sun,
+        );
+        environment.light = self
+            .eye_light
+            .watch(sun, moon, real, eye, overcast, seconds);
         let snow = self
             .shows_snow
             .then(|| {
@@ -1140,6 +1154,7 @@ impl Viewer {
             background,
             physical_sky: (self.settings.current.graphics.physical_sky && !is_underwater)
                 .then(|| self.quality.reach()),
+            light: sky::Light::default(),
         }
     }
 

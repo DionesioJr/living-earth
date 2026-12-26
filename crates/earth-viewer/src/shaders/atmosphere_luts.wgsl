@@ -2,7 +2,7 @@ struct LutParams {
     radius: f32,
     sun_cosine: f32,
     moon_cosine: f32,
-    exposure: f32,
+    spare: f32,
     forward_sun: f32,
     forward_moon: f32,
     moon_strength: f32,
@@ -178,6 +178,6 @@ fn haze_main() {
         radiance += textureSampleLevel(sky_lut, lut_sampler, sun_uv, 0, 0.0).rgb;
         radiance += textureSampleLevel(sky_lut, lut_sampler, moon_uv, 1, 0.0).rgb * AIR_MOON_TINT * params.moon_strength;
     }
-    let color = air_tone(radiance / 3.0, params.exposure) + air_night(zenith_cosine, params.sun_cosine);
+    let color = radiance / 3.0 + air_night(zenith_cosine, params.sun_cosine);
     haze = vec4<f32>(color, 1.0);
 }

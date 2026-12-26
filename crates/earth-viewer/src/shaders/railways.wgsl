@@ -143,38 +143,20 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if dot(normal, input.view_position) > 0.0 {
         normal = -normal;
     }
-    var light = vec3<f32>(0.55 + 0.65 * max(dot(normal, globals.relief_light), 0.0));
-    var sun = vec3<f32>(0.0);
-    var night = 0.0;
-    if globals.uses_real_sun > 0.5 {
-        let elevation = dot(input.up, globals.sun_direction);
-        let day = smoothstep(-0.10, 0.10, elevation);
-        night = 1.0 - smoothstep(-0.04, 0.12, elevation);
-        let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
-        let facing = dot(normal, input.up);
-        let direct = max(dot(normal, globals.sun_direction), 0.0) * smoothstep(-0.02, 0.05, elevation);
-        let level = mix(
-            0.45 * (0.75 + 0.25 * facing) + 0.85 * direct,
-            0.32 + 1.05 * pow(max(elevation, 0.0), 0.6),
-            smoothstep(0.8, 1.0, facing),
-        );
-        light = mix(vec3<f32>(0.065, 0.085, 0.16), level * warmth, day);
-        sun = warmth * day;
-    }
-    let shade = cast_shadow(input.view_position, normal);
-    light *= shade;
-    var color = albedo * light;
+    let night = lamps_on(input.up);
+    let visible = sun_visibility(input.view_position, normal);
+    var color = albedo * surface_light(normal, input.up, visible);
     if input.material == STEEL || input.material == GLASS {
         let view = -input.view_position / max(distance, 0.001);
-        let half_way = normalize(view + globals.sun_direction);
+        let half_way = normalize(view + light_direction());
         let power = select(24.0, 80.0, input.material == GLASS);
-        color += sun * shade * pow(max(dot(normal, half_way), 0.0), power) * 0.5;
+        color += sun_beam(input.up) * visible * pow(max(dot(normal, half_way), 0.0), power) * 0.35;
     }
     if input.material == LAMP {
-        color = mix(color, vec3<f32>(2.6, 2.3, 1.7), night);
+        color = mix(color, glow(vec3<f32>(2.6, 2.3, 1.7)), night);
     }
     if input.material == PAVING {
-        color += albedo * vec3<f32>(0.62, 0.53, 0.36) * night;
+        color += glow(albedo * vec3<f32>(0.62, 0.53, 0.36)) * night;
     }
-    return vec4<f32>(with_haze(color, distance), 1.0);
+    return vec4<f32>(finish(color, input.view_position), 1.0);
 }

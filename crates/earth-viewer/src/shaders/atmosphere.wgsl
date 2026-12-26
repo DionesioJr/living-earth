@@ -8,9 +8,9 @@ const AIR_OZONE: vec3<f32> = vec3<f32>(0.000650, 0.001881, 0.000085);
 const AIR_MIE_G: f32 = 0.8;
 const AIR_SKY_SIZE: vec2<f32> = vec2<f32>(192.0, 108.0);
 const AIR_MULTIPLE_SIZE: f32 = 32.0;
-const AIR_MOON_TINT: vec3<f32> = vec3<f32>(0.6, 0.85, 1.25);
-const AIR_NIGHT_HORIZON: vec3<f32> = vec3<f32>(0.006, 0.009, 0.020);
-const AIR_NIGHT_ZENITH: vec3<f32> = vec3<f32>(0.0007, 0.0023, 0.006);
+const AIR_MOON_TINT: vec3<f32> = vec3<f32>(1.0, 0.96, 0.92);
+const AIR_NIGHT_HORIZON: vec3<f32> = vec3<f32>(0.000030, 0.000027, 0.000028);
+const AIR_NIGHT_ZENITH: vec3<f32> = vec3<f32>(0.000006, 0.000008, 0.000012);
 
 struct AirMedium {
     rayleigh: vec3<f32>,

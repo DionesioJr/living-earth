@@ -63,14 +63,7 @@ fn tint_of(surface: f32) -> vec3<f32> {
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let grain = pavement_grain(input.view_position, pavement_code(input.surface));
     let tint = tint_of(input.surface) * select(1.0, grain, input.surface < 3.5);
-    var light = vec3<f32>(1.15);
-    if globals.uses_real_sun > 0.5 {
-        let elevation = dot(input.up, globals.sun_direction);
-        let day = smoothstep(-0.10, 0.10, elevation);
-        let level = 0.32 + 1.05 * pow(max(elevation, 0.0), 0.6);
-        let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
-        light = mix(vec3<f32>(0.065, 0.085, 0.16), level * warmth, day);
-    }
-    light *= cast_shadow(input.view_position, input.up);
-    return vec4<f32>(with_haze(tint * light, length(input.view_position)), 1.0);
+    let visible = sun_visibility(input.view_position, input.up);
+    let light = surface_light(input.up, input.up, visible);
+    return vec4<f32>(finish(tint * light, input.view_position), 1.0);
 }

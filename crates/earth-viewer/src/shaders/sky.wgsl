@@ -18,6 +18,7 @@ const EARTH_RADIUS_IN_MOON_DISTANCES: f32 = 0.0166;
 const EARTH_AXIS_RATIO: f32 = 1.0033641;
 const ABOVE_THE_AIR_KM: f32 = 95.0;
 const VEIL_OVER_GROUND: f32 = 0.2;
+const SPACE_AIR_GAIN: f32 = 2.9;
 
 @vertex
 fn vertex_main(
@@ -30,22 +31,6 @@ fn vertex_main(
     output.screen = screen;
     output.from_above = instance;
     return output;
-}
-
-fn sunset_glow(ray: vec3<f32>, elevation: f32, sun_elevation: f32) -> vec3<f32> {
-    let strength = smoothstep(-0.24, -0.02, sun_elevation) * (1.0 - smoothstep(0.05, 0.35, sun_elevation));
-    let toward_sun = 0.5 + 0.5 * dot(ray, globals.sun_direction);
-    let squared = toward_sun * toward_sun;
-    let red = vec3<f32>(0.62, 0.17, 0.035) * exp(-elevation * 9.0);
-    let gold = vec3<f32>(0.42, 0.24, 0.07) * exp(-elevation * 3.5) * toward_sun;
-    return (red + gold) * strength * squared * squared;
-}
-
-fn sun_halo(ray: vec3<f32>) -> vec3<f32> {
-    let falloff = log2(max(dot(ray, globals.sun_direction), 0.001));
-    let wide = exp2(24.0 * falloff) * 0.10;
-    let narrow = exp2(600.0 * falloff) * 0.45;
-    return vec3<f32>(1.0, 0.92, 0.78) * (wide + narrow) * globals.daylight;
 }
 
 fn moon_halo(ray: vec3<f32>) -> vec3<f32> {
@@ -117,7 +102,7 @@ fn air_from_above(ray: vec3<f32>) -> FragmentOutput {
         through *= kept;
     }
     let hidden = 1.0 - dot(through, vec3<f32>(1.0 / 3.0));
-    var exposure = globals.sky_exposure;
+    var exposure = globals.exposure * SPACE_AIR_GAIN;
     if hits_ground {
         let incidence = max(-dot(direction, normalize(origin + direction * ground.x)), 0.0);
         exposure *= mix(1.0, VEIL_OVER_GROUND, sqrt(incidence));
@@ -128,31 +113,27 @@ fn air_from_above(ray: vec3<f32>) -> FragmentOutput {
     return output;
 }
 
+const DISC_STRENGTH: f32 = 1.5;
+
 fn painted_sky(ray: vec3<f32>) -> vec3<f32> {
     let elevation = clamp(dot(ray, globals.local_up), 0.0, 1.0);
-    let zenith = vec3<f32>(0.06, 0.19, 0.50) * mix(0.012, 1.0, globals.daylight);
+    let zenith = sky_light(globals.local_up, globals.local_up) * PER_PI * 0.8;
     let low = 1.0 - elevation;
-    var color = mix(zenith, globals.haze_color, low * low * low * low * low);
+    var radiance = mix(zenith, globals.haze_color, low * low * low * low * low);
     if globals.uses_real_sun > 0.5 {
-        let sun_elevation = dot(globals.sun_direction, globals.local_up);
-        if sun_elevation > -0.24 && sun_elevation < 0.35 {
-            color += sunset_glow(ray, elevation, sun_elevation);
-        }
-        if globals.daylight > 0.0 {
-            color += sun_halo(ray);
-        }
+        let toward_sun = max(dot(ray, globals.sun_direction), 0.0);
+        radiance += sun_beam(globals.local_up) * (pow(toward_sun, 600.0) * DISC_STRENGTH + pow(toward_sun, 24.0) * 0.03);
     }
-    return color;
+    return radiance;
 }
 
 fn physical_sky(ray: vec3<f32>) -> vec3<f32> {
-    var color = sky_radiance(ray);
+    var radiance = sky_radiance(ray);
     let toward_sun = dot(ray, globals.sky_sun);
     if globals.uses_real_sun > 0.5 && toward_sun > 0.99 {
-        let narrow = pow(toward_sun, 600.0) * 0.45;
-        color += sun_through_air(dot(globals.sky_sun, globals.local_up)) * narrow;
+        radiance += sun_through_air(dot(globals.sky_sun, globals.local_up)) * pow(toward_sun, 600.0) * DISC_STRENGTH;
     }
-    return color;
+    return radiance;
 }
 
 @fragment
@@ -174,9 +155,9 @@ fn fragment_main(input: VertexOutput) -> FragmentOutput {
     }
     var color: vec3<f32>;
     if physical {
-        color = physical_sky(ray);
+        color = tone(physical_sky(ray));
     } else {
-        color = painted_sky(ray);
+        color = tone(painted_sky(ray));
     }
     if globals.uses_real_sun > 0.5 && globals.daylight < 1.0 {
         color += moon_halo(ray);

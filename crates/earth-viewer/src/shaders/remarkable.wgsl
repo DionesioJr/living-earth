@@ -62,30 +62,12 @@ fn vertex_main(input: VertexInput) -> VertexOutput {
 
 struct Lighting {
     color: vec3<f32>,
-    day: f32,
     night: f32,
 }
 
 fn lighting(input: VertexOutput, normal: vec3<f32>) -> Lighting {
-    var light = vec3<f32>(0.55 + 0.65 * max(dot(normal, globals.relief_light), 0.0));
-    var day = 1.0;
-    var night = 0.0;
-    if globals.uses_real_sun > 0.5 {
-        let elevation = dot(input.up, globals.sun_direction);
-        day = smoothstep(-0.10, 0.10, elevation);
-        night = 1.0 - smoothstep(-0.04, 0.12, elevation);
-        let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
-        let facing = dot(normal, input.up);
-        let direct = max(dot(normal, globals.sun_direction), 0.0) * smoothstep(-0.02, 0.05, elevation);
-        let level = mix(
-            0.45 * (0.75 + 0.25 * facing) + 0.85 * direct,
-            0.32 + 1.05 * pow(max(elevation, 0.0), 0.6),
-            smoothstep(0.8, 1.0, facing),
-        );
-        light = mix(vec3<f32>(0.065, 0.085, 0.16), level * warmth, day);
-    }
-    light *= cast_shadow(input.view_position, normal);
-    return Lighting(light, day, night);
+    let visible = sun_visibility(input.view_position, normal);
+    return Lighting(surface_light(normal, input.up, visible), lamps_on(input.up));
 }
 
 fn facing_eye(input: VertexOutput) -> vec3<f32> {
@@ -93,12 +75,14 @@ fn facing_eye(input: VertexOutput) -> vec3<f32> {
     return select(normal, -normal, dot(normal, input.view_position) > 0.0);
 }
 
-fn mirrored_sky(direction: vec3<f32>, up: vec3<f32>, daylight: f32) -> vec3<f32> {
+fn mirrored_sky(direction: vec3<f32>, up: vec3<f32>) -> vec3<f32> {
     let height = dot(direction, up);
-    let sky = mix(globals.haze_color, vec3<f32>(0.14, 0.31, 0.62), smoothstep(0.0, 0.55, height));
-    let below = vec3<f32>(0.09, 0.11, 0.12);
-    let seen = mix(below, sky, smoothstep(-0.02, 0.10, height));
-    return seen * mix(0.04, 1.0, daylight);
+    var sky = mix(globals.haze_color, sky_light(up, up) * PER_PI, smoothstep(0.0, 0.55, height));
+    if globals.physical_sky > 0.5 {
+        sky = sky_radiance(normalize(direction - up * min(height - 0.01, 0.0)));
+    }
+    let below = vec3<f32>(0.09, 0.11, 0.12) * surface_light(up, up, 1.0);
+    return mix(below, sky, smoothstep(-0.02, 0.10, height));
 }
 
 fn chance(seed: f32, salt: f32) -> f32 {

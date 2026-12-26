@@ -8,7 +8,6 @@ struct Sky {
     ambient: vec3<f32>,
     sunny: vec3<f32>,
     towards: vec3<f32>,
-    day: f32,
     lights: f32,
 }
 
@@ -34,19 +33,12 @@ struct Lit {
 }
 
 fn sky_at(normal: vec3<f32>, up: vec3<f32>) -> Sky {
-    var sky = Sky(vec3<f32>(0.55), vec3<f32>(0.65 * max(dot(normal, globals.relief_light), 0.0)), globals.relief_light, 1.0, 0.0);
-    if globals.uses_real_sun > 0.5 {
-        let elevation = dot(up, globals.sun_direction);
-        sky.day = smoothstep(-0.10, 0.10, elevation);
-        sky.lights = 1.0 - smoothstep(-0.04, 0.12, elevation);
-        let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
-        let direct = max(dot(normal, globals.sun_direction), 0.0) * smoothstep(-0.02, 0.05, elevation);
-        let sky_view = 0.75 + 0.25 * dot(normal, up);
-        sky.ambient = mix(vec3<f32>(0.065, 0.085, 0.16) * sky_view, warmth * 0.45 * sky_view, sky.day);
-        sky.sunny = warmth * 0.85 * direct * sky.day;
-        sky.towards = globals.sun_direction;
-    }
-    return sky;
+    return Sky(
+        sky_light(normal, up) * PER_PI,
+        sun_light(normal, up) * PER_PI,
+        light_direction(),
+        lamps_on(up),
+    );
 }
 
 fn wall_of(at: vec2<f32>, footprint: vec2<f32>, length_m: f32, height_m: f32, data: u32, id: u32, color: vec4<f32>, ray: vec3<f32>, lights: f32) -> Wall {
@@ -206,29 +198,31 @@ fn lit_wall(surface: Surface, wall: Wall, lit: Lit) -> vec3<f32> {
     albedo *= mix(0.9, 1.0, smoothstep(0.0, 1.6, wall.at.y));
     let sky = sky_at(normal, lit.up);
     let open = 1.0 - lit.blocked;
-    var light = (sky.ambient * (1.0 - lit.shut) * shade + sky.sunny * open) * cast_shadow(lit.shadow_at, lit.normal);
+    let visible = sun_visibility(lit.shadow_at, lit.normal);
+    var light = sky.ambient * (1.0 - lit.shut) * shade + sky.sunny * open * visible;
     var color = albedo * light;
     if lit.rich > 0.0 {
         let mirrored = reflect(lit.view, normal);
         let sheen = pow(max(dot(mirrored, sky.towards), 0.0), mix(64.0, 6.0, roughness)) * (1.0 - roughness);
-        color += sky.sunny * open * sheen * 0.5 * lit.rich * cast_shadow(lit.shadow_at, lit.normal);
+        color += sky.sunny * open * sheen * 0.5 * lit.rich * visible;
     }
     if surface.glass > 0.0 {
-        let pane = glazed(surface, lit, light, sky);
+        let pane = glazed(surface, lit, light, visible);
         color = mix(color, pane, surface.glass);
     }
-    return color + surface.lamp * sky.lights;
+    return color + glow(surface.lamp) * sky.lights;
 }
 
-fn glazed(surface: Surface, lit: Lit, light: vec3<f32>, sky: Sky) -> vec3<f32> {
+fn glazed(surface: Surface, lit: Lit, light: vec3<f32>, visible: f32) -> vec3<f32> {
     let cosine = clamp(-dot(lit.view, lit.normal), 0.0, 1.0);
     let fresnel = surface.reflectivity + (1.0 - surface.reflectivity) * pow(1.0 - cosine, 5.0);
     let mirrored = reflect(lit.view, lit.normal);
-    let seen = reflected_scene(lit.position, mirrored, lit.up, sky.day) * surface.glass_tint * (1.0 - 0.35 * lit.shut);
-    let direct = max(dot(lit.normal, globals.sun_direction), 0.0);
-    let glint = pow(max(dot(mirrored, globals.sun_direction), 0.0), 300.0) * step(0.001, direct) * globals.uses_real_sun * (1.0 - lit.blocked);
-    let inside = surface.inside * light * 0.55 + surface.glow;
-    return mix(inside, seen, fresnel) + vec3<f32>(3.0, 2.7, 2.2) * glint * fresnel;
+    let seen = reflected_scene(lit.position, mirrored, lit.up) * surface.glass_tint * (1.0 - 0.35 * lit.shut);
+    let towards = light_direction();
+    let direct = max(dot(lit.normal, towards), 0.0);
+    let glint = pow(max(dot(mirrored, towards), 0.0), 300.0) * step(0.001, direct) * globals.uses_real_sun * (1.0 - lit.blocked);
+    let inside = surface.inside * light * 0.55 + glow(surface.glow);
+    return mix(inside, seen, fresnel) + sun_beam(lit.up) * glint * fresnel * visible * 3.0;
 }
 
 fn painted_shadow(wall: Wall, surface: Surface, lit: Lit) -> f32 {

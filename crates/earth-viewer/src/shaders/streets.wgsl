@@ -229,24 +229,16 @@ fn lit(input: VertexOutput, found: Floor, distance: f32) -> vec3<f32> {
     let left = normalize(input.left);
     let forward = cross(left, input.up);
     let normal = normalize(left * found.normal.x - forward * found.normal.y + input.up * max(found.normal.z, 0.2));
-    var light = vec3<f32>(1.15 * (0.7 + 0.3 * dot(normal, input.up)));
     var shine = vec3<f32>(0.0);
-    let shade = cast_shadow(input.view_position, input.up);
+    let visible = sun_visibility(input.view_position, input.up);
     if globals.uses_real_sun > 0.5 {
-        let elevation = dot(input.up, globals.sun_direction);
-        let day = smoothstep(-0.10, 0.10, elevation);
-        let facing = clamp(dot(normal, globals.sun_direction) / max(elevation, 0.2), 0.0, 1.8)
-            * min(max(elevation, 0.0) / 0.2 + 0.15, 1.0);
-        let level = 0.32 + 1.05 * pow(max(elevation, 0.0), 0.6) * facing;
-        let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
-        light = mix(vec3<f32>(0.065, 0.085, 0.16), level * warmth, day);
-        let halfway = normalize(globals.sun_direction - input.view_position / max(distance, 0.01));
+        let view = input.view_position / max(distance, 0.01);
+        let halfway = normalize(globals.sun_direction - view);
         let glint = pow(max(dot(normal, halfway), 0.0), mix(12.0, 90.0, found.gloss));
-        let grazing = 1.0 - abs(dot(input.view_position / max(distance, 0.01), input.up));
-        shine = warmth * glint * found.gloss * (0.08 + 0.9 * pow(grazing, 4.0))
-            * smoothstep(0.0, 0.08, elevation);
+        let grazing = 1.0 - abs(dot(view, input.up));
+        shine = sun_beam(input.up) * glint * found.gloss * (0.08 + 0.9 * pow(grazing, 4.0)) * 0.35;
     }
-    return (found.color * light + shine) * shade;
+    return found.color * surface_light(normal, input.up, visible) + shine * visible;
 }
 
 @fragment
@@ -284,5 +276,5 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         found.gloss = detailed.gloss * fine;
     }
     found = marked(input, found, road, wear, distance);
-    return vec4<f32>(with_haze(lit(input, found, distance), distance), 1.0);
+    return vec4<f32>(finish(lit(input, found, distance), input.view_position), 1.0);
 }

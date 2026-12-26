@@ -13,7 +13,11 @@ pub fn caster_pipeline(
     spec: PipelineSpec,
 ) -> wgpu::RenderPipeline {
     let cuts_leaves = spec.surface == SurfaceKind::Cutout;
-    let globals = include_str!("../../shaders/globals.wgsl");
+    let globals = concat!(
+        include_str!("../../shaders/globals.wgsl"),
+        include_str!("../../shaders/atmosphere.wgsl"),
+        include_str!("../../shaders/sky_view.wgsl")
+    );
     let leaves = if cuts_leaves { LEAVES } else { "" };
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("shadow"),

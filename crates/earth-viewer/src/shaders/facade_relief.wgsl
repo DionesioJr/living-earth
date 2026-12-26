@@ -127,7 +127,7 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
         if beyond {
             discard;
         }
-        return vec4<f32>(with_haze(found.rgb, distance), found.a * thin_coverage(input.thickness, distance));
+        return vec4<f32>(finish(found.rgb, input.view_position), found.a * thin_coverage(input.thickness, distance));
     }
     switch element {
         case PLAIN_ELEMENT, PAINTED_ELEMENT: {
@@ -145,15 +145,16 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
         case GLASS_ELEMENT: {
             surface.reflectivity = max(surface.reflectivity, 0.38);
             let sky = sky_at(normal, up);
-            let light = (sky.ambient * (1.0 - shut) + sky.sunny * (1.0 - blocked)) * cast_shadow(shadow_at, normal);
-            color = glazed(surface, lit, light, sky);
+            let visible = sun_visibility(shadow_at, normal);
+            let light = sky.ambient * (1.0 - shut) + sky.sunny * (1.0 - blocked) * visible;
+            color = glazed(surface, lit, light, visible);
         }
         case RAIL_GLASS_ELEMENT: {
             let sky = sky_at(normal, up);
             let cosine = clamp(abs(dot(view, normal)), 0.0, 1.0);
             let fresnel = 0.10 + 0.90 * pow(1.0 - cosine, 5.0);
-            let seen = reflected_scene(input.view_position, reflect(view, normal), up, sky.day);
-            let body = paint * (sky.ambient + sky.sunny) * cast_shadow(input.view_position, plane);
+            let seen = reflected_scene(input.view_position, reflect(view, normal), up);
+            let body = paint * (sky.ambient + sky.sunny * sun_visibility(input.view_position, plane));
             color = mix(body, seen, max(fresnel, 0.65));
             coverage = select(0.5, 0.75, fresnel > 0.45);
         }
@@ -161,7 +162,7 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
             let bars = repeated(input.at.x, 0.0, 0.022, 0.13, surface_footprint.x);
             let rails = repeated(input.at.y, 0.02, 0.035, 0.86, surface_footprint.y);
             let sky = sky_at(plane, up);
-            color = paint * (sky.ambient + sky.sunny) * cast_shadow(input.view_position, plane);
+            color = paint * (sky.ambient + sky.sunny * sun_visibility(input.view_position, plane));
             coverage = clamp(max(bars, rails) * 1.25, 0.0, 1.0);
         }
         default: {
@@ -193,5 +194,5 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     if beyond {
         discard;
     }
-    return vec4<f32>(with_haze(color, distance), coverage * thin_coverage(input.thickness, distance));
+    return vec4<f32>(finish(color, input.view_position), coverage * thin_coverage(input.thickness, distance));
 }

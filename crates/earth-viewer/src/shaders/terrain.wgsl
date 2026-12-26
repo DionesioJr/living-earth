@@ -55,6 +55,25 @@ fn slope_contrast(normal: vec3<f32>, up: vec3<f32>, light: vec3<f32>, gain: f32)
     return clamp(1.0 + gain * (dot(normal, light) - dot(up, light)), 0.35, 2.0);
 }
 
+struct TerrainShading {
+    direct: f32,
+    open: f32,
+}
+
+fn terrain_shading(normal: vec3<f32>, up: vec3<f32>, gain: f32) -> TerrainShading {
+    let relief = slope_contrast(normal, up, globals.relief_light, gain);
+    if globals.uses_real_sun < 0.5 {
+        return TerrainShading(relief, relief);
+    }
+    let direct = max(1.0 + gain * (dot(normal, globals.sun_direction) - dot(up, globals.sun_direction)), 0.0);
+    return TerrainShading(min(0.72 * direct + 0.28 * relief, 2.0), mix(1.0, relief, 0.28));
+}
+
+fn terrain_light(up: vec3<f32>, shading: TerrainShading, visible: f32) -> vec3<f32> {
+    let direct = sun_light(up, up) * shading.direct * visible;
+    return (direct + sky_light(up, up) * shading.open) * PER_PI;
+}
+
 @fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let up = normalize(input.up);
@@ -98,15 +117,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         tint = vec3<f32>(0.22, 0.24, 0.27);
     }
 
-    let relief = slope_contrast(normal, up, globals.relief_light, gain);
-    var light = vec3<f32>(ARTIFICIAL_LIGHT * relief);
-    if globals.uses_real_sun > 0.5 {
-        let elevation = dot(up, globals.sun_direction);
-        let direct = max(1.0 + gain * (dot(normal, globals.sun_direction) - elevation), 0.0);
-        let sunlit = sunlight(elevation) * min(0.72 * direct + 0.28 * relief, 2.0);
-        let night = NIGHT_LIGHT * relief;
-        light = mix(night, sunlit, day_amount(elevation));
-    }
+    let shading = terrain_shading(normal, up, gain);
     let low = smoothstep(-6.0, -3.0, height) * (1.0 - frozen.y);
     let near_sea = textureSampleLevel(water_texture, surface_sampler, cell_fraction(input.texel), 4.0).g;
     let beach = low * globals.sea * (1.0 - smoothstep(1.0, 1.9, height));
@@ -118,12 +129,12 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         * low
         * (1.0 - globals.sea);
     let wet = max(smoothstep(0.15, 0.65, water.x), painted);
-    var color = tint * light;
+    let visible = sun_visibility(input.view_position, normal);
+    var color = tint * terrain_light(up, shading, visible);
     if wet > 0.0 {
         let body = mix(RIVER_COLOR, SHALLOW_SEA_COLOR, painted);
-        color = mix(color, inland_mirror(body, up, input.view_position, ripples_dx, ripples_dy).color, wet);
+        let mirror = inland_mirror(body, up, input.view_position, ripples_dx, ripples_dy, mix(visible, 1.0, SHADOW_LOST_ON_WATER));
+        color = mix(color, mirror.color, wet);
     }
-    let shaded = color * cast_shadow(input.view_position, normal);
-    color = mix(shaded, color, wet * SHADOW_LOST_ON_WATER);
-    return vec4<f32>(with_haze(color, distance), 1.0);
+    return vec4<f32>(finish(color, input.view_position), 1.0);
 }

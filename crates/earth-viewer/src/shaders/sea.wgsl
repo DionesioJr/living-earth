@@ -41,12 +41,8 @@ fn shore_foam(depth: f32, surface: Surface) -> f32 {
     return clamp((wash + breakers * 0.45) * breakup * strength * 1.3, 0.0, 1.0);
 }
 
-fn sea_ice_light(up: vec3<f32>) -> vec3<f32> {
-    if globals.uses_real_sun < 0.5 {
-        return SEA_ICE_COLOR * ARTIFICIAL_LIGHT;
-    }
-    let elevation = dot(up, globals.sun_direction);
-    return SEA_ICE_COLOR * mix(NIGHT_LIGHT, sunlight(elevation), day_amount(elevation));
+fn sea_ice_light(up: vec3<f32>, visible: f32) -> vec3<f32> {
+    return SEA_ICE_COLOR * light_on_water(up, visible);
 }
 
 struct Shaded {
@@ -79,6 +75,7 @@ fn shade_water(input: VertexOutput) -> Shaded {
     let bank = textureSampleLevel(water_texture, surface_sampler, cell_fraction(input.texel), 4.0).r;
     let distance = length(input.view_position);
     var shaded: Shaded;
+    let visible = sun_visibility(input.view_position, up);
     shaded.color = vec4<f32>(0.0);
     shaded.weight = 0.0;
     let at = cell_fraction(input.texel);
@@ -90,13 +87,13 @@ fn shade_water(input: VertexOutput) -> Shaded {
     }
     let is_behind_bank = water.x + water.y <= 0.5 && depth < -BANK_CLEARANCE_M && bank > 0.02 && terrain.z < TIDAL_TOP_M;
     if is_tidal_water(water, terrain.z) || (is_behind_bank && globals.sea > 0.99) {
-        let mirror = inland_mirror(RIVER_COLOR, up, input.view_position, place_dx, place_dy);
-        shaded.color = vec4<f32>(with_haze(mirror.color, distance), 1.0);
+        let mirror = inland_mirror(RIVER_COLOR, up, input.view_position, place_dx, place_dy, visible);
         shaded.normal = mirror.normal;
         shaded.variance = mirror.variance;
         shaded.ray = mirrored_ray(input.view_position, up, mirror.normal);
         shaded.sky = reflected_sky(reflect(normalize(input.view_position), mirror.normal), up, sqrt(mirror.variance));
-        shaded.weight = mirror.fresnel * exp(-distance * globals.air_extinction.g);
+        shaded.color = vec4<f32>(finish(mirror.color, input.view_position), 1.0);
+        shaded.weight = mirror.fresnel * haze_through(input.view_position).g;
         return shaded;
     }
     let sea = smoothstep(0.25, 0.6, water.y);
@@ -117,7 +114,7 @@ fn shade_water(input: VertexOutput) -> Shaded {
     let shelf = mix(SHALLOW_SEA_COLOR, vec3<f32>(0.012, 0.095, 0.19), smoothstep(2.0, 60.0, depth));
     let usual = mix(shelf, vec3<f32>(0.006, 0.035, 0.11), smoothstep(100.0, 2500.0, depth));
     let body = water_body(usual, around);
-    let lit_body = body * light_on_water(up) * (0.9 + 0.5 * dot(surface.slope, surface.slope));
+    let lit_body = body * light_on_water(up, visible) * (0.9 + 0.5 * dot(surface.slope, surface.slope));
     let scatter = mix(SCATTER_PER_M, TURBID_SCATTER_PER_M, around.turbidity);
     let offshore = smoothstep(0.72, 0.92, coast) * around.known;
     let optical = mix(depth, max(depth, TURBID_DEPTH_M), offshore);
@@ -128,14 +125,9 @@ fn shade_water(input: VertexOutput) -> Shaded {
     var alpha = fresnel + (1.0 - fresnel) * cover;
 
     if globals.uses_real_sun > 0.5 {
-        let sun_elevation = dot(up, globals.sun_direction);
-        let warmth = mix(vec3<f32>(1.0, 0.55, 0.25), vec3<f32>(1.0, 0.93, 0.82), smoothstep(0.0, 0.30, sun_elevation));
-        let sun = glitter(normal, view, globals.sun_direction, surface.variance)
-            * smoothstep(-0.02, 0.05, sun_elevation);
-        let moon = glitter(normal, view, globals.moon_direction, surface.variance)
-            * smoothstep(-0.02, 0.10, dot(up, globals.moon_direction))
-            * pow(globals.moon_light, 3.0) * (1.0 - day_amount(sun_elevation));
-        color += warmth * min(sun * 1.5, 1.8) + MOON_COLOR * min(moon * 0.28, 0.55);
+        let sun = min(glitter(normal, view, globals.sun_direction, surface.variance), GLITTER_PEAK);
+        let moon = min(glitter(normal, view, globals.moon_direction, surface.variance), GLITTER_PEAK);
+        color += (sun_beam(up) * sun + moon_beam(up) * moon) * visible;
     }
 
     let crest = clamp((ocean.foam.x - surface.folding) / (0.7 * ocean.foam.y), 0.0, 1.0);
@@ -145,12 +137,12 @@ fn shade_water(input: VertexOutput) -> Shaded {
     let breaking = shore_foam(depth * smoothstep(0.66, 0.82, coast), surface) * mix(0.6, 1.0, around.exposure);
     let reef = reef_foam(input.view_position, surface.grain) * close;
     let foam = clamp(max(max(whitecaps, breaking), reef), 0.0, 1.0) * ocean.foam.w * calm * 0.9;
-    color = mix(color, FOAM_COLOR * light_on_water(up), foam);
+    color = mix(color, FOAM_COLOR * light_on_water(up, visible), foam);
     alpha = mix(alpha, 1.0, foam);
 
-    color = mix(color, sea_ice_light(up) * alpha, ice);
+    color = mix(color, sea_ice_light(up, visible) * alpha, ice);
     alpha = mix(alpha, 1.0, ice);
-    let hazed = with_haze(color / max(alpha, 0.001), distance) * alpha;
+    let hazed = finish(color / max(alpha, 0.001), input.view_position) * alpha;
     let shore = max(smoothstep(0.62, 0.74, coast), smoothstep(3.8, 6.0, depth));
     let edge = smoothstep(0.0, 0.12, optical) * shore * sea * globals.sea;
     shaded.color = vec4<f32>(hazed * edge, alpha * edge);
@@ -158,7 +150,7 @@ fn shade_water(input: VertexOutput) -> Shaded {
     shaded.variance = surface.variance;
     shaded.ray = mirrored_ray(input.view_position, up, normal);
     shaded.sky = sky;
-    shaded.weight = fresnel * edge * (1.0 - foam) * (1.0 - ice) * exp(-distance * globals.air_extinction.g);
+    shaded.weight = fresnel * edge * (1.0 - foam) * (1.0 - ice) * haze_through(input.view_position).g;
     return shaded;
 }
 

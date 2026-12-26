@@ -90,6 +90,7 @@ fn fragment_main(@builtin(position) clip: vec4<f32>) -> @location(0) vec4<f32> {
     let lapping = 0.05 + 0.04 * sin(time * 1.4 + along.x * 1.7 + along.y * 1.1);
     let foam = (1.0 - smoothstep(lapping, lapping + 0.05, height))
         * smoothstep(0.25, 0.7, speckle(place * 5.0 + time * 0.7));
-    color = mix(color, vec3<f32>(0.5, 0.52, 0.48) * min(globals.daylight + 0.08, 1.0), foam * wall * 0.8);
+    let up = globals.local_up.xyz;
+    color = mix(color, tone(vec3<f32>(0.5, 0.52, 0.48) * surface_light(up, up, 1.0)), foam * wall * 0.8);
     return vec4<f32>(color, 1.0);
 }

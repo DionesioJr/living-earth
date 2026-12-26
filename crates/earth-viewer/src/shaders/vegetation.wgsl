@@ -183,7 +183,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         }
         albedo = weathered(albedo, input.uv, input.altitude);
         let color = lit(input.view_position, normal, up, albedo, input.shade, 0.0, input.traits.w);
-        return vec4<f32>(with_haze(color, distance), 1.0);
+        return vec4<f32>(finish(color, input.view_position), 1.0);
     }
     let turned_away = abs(dot(flat_face, normalize(input.view_position)));
     let edge_on = select(1.0, smoothstep(0.04, 0.34, turned_away), distance < 60.0);
@@ -196,5 +196,5 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         albedo = vec3<f32>(0.78, 0.07, 0.008) * (dot(leaf.rgb, vec3<f32>(0.3, 0.6, 0.1)) * 3.0 + 0.45);
     }
     let color = lit(input.view_position, normal, up, albedo, input.shade, 1.0, input.traits.w);
-    return vec4<f32>(with_haze(color, distance), coverage);
+    return vec4<f32>(finish(color, input.view_position), coverage);
 }

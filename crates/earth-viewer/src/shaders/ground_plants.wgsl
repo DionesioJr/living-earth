@@ -262,5 +262,5 @@ fn fragment_main(input: VertexOutput, @builtin(front_facing) is_front: bool) -> 
         leafiness = mix(1.0, 0.3, smoothstep(15.0, 80.0, distance));
     }
     let color = lit(input.view_position, normal, up, surface.albedo, shade, leafiness, max(input.traits.z, 0.3));
-    return vec4<f32>(with_haze(color, distance), surface.coverage);
+    return vec4<f32>(finish(color, input.view_position), surface.coverage);
 }

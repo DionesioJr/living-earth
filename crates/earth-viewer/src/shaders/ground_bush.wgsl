@@ -90,6 +90,6 @@ fn fragment_main(input: BushOutput) -> @location(0) vec4<f32> {
     let albedo = leaf_tone(u32(round(input.traits.x))) * (0.55 + 2.6 * value * leaves.a);
     let shade = mix(0.4, 1.0, input.card.y);
     let color = lit(input.view_position, normal, up, albedo, shade, 0.8, 0.8);
-    return vec4<f32>(with_haze(color, length(input.view_position)), 1.0);
+    return vec4<f32>(finish(color, input.view_position), 1.0);
 }
 

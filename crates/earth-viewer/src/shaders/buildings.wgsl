@@ -87,8 +87,8 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
             let visibility = is_wall * input.has_known_height * (1.0 - smoothstep(0.15, 0.45, blur));
             tint *= 1.0 - 0.35 * band * visibility;
         }
-        let light = (sky.ambient + sky.sunny) * cast_shadow(input.view_position, normal);
-        return vec4<f32>(with_haze(tint * light, distance), 1.0);
+        let light = sky.ambient + sky.sunny * sun_visibility(input.view_position, normal);
+        return vec4<f32>(finish(tint * light, input.view_position), 1.0);
     }
 
     let view = input.view_position / max(distance, 0.001);
@@ -100,5 +100,5 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     if is_wall > 0.5 {
         lit.blocked = painted_shadow(wall, surface, lit);
     }
-    return vec4<f32>(with_haze(lit_wall(surface, wall, lit), distance), 1.0);
+    return vec4<f32>(finish(lit_wall(surface, wall, lit), input.view_position), 1.0);
 }

@@ -45,8 +45,8 @@ fn air_unit_paint(detail: Detail) -> vec3<f32> {
 
 fn detail_color(detail: Detail) -> vec4<f32> {
     let sky = sky_at(detail.normal, detail.up);
-    let shadow = cast_shadow(detail.position, detail.normal);
-    let light = (sky.ambient + sky.sunny) * shadow;
+    let visible = sun_visibility(detail.position, detail.normal);
+    let light = sky.ambient + sky.sunny * visible;
     var paint = detail.paint;
     var coverage = 1.0;
     let span = max(vec2<f32>(detail.frame.y - detail.frame.x, detail.frame.w - detail.frame.z), vec2<f32>(0.01));
@@ -63,13 +63,13 @@ fn detail_color(detail: Detail) -> vec4<f32> {
             coverage = mix(step(0.62, leaves + edge * 0.5), step(0.35, edge), far);
             paint *= mix(0.55 + 0.95 * value_noise(detail.at * 23.0 + 3.0), 1.0, far);
             let upward = sky_at(detail.up, detail.up);
-            return vec4<f32>(paint * (upward.ambient * 1.2 + upward.sunny * 0.5 + sky.sunny * 0.5) * shadow, coverage);
+            return vec4<f32>(paint * (upward.ambient * 1.2 + (upward.sunny + sky.sunny) * 0.5 * visible), coverage);
         }
         case CLOTH_ELEMENT: {
             paint *= 0.82 + 0.18 * value_noise(vec2<f32>(local.x * 11.0, local.y * 1.5));
         }
         case LAMP_ELEMENT: {
-            return vec4<f32>(paint * light * 0.8 + vec3<f32>(2.2, 1.35, 0.55) * sky.lights, 1.0);
+            return vec4<f32>(paint * light * 0.8 + glow(vec3<f32>(2.2, 1.35, 0.55)) * sky.lights, 1.0);
         }
         case MEMBRANE_ELEMENT: {
             let soft = 1.0 - smoothstep(0.05, 0.2, max(detail.footprint.x, detail.footprint.y));
@@ -81,7 +81,7 @@ fn detail_color(detail: Detail) -> vec4<f32> {
             let grid = max(repeated(local.x, 0.0, 0.03, 1.05, detail.footprint.x), repeated(local.y, 0.0, 0.03, 0.66, detail.footprint.y));
             let cosine = clamp(abs(dot(detail.view, detail.normal)), 0.0, 1.0);
             let fresnel = 0.06 + 0.94 * pow(1.0 - cosine, 5.0);
-            let seen = reflected_scene(detail.position, reflect(detail.view, detail.normal), detail.up, sky.day);
+            let seen = reflected_scene(detail.position, reflect(detail.view, detail.normal), detail.up);
             let body = mix(paint * light, vec3<f32>(0.5) * light, grid);
             return vec4<f32>(mix(body, seen, fresnel), 1.0);
         }

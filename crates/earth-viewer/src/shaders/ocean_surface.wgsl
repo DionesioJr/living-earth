@@ -65,21 +65,16 @@ fn wave_normal(up: vec3<f32>, slope: vec2<f32>) -> vec3<f32> {
     return normalize(up - east * slope.x - north * slope.y);
 }
 
+const GLITTER_PEAK: f32 = 4.0;
+
 fn reflected_sky(ray: vec3<f32>, up: vec3<f32>, roughness: f32) -> vec3<f32> {
-    let elevation = clamp(max(dot(ray, up), 0.6 * roughness), 0.0, 1.0);
-    let low = pow(1.0 - elevation, 5.0);
-    if globals.uses_real_sun < 0.5 {
-        return mix(vec3<f32>(0.06, 0.19, 0.50), globals.haze_color, low);
+    let lift = max(0.6 * roughness - dot(ray, up), 0.0);
+    let seen = normalize(ray + up * lift);
+    if globals.physical_sky > 0.5 {
+        return sky_radiance(seen);
     }
-    let sun_elevation = dot(up, globals.sun_direction);
-    let daylight = smoothstep(-0.14, 0.16, sun_elevation);
-    let zenith = vec3<f32>(0.06, 0.19, 0.50) * mix(0.012, 1.0, daylight);
-    let horizon = mix(vec3<f32>(0.010, 0.018, 0.045), vec3<f32>(0.38, 0.52, 0.74), daylight);
-    let toward_sun = 0.5 + 0.5 * dot(ray, globals.sun_direction);
-    let dusk = smoothstep(-0.24, -0.02, sun_elevation) * (1.0 - smoothstep(0.05, 0.35, sun_elevation));
-    let glow = (vec3<f32>(0.62, 0.17, 0.035) * exp(-elevation * 9.0)
-        + vec3<f32>(0.42, 0.24, 0.07) * exp(-elevation * 3.5) * toward_sun) * dusk * pow(toward_sun, 4.0);
-    return mix(zenith, horizon, low) + glow;
+    let low = pow(1.0 - clamp(dot(seen, up), 0.0, 1.0), 5.0);
+    return mix(sky_light(up, up) * PER_PI, globals.haze_color, low);
 }
 
 fn glitter(normal: vec3<f32>, view: vec3<f32>, light: vec3<f32>, variance: f32) -> f32 {
@@ -91,12 +86,6 @@ fn glitter(normal: vec3<f32>, view: vec3<f32>, light: vec3<f32>, variance: f32) 
     return share * fresnel / (4.0 * max(dot(normal, view), 0.25));
 }
 
-fn light_on_water(up: vec3<f32>) -> vec3<f32> {
-    if globals.uses_real_sun < 0.5 {
-        return vec3<f32>(0.9);
-    }
-    let elevation = dot(up, globals.sun_direction);
-    let moon_up = smoothstep(-0.05, 0.15, dot(up, globals.moon_direction)) * globals.moon_light;
-    let night = NIGHT_LIGHT * 0.5 + MOON_COLOR * moon_up * 0.06;
-    return mix(night, sunlight(elevation) * 0.85, day_amount(elevation));
+fn light_on_water(up: vec3<f32>, visible: f32) -> vec3<f32> {
+    return surface_light(up, up, visible);
 }

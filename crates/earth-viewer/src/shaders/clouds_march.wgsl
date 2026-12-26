@@ -148,7 +148,7 @@ fn march_layer(layer: u32, ray: Ray, light: Light, segment: vec2<f32>, jitter: f
             single_phase = i32(jitter < clouds.flow[layer].z);
             if dot(place.up, light.sun) > -0.2 {
                 sun_depth = depth_toward(layer, light.sun, relative, place, sky, height, footprint);
-            } else if light.moon_strength > 0.0 {
+            } else if light.is_moonlit {
                 moon_depth = depth_toward(layer, light.moon, relative, place, sky, height, footprint);
             }
             single_phase = -1;

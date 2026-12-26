@@ -54,16 +54,15 @@ fn value_noise(at: vec2<f32>) -> f32 {
 
 fn under_the_sky(view_position: vec3<f32>, normal: vec3<f32>, up: vec3<f32>, albedo: vec3<f32>) -> vec3<f32> {
     let relief = clamp(1.0 + 1.3 * (dot(normal, globals.relief_light) - dot(up, globals.relief_light)), 0.35, 2.0);
-    var light = vec3<f32>(1.15 * relief);
+    var shape = relief;
+    var open = relief;
     if globals.uses_real_sun > 0.5 {
-        let elevation = dot(up, globals.sun_direction);
-        let direct = max(1.0 + 1.3 * (dot(normal, globals.sun_direction) - elevation), 0.0);
-        let level = 0.32 + 1.05 * pow(max(elevation, 0.0), 0.6);
-        let sunlight = level * mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
-        let night = vec3<f32>(0.065, 0.085, 0.16) * relief;
-        light = mix(night, sunlight * min(0.72 * direct + 0.28 * relief, 2.0), daylight_on(up));
+        let direct = max(1.0 + 1.3 * (dot(normal, globals.sun_direction) - dot(up, globals.sun_direction)), 0.0);
+        shape = min(0.72 * direct + 0.28 * relief, 2.0);
+        open = mix(1.0, relief, 0.28);
     }
-    return albedo * light * cast_shadow(view_position + up * 0.2, normal);
+    let visible = sun_visibility(view_position + up * 0.2, normal);
+    return albedo * (sun_light(up, up) * shape * visible + sky_light(up, up) * open) * PER_PI;
 }
 
 fn four(values: vec4<f32>, across: vec2<f32>) -> f32 {
@@ -186,5 +185,5 @@ fn fragment_main(input: CellOutput) -> @location(0) vec4<f32> {
         discard;
     }
     let color = under_the_sky(input.view_position, normal, up, albedo);
-    return vec4<f32>(with_haze(color, view_distance), 1.0);
+    return vec4<f32>(finish(color, input.view_position), 1.0);
 }

@@ -82,6 +82,17 @@ pub struct CloudFrame<'a> {
 }
 
 impl CloudFrame<'_> {
+    pub fn overcast_over(&self, place: &Geodetic) -> f64 {
+        let column = self
+            .sky
+            .forecast
+            .column(self.moment, place.latitude_deg, place.longitude_deg);
+        let open = (1.0 - column.low.cover)
+            * (1.0 - column.middle.cover)
+            * (1.0 - 0.3 * column.high.cover);
+        (1.0 - open).clamp(0.0, 1.0).powi(2)
+    }
+
     fn low_wind(&self, place: &Geodetic) -> DVec3 {
         let speed = |field: CloudField| {
             let at = |step: usize| {

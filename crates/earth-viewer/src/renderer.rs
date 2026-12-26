@@ -7,6 +7,9 @@ use wgpu_text::glyph_brush::ab_glyph::FontArc;
 use wgpu_text::glyph_brush::{HorizontalAlign, Layout, Section, Text, VerticalAlign};
 use wgpu_text::{BrushBuilder, TextBrush};
 
+#[cfg(test)]
+mod globals_tests;
+
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::ground_rings::GroundFrame;
 use crate::ground_surface::GroundSurface;
@@ -22,7 +25,7 @@ use crate::layers::orbits::{LineVertex, OrbitLayer};
 use crate::layers::railways::RailwayBlock;
 use crate::layers::remarkable::RemarkableBlock;
 use crate::layers::shadows::{self, ShadowMaps, ShadowScene};
-use crate::layers::sky::{AirInput, AirUniform, SkyLayer, SkyLuts, air};
+use crate::layers::sky::{self, AirInput, AirUniform, LightUniform, SkyLayer, SkyLuts, air};
 use crate::layers::snow::{SnowFrame, SnowTexture};
 use crate::layers::stars::{StarFrame, StarLayer};
 use crate::layers::streets::{StreetDetail, StreetLayer, StreetRibbons};
@@ -65,6 +68,7 @@ struct Globals {
     waves: [Vec4; WAVE_COUNT],
     snow: Vec4,
     air: AirUniform,
+    light: LightUniform,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -103,6 +107,7 @@ pub struct Environment {
     pub moon: Vec4,
     pub waves: Waves,
     pub physical_sky: Option<f64>,
+    pub light: sky::Light,
 }
 
 pub struct Frame<'a> {
@@ -503,9 +508,21 @@ impl Renderer {
             artificial_sun: relief_light.normalize(),
             moon: environment.moon.truncate().as_dvec3(),
             moon_light: f64::from(environment.moon.w),
+            exposure: environment.light.exposure,
             haze_density: environment.haze_density,
             reach: environment.physical_sky,
         });
+        let haze_radiance = if environment.is_underwater {
+            environment.haze_color.map(|c| -(1.0 - c.min(0.99)).ln())
+                / environment.light.exposure as f32
+        } else {
+            sky::horizon_radiance(
+                environment.sun_direction,
+                pose.geodetic.up(),
+                environment.uses_real_sun,
+            )
+            .as_vec3()
+        };
         let globals = Globals {
             view_projection: view_projection(pose, frame.near, aspect),
             sun_direction: environment
@@ -520,9 +537,7 @@ impl Renderer {
             camera_right: pose.right.as_vec3().extend(tan_half_height * aspect),
             camera_forward: pose.forward.as_vec3().extend(environment.sky as f32),
             local_up: pose.geodetic.up().as_vec3().extend(environment.sea as f32),
-            haze: environment
-                .haze_color
-                .extend(environment.haze_density as f32),
+            haze: haze_radiance.extend(environment.haze_density as f32),
             exaggeration: frame.exaggeration as f32,
             pixels_per_radian: (self.pixels_per_radian() * f64::from(size.1)
                 / f64::from(self.height)) as f32,
@@ -532,6 +547,12 @@ impl Renderer {
             waves: environment.waves.vectors,
             snow: frame.snow.as_ref().map_or(Vec4::ZERO, SnowFrame::amounts),
             air: air.uniform,
+            light: LightUniform::new(
+                environment.light,
+                f64::from(environment.moon.w),
+                pose.geodetic.height_m,
+                sky::space_share(pose.geodetic.height_m),
+            ),
         };
         if let Some(snow) = &frame.snow
             && self.snow.load(gpu, snow)

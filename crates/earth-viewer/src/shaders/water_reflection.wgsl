@@ -38,7 +38,7 @@ fn scene_ahead(uv: vec2<f32>) -> f32 {
 }
 
 fn scene_at(uv: vec2<f32>) -> vec3<f32> {
-    return textureLoad(scene_color, pixel_of(uv), 0).rgb;
+    return inverse_tone(textureLoad(scene_color, pixel_of(uv), 0).rgb);
 }
 
 fn is_on_screen(uv: vec2<f32>) -> bool {
@@ -137,5 +137,8 @@ fn reflect_main(input: VertexOutput) -> @location(0) vec4<f32> {
     }
     let original = textureLoad(scene_color, pixel, 0);
     let mirrored = mirrored_scene(input.view_position, shaded);
-    return vec4<f32>(max(original.rgb + (mirrored - shaded.sky) * weight, vec3<f32>(0.0)), 1.0);
+    let stored = inverse_tone(original.rgb);
+    let brightness = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let taken = min(dot(shaded.sky * weight, brightness) / max(dot(stored, brightness), 1.0e-6), 1.0);
+    return vec4<f32>(tone(stored * (1.0 - taken) + mirrored * weight), 1.0);
 }

@@ -158,37 +158,23 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         normal = -normal;
     }
     let surface = pattern(input.material, input.uv);
-    var light = vec3<f32>(0.55 + 0.65 * max(dot(normal, globals.relief_light), 0.0));
-    var night = 0.0;
-    if globals.uses_real_sun > 0.5 {
-        let elevation = dot(input.up, globals.sun_direction);
-        let day = smoothstep(-0.10, 0.10, elevation);
-        night = 1.0 - smoothstep(-0.04, 0.12, elevation);
-        let warmth = mix(vec3<f32>(1.0, 0.74, 0.52), vec3<f32>(1.0), smoothstep(0.0, 0.30, elevation));
-        let facing = dot(normal, input.up);
-        let direct = max(dot(normal, globals.sun_direction), 0.0) * smoothstep(-0.02, 0.05, elevation);
-        let level = mix(
-            0.45 * (0.75 + 0.25 * facing) + 0.85 * direct,
-            0.32 + 1.05 * pow(max(elevation, 0.0), 0.6),
-            smoothstep(0.8, 1.0, facing),
-        );
-        light = mix(vec3<f32>(0.065, 0.085, 0.16), level * warmth, day);
-    }
-    light *= cast_shadow(input.view_position, normal);
+    let night = lamps_on(input.up);
+    let visible = sun_visibility(input.view_position, normal);
+    let light = surface_light(normal, input.up, visible);
     var color = input.albedo * surface * light;
     if input.material == RIPPLES {
         let glance = 1.0 - abs(dot(normal, normalize(input.view_position)));
         let wave = noise(input.uv / 0.45) * noise(input.uv / 1.7 + vec2<f32>(7.0, 3.0));
-        let reflected = vec3<f32>(0.22, 0.34, 0.50) * light;
+        let reflected = sky_light(input.up, input.up) * PER_PI;
         color = mix(color, reflected, clamp(glance * glance * (0.55 + 0.6 * wave), 0.0, 0.8));
     }
     if input.material == BRONZE && globals.uses_real_sun > 0.5 {
         let halfway = normalize(globals.sun_direction - normalize(input.view_position));
-        let glint = pow(max(dot(normal, halfway), 0.0), 24.0) * (1.0 - night);
-        color += input.albedo * glint * cast_shadow(input.view_position, normal) * 1.4;
+        let glint = pow(max(dot(normal, halfway), 0.0), 24.0);
+        color += input.albedo * sun_beam(input.up) * glint * visible * 1.2;
     }
     if input.material == LAMP_GLASS {
-        color = mix(color, input.albedo * 3.2, night);
+        color = mix(color, glow(input.albedo * 3.2), night);
     }
-    return vec4<f32>(with_haze(color, distance), 1.0);
+    return vec4<f32>(finish(color, input.view_position), 1.0);
 }

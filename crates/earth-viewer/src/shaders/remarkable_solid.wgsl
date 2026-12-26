@@ -27,15 +27,15 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
             let cosine = clamp(-dot(view, normal), 0.0, 1.0);
             let fresnel = 0.09 + 0.91 * pow(1.0 - cosine, 5.0);
             let inside = mix(input.albedo * 0.5, vec3<f32>(0.42, 0.38, 0.30), curtain) * lit.color * 0.55;
-            var pane = mix(inside, mirrored_sky(reflect(view, normal), input.up, lit.day), fresnel);
-            let warm = LAMP * room_light(seed) * lit.night;
+            var pane = mix(inside, mirrored_sky(reflect(view, normal), input.up), fresnel);
+            let warm = glow(LAMP * room_light(seed) * lit.night);
             let lamp = 1.0 - 0.45 * smoothstep(0.0, 2.6, abs(across - width * 0.35)) - 0.25 * (1.0 - smoothstep(0.0, 1.6, up_pane));
             pane += warm * mix(0.85 * lamp, 0.42, curtain);
             color = mix(pane, vec3<f32>(0.20, 0.21, 0.21) * lit.color, frame);
         }
         case SOFFIT: {
             let reach = 1.0 - 0.6 * input.detail.x;
-            color += input.albedo * LAMP * room_light(input.detail.w) * lit.night * reach * 0.75;
+            color += glow(input.albedo * LAMP * room_light(input.detail.w) * lit.night * reach * 0.75);
         }
         case WATER: {
             let at = input.surface.xy;
@@ -44,8 +44,8 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
             let tilted = normalize(normal + side * ripple.x + cross(normal, side) * ripple.y);
             let cosine = clamp(-dot(view, tilted), 0.0, 1.0);
             let fresnel = 0.03 + 0.97 * pow(1.0 - cosine, 5.0);
-            color = mix(color, mirrored_sky(reflect(view, tilted), input.up, lit.day), fresnel);
-            color += input.albedo * lit.night * 0.35;
+            color = mix(color, mirrored_sky(reflect(view, tilted), input.up), fresnel);
+            color += glow(input.albedo * lit.night * 0.35);
         }
         case PLANTS: {
             let near = 1.0 - smoothstep(0.1, 0.6, pixel);
@@ -58,9 +58,9 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
             color *= 1.0 - 0.3 * step(board, 0.08) * near;
         }
         case SIGN: {
-            color += (input.albedo + vec3<f32>(0.10, 0.16, 0.30)) * lit.night * 0.9;
+            color += glow((input.albedo + vec3<f32>(0.10, 0.16, 0.30)) * lit.night * 0.9);
         }
         default: {}
     }
-    return vec4<f32>(with_haze(color, distance), 1.0);
+    return vec4<f32>(finish(color, input.view_position), 1.0);
 }

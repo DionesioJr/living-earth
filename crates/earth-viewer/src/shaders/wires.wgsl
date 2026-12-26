@@ -44,10 +44,7 @@ fn vertex_main(input: VertexInput) -> VertexOutput {
 @fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let distance = length(input.view_position);
-    var light = 1.0;
-    if globals.uses_real_sun > 0.5 {
-        light = mix(0.12, 1.0, smoothstep(-0.10, 0.10, dot(input.up, globals.sun_direction)));
-    }
+    let light = surface_light(input.up, input.up, 1.0);
     let alpha = input.cover * (1.0 - smoothstep(FADES_FROM_M, GONE_AT_M, distance));
-    return vec4<f32>(with_haze(CABLE_COLOR * light, distance) * alpha, alpha);
+    return vec4<f32>(finish(CABLE_COLOR * light, input.view_position) * alpha, alpha);
 }

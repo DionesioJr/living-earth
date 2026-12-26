@@ -1,7 +1,10 @@
 mod air;
+mod light;
 mod luts;
+mod table;
 
-pub use air::{Air, AirInput, AirUniform, air};
+pub use air::{Air, AirInput, AirUniform, air, space_share};
+pub use light::{Eye, Light, LightUniform, horizon_radiance};
 pub use luts::SkyLuts;
 
 use super::{PipelineFactory, PipelineSpec, SurfaceKind};

@@ -120,5 +120,5 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let normal = normalize(input.east * packed.x + input.north * packed.y + up * packed.z);
     let shade = clamp(surface.a / weight, 0.0, 1.0);
     let lighting = lit(input.view_position, normal, up, albedo, shade, 1.0, input.traits.z);
-    return vec4<f32>(with_haze(lighting, length(input.view_position)), coverage);
+    return vec4<f32>(finish(lighting, input.view_position), coverage);
 }

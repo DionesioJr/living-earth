@@ -1,28 +1,19 @@
 struct Light {
     sun: vec3<f32>,
     moon: vec3<f32>,
-    moon_strength: f32,
-    exposure: f32,
+    is_moonlit: bool,
     physical: bool,
 }
 
-const SUN_GAIN: f32 = 0.74;
-const AMBIENT_GAIN: f32 = 2.3;
-const MOON_GAIN: f32 = 26.0;
-const MOON_AMBIENT: f32 = 0.7;
+const SUN_GAIN: f32 = 1.6;
+const CLOUD_GROUND_BOUNCE: f32 = 0.036;
 
 fn lighting() -> Light {
-    let physical = globals.physical_sky > 0.5;
-    var sun = globals.sun_direction;
-    if globals.uses_real_sun < 0.5 {
-        sun = globals.relief_light;
-    }
     return Light(
-        sun,
+        light_direction(),
         globals.moon_direction,
-        select(0.0, globals.moon_strength, physical),
-        select(16.0, globals.sky_exposure, physical),
-        physical,
+        globals.uses_real_sun > 0.5 && any(globals.moon_beam_top > vec3<f32>(0.0)),
+        globals.physical_sky > 0.5,
     );
 }
 
@@ -30,16 +21,9 @@ fn light_through_air(light: Light, radius: f32, cosine: f32) -> vec3<f32> {
     let horizon = -sqrt(max(1.0 - AIR_BOTTOM_KM * AIR_BOTTOM_KM / (radius * radius), 0.0));
     let lit = smoothstep(horizon - 0.012, horizon + 0.012, cosine);
     if !light.physical {
-        return lit * mix(vec3<f32>(1.0, 0.45, 0.2), vec3<f32>(1.0), smoothstep(0.0, 0.3, cosine));
+        return lit * sky_row(cosine).sun;
     }
     return lit * textureSampleLevel(sky_transmittance_lut, sky_view_sampler, air_transmittance_uv(radius, cosine), 0.0).rgb;
-}
-
-fn sky_fill(light: Light, radius: f32, cosine: f32) -> vec3<f32> {
-    if !light.physical {
-        return vec3<f32>(0.012, 0.017, 0.028) * smoothstep(-0.1, 0.2, cosine);
-    }
-    return textureSampleLevel(sky_multiple_lut, sky_view_sampler, air_multiple_uv(radius, cosine), 0.0).rgb * AMBIENT_GAIN;
 }
 
 fn lobe(cosine: f32, g: f32) -> f32 {
@@ -87,12 +71,11 @@ fn cloud_light(light: Light, direction: vec3<f32>, up: vec3<f32>, height: f32, s
     let sunlight = light_through_air(light, radius, sun_cosine);
     let open = mix(1.0, 0.4, smoothstep(0.02, 0.55, under));
     var radiance = sunlight * scattered(dot(direction, light.sun), sun_depth) * SUN_GAIN * mix(1.0, open, 0.45);
-    radiance += sky_fill(light, radius, sun_cosine) * mix(0.25, 1.0, smoothstep(0.0, 0.8, rise)) * open;
-    radiance += sunlight * max(sun_cosine, 0.0) * 0.012 * (1.0 - saturate(rise));
-    if light.moon_strength > 0.0 {
-        let moon_cosine = dot(up, light.moon);
-        let moonlight = light_through_air(light, radius, moon_cosine) * AIR_MOON_TINT * light.moon_strength;
-        radiance += moonlight * (scattered(dot(direction, light.moon), moon_depth) * MOON_GAIN + MOON_AMBIENT * open);
+    radiance += sky_light(up, up) * PER_PI * mix(0.25, 1.0, smoothstep(0.0, 0.8, rise)) * open;
+    radiance += sunlight * max(sun_cosine, 0.0) * CLOUD_GROUND_BOUNCE * (1.0 - saturate(rise));
+    if light.is_moonlit {
+        let moonlight = light_through_air(light, radius, dot(up, light.moon)) * globals.moon_beam_top;
+        radiance += moonlight * scattered(dot(direction, light.moon), moon_depth) * SUN_GAIN;
     }
     return radiance * (1.0 - 0.55 * darkness * (1.0 - 0.6 * saturate(rise)));
 }
@@ -120,14 +103,15 @@ fn air_between(ray: Ray, distance: f32) -> vec3<f32> {
     return exp(-depth);
 }
 
+const SPACE_VEIL: vec3<f32> = vec3<f32>(0.030, 0.066, 0.150);
+
 fn aerial(light: Light, ray: Ray, radiance: vec3<f32>, alpha: f32, distance: f32) -> vec3<f32> {
-    let color = air_tone(radiance / max(alpha, 1.0e-4), light.exposure);
-    let night = air_night(0.5, dot(globals.local_up, light.sun));
+    let color = radiance / max(alpha, 1.0e-4);
     if !light.physical {
-        return mix(globals.haze_color, color + night, exp(-distance * globals.haze_density)) * alpha;
+        return tone(mix(globals.haze_color, color, exp(-distance * globals.haze_density))) * alpha;
     }
     let through = air_between(ray, distance);
     let day = smoothstep(-0.1, 0.25, dot(globals.local_up, light.sun));
-    let veil = mix(sky_radiance(ray.direction), air_tone(vec3<f32>(0.010, 0.022, 0.050) * day, light.exposure), globals.space_weight);
-    return ((color + night) * through + veil * (vec3<f32>(1.0) - through)) * alpha;
+    let veil = mix(sky_radiance(ray.direction), SPACE_VEIL * day, globals.space_weight);
+    return tone(color * through + veil * (vec3<f32>(1.0) - through)) * alpha;
 }

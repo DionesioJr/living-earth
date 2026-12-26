@@ -7,8 +7,8 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let cosine = clamp(-dot(view, normal), 0.0, 1.0);
     let fresnel = 0.06 + 0.94 * pow(1.0 - cosine, 5.0);
     let alpha = clamp(0.3 + 0.65 * fresnel, 0.0, 0.92);
-    let body = input.albedo * lit.color * 0.22 + input.albedo * LAMP * lit.night * 0.12;
-    let sky = mirrored_sky(reflect(view, normal), input.up, lit.day) * fresnel;
-    let color = with_haze((body + sky) / alpha, distance);
+    let body = input.albedo * lit.color * 0.22 + glow(input.albedo * LAMP * lit.night * 0.12);
+    let sky = mirrored_sky(reflect(view, normal), input.up) * fresnel;
+    let color = finish((body + sky) / alpha, input.view_position);
     return vec4<f32>(color * alpha, alpha);
 }

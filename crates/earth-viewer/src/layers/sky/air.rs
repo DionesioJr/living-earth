@@ -1,7 +1,9 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Vec3, Vec4};
 
+use super::light::moon_irradiance;
 use super::luts::LutParams;
+use super::table::smoothstep;
 
 const EARTH_AXIS_RATIO: f64 = 1.003_364_1;
 const EQUATORIAL_RADIUS_KM: f64 = 6378.137;
@@ -13,12 +15,6 @@ const RAYLEIGH_SCALE_KM: f64 = 8.0;
 const MIE_SCALE_KM: f64 = 1.2;
 const SURFACE_HAZE_BELOW_M: f64 = 6_000.0;
 const SPACE_VIEW_ABOVE_M: f64 = 40_000.0;
-const SPACE_EXPOSURE: f64 = 16.0;
-const LOW_SUN_GAIN: f64 = 0.8;
-const TWILIGHT_STARTS_BELOW: f64 = 0.02;
-const TWILIGHT_SPAN: f64 = 0.14;
-const TWILIGHT_STEEPNESS: f64 = 36.0;
-const MOONLIGHT: f64 = 0.008;
 const FEWEST_STEPS: f64 = 8.0;
 const MOST_STEPS: f64 = 24.0;
 const STEPS_PER_REACH: f64 = 14.0;
@@ -34,6 +30,7 @@ pub struct AirInput {
     pub artificial_sun: DVec3,
     pub moon: DVec3,
     pub moon_light: f64,
+    pub exposure: f64,
     pub haze_density: f64,
     pub reach: Option<f64>,
 }
@@ -73,14 +70,10 @@ pub fn air(input: &AirInput) -> Air {
     } else {
         input.artificial_sun
     };
-    let space = smoothstep(SURFACE_HAZE_BELOW_M, SPACE_VIEW_ABOVE_M, input.height_m);
+    let space = space_share(input.height_m);
     let sun_cosine = input.up.dot(sun);
-    let twilight = (TWILIGHT_STARTS_BELOW - sun_cosine).clamp(0.0, TWILIGHT_SPAN);
-    let low_sun = 1.0 + LOW_SUN_GAIN * (1.0 - smoothstep(0.0, 0.35, sun_cosine));
-    let dusk = low_sun * (twilight * TWILIGHT_STEEPNESS).exp();
-    let exposure = SPACE_EXPOSURE * (dusk + (1.0 - dusk) * space);
     let moon_strength = if input.uses_real_sun {
-        MOONLIGHT / dusk * input.moon_light.powi(3) * (1.0 - smoothstep(-0.2, 0.0, sun_cosine))
+        moon_irradiance(input.moon_light) * (1.0 - smoothstep(-0.2, 0.0, sun_cosine))
     } else {
         0.0
     };
@@ -102,13 +95,13 @@ pub fn air(input: &AirInput) -> Air {
         extinction: extinction.extend(1.0),
         planet_eye: eye.as_vec3().extend(radius),
         sun: sun.as_vec3().extend(moon_strength as f32),
-        view: Vec4::new(space as f32, exposure as f32, steps as f32, 0.0),
+        view: Vec4::new(space as f32, input.exposure as f32, steps as f32, 0.0),
     };
     let luts = LutParams {
         radius,
         sun_cosine: sun_cosine as f32,
         moon_cosine: input.up.dot(input.moon) as f32,
-        exposure: exposure as f32,
+        spare: 0.0,
         forward_sun: toward(sun),
         forward_moon: toward(input.moon),
         moon_strength: moon_strength as f32,
@@ -120,9 +113,8 @@ pub fn air(input: &AirInput) -> Air {
     }
 }
 
-fn smoothstep(from: f64, to: f64, value: f64) -> f64 {
-    let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+pub fn space_share(height_m: f64) -> f64 {
+    smoothstep(SURFACE_HAZE_BELOW_M, SPACE_VIEW_ABOVE_M, height_m)
 }
 
 #[cfg(test)]
@@ -141,6 +133,7 @@ mod tests {
             artificial_sun: DVec3::Z,
             moon: -DVec3::X,
             moon_light: 1.0,
+            exposure: 5.5,
             haze_density: 4.0e-6,
             reach,
         }

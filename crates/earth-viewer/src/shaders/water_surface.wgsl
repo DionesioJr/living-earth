@@ -3,7 +3,6 @@ const SHALLOW_SEA_COLOR: vec3<f32> = vec3<f32>(0.06, 0.34, 0.38);
 const SEABED_SAND: vec3<f32> = vec3<f32>(0.38, 0.31, 0.20);
 const WET_SAND: vec3<f32> = vec3<f32>(0.25, 0.19, 0.12);
 const WATER_ABSORPTION_PER_M: vec3<f32> = vec3<f32>(0.30, 0.075, 0.055);
-const MOON_COLOR: vec3<f32> = vec3<f32>(0.55, 0.65, 0.85);
 
 fn coast_mask(texel: vec2<f32>) -> f32 {
     let at = cell_fraction(texel);
