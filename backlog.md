@@ -120,6 +120,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
 | Segunda etapa da vegetação (item 56) | Windows | `Earth vegetation finish`, Sonnet médio | Iniciado | Chão coberto, arbustos fechados, flores, distância, peso, juntar |
+| Rosa dos Ventos e arredores (item 76) | Debian | `Earth marco rose`, Sonnet médio | Iniciado | Desenho igual ao real, armazém, casarões, calçada, juntar |
 | Segunda etapa das nuvens (item 60) | Debian | `Earth clouds finish`, Sonnet médio | Iniciado | Peso, topos vistos de cima, bordas, quantidade igual à previsão, juntar |
 | Segunda etapa das fachadas e topo dos prédios (itens 59 e 72) | Ubuntu | `Earth facade finish`, Sonnet médio | Iniciado | Vidro, persianas, calha, portas, topo dos prédios, juntar |
 
@@ -159,7 +160,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | 73 | Quiosques, barracas e guarda-sóis da orla, em posição com fonte onde existir | **Aprovado** em 26/12/2026. Começa quando liberar uma vaga |
 | 74 | Barrancos, muros de arrimo e escadarias dos morros do Recife | **Aprovado** em 26/12/2026. Começa depois dos quintais (66) |
 | 75 | Mouse como visão no voo livre, no chão e no helicóptero: clicar ou andar com W A S D prende o mouse, e Esc solta. Pedido em 26/12/2026| **Entregue**, falta o usuário experimentar |
-| 76 | Rosa dos Ventos do Marco Zero igual à real. O usuário disse que a nossa não é idêntica. Pedido em 26/12/2026 | **Em andamento**: conferência do desenho real |
+| 76 | Rosa dos Ventos do Marco Zero igual à real. A nossa tem quatro braços iguais, sem nomes e com outro ângulo; a real tem quatro braços diferentes, 11 nomes no anel branco e dois tons de verde. Junto: armazém do artesanato, 12 casarões da Rua da Aurora e calçada da Marquês de Olinda, medidos em fotos livres. Ainda sem referência: leque da Rua da Moeda e passarela do Novotel. Pedido em 26/12/2026 | **Em andamento** (Debian) |
 | 77 | Conferência das 20.542 ruas num raio de 20 km do Marco Zero, em `street_checklist.csv`, um quilômetro por vez, com nova comparação depois de cada correção. Pedido com 10 agentes em 26/12/2026 | **Lista pronta**. Aguarda o usuário escolher a fonte das imagens: em escala, os termos do Google não permitem |
 | 78 | Instalar o relevo sem morros falsos: `data/staging/ground/regions/recife/terrain` substitui `data/regions/recife/terrain` quando as tarefas em andamento terminarem. Até lá, abrir com `EARTH_GROUND=data/staging/ground` | **Aguardando** as tarefas |
 | 51 | Posição dos postes: o ponto da Prefeitura varia alguns metros (42% na pista desenhada, 5% dentro de prédios, sem desvio geral), e a correção poste a poste os deixou no meio da calçada. Tratar cada rua como um conjunto. Pedido em 25/12/2026. Entregue em 26/12/2026: cerca de 75.700 postes em fileira, por rua. No centro, na pista 3,9% para 0%, na passagem 52% para 1,4%. Falta: 29% andaram mais de 5 m do ponto da Prefeitura; luz cortada pelo asfalto em ladeira (`layers/city_details.rs`); alargar a calçada de 1,2 m para 1,9 m (`streets.rs`) | **Parcial** |
