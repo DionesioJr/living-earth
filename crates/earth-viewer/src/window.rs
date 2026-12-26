@@ -1,21 +1,21 @@
+mod backdrop;
+mod display;
+mod loading;
 mod look;
 mod pacing;
 
-use std::sync::Arc;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use earth_core::solar::Body;
-use wgpu::CurrentSurfaceTexture;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause,
     WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
-use winit::window::{Window, WindowId};
+use winit::window::WindowId;
 #[cfg(windows)]
 use winit::{
     platform::windows::{IconExtWindows, WindowAttributesExtWindows},
@@ -25,11 +25,12 @@ use winit::{
 use crate::body_style;
 use crate::camera::CameraMode;
 use crate::menu::{Action, MenuKind};
-use crate::renderer::{Gpu, Renderer};
+use crate::startup::later;
 use crate::viewer::{Keys, Viewer};
-use pacing::{pace, panel_key, present_mode};
+use display::Display;
+use loading::{Build, Host, Stage};
+use pacing::{pace, panel_key};
 
-const HIDDEN_PAUSE: Duration = Duration::from_millis(50);
 const IDLE_FRAME_INTERVAL: Duration = Duration::from_millis(250);
 const RATE_WINDOW_SECONDS: f64 = 0.5;
 const HOUR_SECONDS: f64 = 3_600.0;
@@ -44,14 +45,6 @@ fn time_step(by_day: bool) -> f64 {
     } else {
         HOUR_SECONDS
     }
-}
-
-struct Display {
-    window: Arc<Window>,
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
-    gpu: Gpu,
-    renderer: Renderer,
 }
 
 struct App {
@@ -69,114 +62,57 @@ struct App {
     failure: Option<String>,
 }
 
-pub fn run(mut viewer: Viewer) -> Result<(), String> {
-    viewer.sound.start();
+pub fn run(build: impl FnOnce() -> Result<Viewer, String> + Send + 'static) -> Result<(), String> {
     let event_loop =
         EventLoop::new().map_err(|e| format!("Não foi possível abrir a janela: {e}"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
-    let mut app = App {
-        viewer,
-        display: None,
-        dragging: None,
-        is_looking: false,
-        drag_distance: 0.0,
-        moved_at: Instant::now(),
-        clicked: None,
-        last_frame: Instant::now(),
-        rate_started: Instant::now(),
-        rate_frames: 0,
-        scrolled: 0.0,
+    let build: Build = Box::new(build);
+    let mut host = Host {
+        stage: Stage::Waiting(Some(build)),
         failure: None,
     };
     event_loop
-        .run_app(&mut app)
+        .run_app(&mut host)
         .map_err(|e| format!("A janela foi encerrada com erro: {e}"))?;
-    app.failure.map_or(Ok(()), Err)
-}
-
-impl Display {
-    fn open(event_loop: &ActiveEventLoop) -> Result<Self, String> {
-        let attributes = Window::default_attributes()
-            .with_title("Terra")
-            .with_inner_size(LogicalSize::new(1280.0, 800.0));
-        #[cfg(windows)]
-        let attributes = with_embedded_icon(attributes);
-        let window = event_loop
-            .create_window(attributes)
-            .map(Arc::new)
-            .map_err(|error| format!("Não foi possível criar a janela: {error}"))?;
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = instance
-            .create_surface(window.clone())
-            .map_err(|error| format!("Não foi possível desenhar na janela: {error}"))?;
-        let (gpu, adapter) = pollster::block_on(Gpu::request(&instance, Some(&surface)))?;
-        let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
-            .ok_or("A placa de vídeo não consegue desenhar nesta janela")?;
-        if let Some(format) = surface
-            .get_capabilities(&adapter)
-            .formats
-            .into_iter()
-            .find(wgpu::TextureFormat::has_srgb_suffix)
-        {
-            config.format = format;
+    let outcome = host.failure.take().map_or(Ok(()), Err);
+    if later::is_busy() {
+        if let Err(failure) = &outcome {
+            eprintln!("Erro: {failure}");
         }
-        config.present_mode = present_mode(true);
-        surface.configure(&gpu.device, &config);
-        let renderer = Renderer::new(&gpu, config.format, config.width, config.height)?;
-        println!("Placa de vídeo: {}", gpu.adapter_name);
-        Ok(Self {
-            window,
-            surface,
-            config,
-            gpu,
-            renderer,
-        })
+        std::process::exit(i32::from(outcome.is_err()));
     }
-
-    fn resize(&mut self, width: u32, height: u32) {
-        if width > 0 && height > 0 {
-            (self.config.width, self.config.height) = (width, height);
-            self.surface.configure(&self.gpu.device, &self.config);
-            self.renderer.resize(&self.gpu, width, height);
-        }
-    }
-
-    fn draw(&mut self, viewer: &mut Viewer, seconds: f64) -> Result<(), String> {
-        let wanted = present_mode(viewer.settings.current.vsync);
-        if wanted != self.config.present_mode {
-            self.config.present_mode = wanted;
-            self.surface.configure(&self.gpu.device, &self.config);
-        }
-        let size = self.window.inner_size();
-        if size.width == 0 || size.height == 0 {
-            thread::sleep(HIDDEN_PAUSE);
-            return Ok(());
-        }
-        let texture = match self.surface.get_current_texture() {
-            CurrentSurfaceTexture::Success(texture)
-            | CurrentSurfaceTexture::Suboptimal(texture) => texture,
-            CurrentSurfaceTexture::Outdated | CurrentSurfaceTexture::Lost => {
-                self.resize(size.width, size.height);
-                return Ok(());
-            }
-            CurrentSurfaceTexture::Timeout | CurrentSurfaceTexture::Occluded => {
-                thread::sleep(HIDDEN_PAUSE);
-                return Ok(());
-            }
-            CurrentSurfaceTexture::Validation => {
-                return Err("A placa de vídeo recusou o quadro da janela".to_owned());
-            }
-        };
-        let view = texture.texture.create_view(&Default::default());
-        viewer.frame(&self.gpu, &mut self.renderer, &view, seconds)?;
-        self.gpu.queue.present(texture);
-        Ok(())
-    }
+    outcome
 }
 
 impl App {
+    fn new(mut viewer: Viewer, display: Display) -> Self {
+        viewer.ui.dpi_scale = display.canvas.window.scale_factor();
+        let size = display.canvas.window.inner_size();
+        let mut display = display;
+        if (size.width, size.height) != (display.canvas.config.width, display.canvas.config.height)
+            || display.renderer.size() != (f64::from(size.width), f64::from(size.height))
+        {
+            display.resize(size.width, size.height);
+        }
+        let (width, height) = display.renderer.size();
+        viewer.cursor = (width / 2.0, height / 2.0);
+        display.canvas.window.request_redraw();
+        Self {
+            viewer,
+            display: Some(display),
+            dragging: None,
+            is_looking: false,
+            drag_distance: 0.0,
+            moved_at: Instant::now(),
+            clicked: None,
+            last_frame: Instant::now(),
+            rate_started: Instant::now(),
+            rate_frames: 0,
+            scrolled: 0.0,
+            failure: None,
+        }
+    }
+
     fn fail(&mut self, event_loop: &ActiveEventLoop, failure: String) {
         self.failure = Some(failure);
         event_loop.exit();
@@ -385,25 +321,11 @@ impl App {
 }
 
 impl ApplicationHandler for App {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.display.is_some() {
-            return;
-        }
-        match Display::open(event_loop) {
-            Ok(display) => {
-                self.viewer.ui.dpi_scale = display.window.scale_factor();
-                let (width, height) = display.renderer.size();
-                self.viewer.cursor = (width / 2.0, height / 2.0);
-                display.window.request_redraw();
-                self.display = Some(display);
-            }
-            Err(failure) => self.fail(event_loop, failure),
-        }
-    }
+    fn resumed(&mut self, _: &ActiveEventLoop) {}
 
     fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
         if let (StartCause::ResumeTimeReached { .. }, Some(display)) = (cause, &self.display) {
-            display.window.request_redraw();
+            display.canvas.window.request_redraw();
         }
     }
 
@@ -417,7 +339,7 @@ impl ApplicationHandler for App {
         if let Some(display) = &self.display
             && !matches!(event, WindowEvent::RedrawRequested)
         {
-            display.window.request_redraw();
+            display.canvas.window.request_redraw();
         }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -470,7 +392,10 @@ impl ApplicationHandler for App {
                         event_loop
                             .set_control_flow(ControlFlow::wait_duration(IDLE_FRAME_INTERVAL));
                     }
-                    Ok(()) => display.window.request_redraw(),
+                    Ok(()) => {
+                        event_loop.set_control_flow(ControlFlow::Wait);
+                        display.canvas.window.request_redraw();
+                    }
                     Err(failure) => self.fail(event_loop, failure),
                 }
             }

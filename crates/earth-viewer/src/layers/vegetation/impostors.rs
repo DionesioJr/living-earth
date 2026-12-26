@@ -116,7 +116,7 @@ impl Baker<'_> {
                     targets: &targets,
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: crate::startup::cache::get(),
             })
     }
 

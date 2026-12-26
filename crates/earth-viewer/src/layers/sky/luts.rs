@@ -22,6 +22,7 @@ pub struct LutParams {
     pub padding: f32,
 }
 
+#[derive(Clone)]
 pub struct SkyLuts {
     sky_view: wgpu::TextureView,
     sampler: wgpu::Sampler,
@@ -116,7 +117,7 @@ impl SkyLuts {
                 module: &module,
                 entry_point: Some(entry),
                 compilation_options: Default::default(),
-                cache: None,
+                cache: crate::startup::cache::get(),
             });
             let entries: Vec<_> = bound
                 .iter()

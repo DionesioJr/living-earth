@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- O mapa abre na hora, com tela de carregamento, e a janela responde enquanto terreno, ruas e prédios são preparados em paralelo. Sombras, nuvens e plantas chegam depois, e o que está desligado não é preparado (`startup/`, `window/loading.rs`).
 - Checagem automática das 20.542 ruas num raio de 20 km do Marco Zero, com dados do OpenStreetMap e da Prefeitura: nota, problemas e lacunas de cada rua em `street_checklist.csv` (`pipelines/streets/audit.py`).
 - Pisos no tamanho de verdade: as peças da praça, os blocos e os paralelepípedos tinham cerca do dobro do tamanho e pareciam enormes na visão da pessoa (`city_details_surface.wgsl`, `street_floor.wgsl`).
 - Água do Recife: reflete prédios, cais, céu e luzes, tem a cor medida por satélite (Sentinel-2), ondas com relevo perto da câmera, porto calmo atrás dos quebra-mares e espuma no arrecife. Reflexo, relevo e espuma só no nível Completo (`layers/water`, `water_reflection.wgsl`, `pipelines/water`).

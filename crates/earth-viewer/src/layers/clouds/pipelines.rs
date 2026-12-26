@@ -106,7 +106,7 @@ pub fn screen_pipeline(
             targets: &targets.iter().cloned().map(Some).collect::<Vec<_>>(),
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::startup::cache::get(),
     })
 }
 

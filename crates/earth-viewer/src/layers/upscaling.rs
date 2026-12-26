@@ -148,7 +148,7 @@ fn pipeline(
             targets: &[Some(format.into())],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::startup::cache::get(),
     })
 }
 

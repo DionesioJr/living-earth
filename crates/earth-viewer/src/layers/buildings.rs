@@ -134,28 +134,28 @@ impl BuildingLayer {
         } else {
             painted!("../shaders/facade_glass.wgsl")
         };
-        let near_pipeline = factory.build_with(
-            PipelineSpec {
-                source: near_source,
-                uses_tiles: false,
-                buffers: &[
-                    Some(vertex_layout::<ReliefVertex>(&near_attributes)),
-                    Some(instance_layout::<NearInstance>(&near_instance)),
-                ],
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                cull_mode: Some(wgpu::Face::Back),
-                surface: if factory.casts {
-                    SurfaceKind::Opaque
-                } else {
-                    SurfaceKind::Cutout
-                },
-            },
-            &facades.layout,
-        );
-        Self {
-            near_pipeline,
-            casts: factory.casts,
-            pipeline: factory.build_with(
+        let (near_pipeline, pipeline) = std::thread::scope(|scope| {
+            let near = scope.spawn(|| {
+                factory.build_with(
+                    PipelineSpec {
+                        source: near_source,
+                        uses_tiles: false,
+                        buffers: &[
+                            Some(vertex_layout::<ReliefVertex>(&near_attributes)),
+                            Some(instance_layout::<NearInstance>(&near_instance)),
+                        ],
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        cull_mode: Some(wgpu::Face::Back),
+                        surface: if factory.casts {
+                            SurfaceKind::Opaque
+                        } else {
+                            SurfaceKind::Cutout
+                        },
+                    },
+                    &facades.layout,
+                )
+            });
+            let pipeline = factory.build_with(
                 PipelineSpec {
                     source: painted_source,
                     uses_tiles: false,
@@ -168,7 +168,13 @@ impl BuildingLayer {
                     surface: SurfaceKind::Opaque,
                 },
                 &facades.layout,
-            ),
+            );
+            (near.join(), pipeline)
+        });
+        Self {
+            near_pipeline: near_pipeline.expect("facade relief pipeline"),
+            casts: factory.casts,
+            pipeline,
             facades,
         }
     }

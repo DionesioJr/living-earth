@@ -10,27 +10,29 @@ use wgpu_text::{BrushBuilder, TextBrush};
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::ground_rings::GroundFrame;
 use crate::ground_surface::GroundSurface;
-use crate::layers::airports::{AirportLayer, AirportPavement};
-use crate::layers::ambient_occlusion::{AmbientOcclusionLayer, OcclusionView};
+use crate::layers::airports::AirportPavement;
+use crate::layers::ambient_occlusion::OcclusionView;
 use crate::layers::bodies::{BodyInstance, BodyLayer};
 use crate::layers::buildings::{BuildingBlock, BuildingLayer};
-use crate::layers::city_details::{CityDetailsBlock, CityDetailsLayer};
-use crate::layers::clouds::{CloudFrame, CloudLayer, CloudScene, CloudShade};
+use crate::layers::city_details::CityDetailsBlock;
+use crate::layers::clouds::{CloudFrame, CloudScene, CloudShade};
 use crate::layers::facades::FacadeView;
 use crate::layers::ground_plants::PlantView;
 use crate::layers::orbits::{LineVertex, OrbitLayer};
-use crate::layers::railways::{RailwayBlock, RailwayLayer};
-use crate::layers::remarkable::{RemarkableBlock, RemarkableLayer};
-use crate::layers::shadows::{self, ShadowLayer, ShadowMaps, ShadowScene};
+use crate::layers::railways::RailwayBlock;
+use crate::layers::remarkable::RemarkableBlock;
+use crate::layers::shadows::{self, ShadowMaps, ShadowScene};
 use crate::layers::sky::{AirInput, AirUniform, SkyLayer, SkyLuts, air};
 use crate::layers::snow::{SnowFrame, SnowTexture};
 use crate::layers::stars::{StarFrame, StarLayer};
 use crate::layers::streets::{StreetDetail, StreetLayer, StreetRibbons};
 use crate::layers::tiles::{TileGrids, TileMesh};
 use crate::layers::upscaling::Upscaling;
-use crate::layers::vegetation::{TreeCluster, TreeView, VegetationLayer};
+use crate::layers::vegetation::{TreeCluster, TreeView};
 use crate::layers::water::{Targets, WaterLayer, WaterView, Waves};
-use crate::layers::{PipelineFactory, SAMPLES, attachments};
+use crate::layers::{PipelineFactory, attachments};
+use crate::startup::extras::{Extras, Kit};
+use crate::startup::progress::{Progress, Step};
 use crate::stats;
 use crate::visibility::Sight;
 
@@ -148,22 +150,15 @@ pub struct Renderer {
     layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     shadow_maps: ShadowMaps,
-    shadows: ShadowLayer,
     snow: SnowTexture,
     ground: GroundSurface,
     sky: SkyLayer,
     stars: StarLayer,
-    clouds: CloudLayer,
     cloud_shade: CloudShade,
     water: WaterLayer,
-    airports: AirportLayer,
     streets: StreetLayer,
     buildings: BuildingLayer,
-    city_details: CityDetailsLayer,
-    railways: RailwayLayer,
-    remarkable: RemarkableLayer,
-    vegetation: VegetationLayer,
-    occlusion: AmbientOcclusionLayer,
+    extras: Extras,
     bodies: BodyLayer,
     orbits: OrbitLayer,
     panel_pipeline: wgpu::RenderPipeline,
@@ -193,6 +188,7 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
+                required_features: adapter.features() & wgpu::Features::PIPELINE_CACHE,
                 required_limits: wgpu::Limits {
                     max_sampled_textures_per_shader_stage: adapter
                         .limits()
@@ -305,6 +301,17 @@ impl Renderer {
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
+        let mut renderer = Self::essential(gpu, format, (width, height), &Progress::default())?;
+        renderer.extras.finish_all()?;
+        Ok(renderer)
+    }
+
+    pub fn essential(
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        (width, height): (u32, u32),
+        progress: &Progress,
+    ) -> Result<Self, String> {
         let device = &gpu.device;
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
@@ -361,24 +368,34 @@ impl Renderer {
         let shadow_maps = ShadowMaps::new(device, &shadow_texture);
         let size = size_of::<Globals>() as u64;
         let factory = PipelineFactory::new(device, format, &layout, &gpu.tile_layout, size);
+        let kit = Kit {
+            gpu: gpu.clone(),
+            format,
+            layout: layout.clone(),
+            globals: globals.clone(),
+            globals_size: size,
+            sky: sky_luts.clone(),
+            ground: ground.clone(),
+            cloud_shade: cloud_shade.clone(),
+            shadow_texture,
+            shadow_maps: shadow_maps.clone(),
+        };
+        let (water, streets, buildings) = std::thread::scope(|scope| {
+            let water = scope.spawn(|| {
+                let water = WaterLayer::new(&factory, gpu, &layout);
+                progress.finish(Step::Terrain);
+                water
+            });
+            let streets = scope.spawn(|| {
+                let streets = StreetLayer::new(&factory, gpu);
+                progress.finish(Step::Streets);
+                streets
+            });
+            let buildings = BuildingLayer::new(&factory, gpu);
+            progress.finish(Step::Buildings);
+            (water.join(), streets.join(), buildings)
+        });
         let sky = SkyLayer::new(&factory, sky_luts);
-        let shared: Vec<_> = sky
-            .entries()
-            .into_iter()
-            .chain(ground.bind_entries())
-            .chain(cloud_shade.bind_entries())
-            .collect();
-        let shadows = ShadowLayer::new(
-            &factory,
-            gpu,
-            &layout,
-            &snow,
-            &shared,
-            &shadow_texture,
-            &shadow_maps,
-        );
-        let occlusion = AmbientOcclusionLayer::new(device, format, &layout, SAMPLES);
-        let clouds = CloudLayer::new(&factory, &globals, &sky.entries());
         let (color, depth) = attachments(device, format, width, height);
         let bind_group = globals_group(
             device,
@@ -389,28 +406,21 @@ impl Renderer {
             &sky,
             (&ground, &cloud_shade),
         );
-        Ok(Self {
+        let renderer = Self {
             updates_only: false,
             globals,
-            layout: layout.clone(),
+            layout,
             bind_group,
             shadow_maps,
-            shadows,
             snow,
             ground,
             sky,
             stars: StarLayer::new(&factory),
-            clouds,
             cloud_shade,
-            water: WaterLayer::new(&factory, gpu, &layout),
-            airports: AirportLayer::new(&factory),
-            streets: StreetLayer::new(&factory, gpu),
-            buildings: BuildingLayer::new(&factory, gpu),
-            city_details: CityDetailsLayer::new(&factory),
-            railways: RailwayLayer::new(&factory),
-            remarkable: RemarkableLayer::new(&factory),
-            vegetation: VegetationLayer::new(&factory, gpu),
-            occlusion,
+            water: water.map_err(|_| "Não foi possível preparar a água".to_owned())?,
+            streets: streets.map_err(|_| "Não foi possível preparar as ruas".to_owned())?,
+            buildings,
+            extras: Extras::new(&kit),
             bodies: BodyLayer::new(&factory),
             orbits: OrbitLayer::new(&factory),
             panel_pipeline: panel_pipeline(device, format),
@@ -422,7 +432,9 @@ impl Renderer {
             upscaling: Upscaling::new(device, format, (width, height)),
             width,
             height,
-        })
+        };
+        progress.finish(Step::SkyAndText);
+        Ok(renderer)
     }
 
     pub fn resize(&mut self, gpu: &Gpu, width: u32, height: u32) {
@@ -438,11 +450,16 @@ impl Renderer {
     }
 
     pub fn clouds_converged(&self) -> bool {
-        self.clouds.is_converged()
+        self.extras
+            .clouds
+            .get()
+            .is_none_or(|clouds| clouds.is_converged())
     }
 
     pub fn restart_clouds(&mut self) {
-        self.clouds.restart();
+        if let Some(clouds) = self.extras.clouds.get_mut() {
+            clouds.restart();
+        }
     }
 
     pub fn pixels_per_radian(&self) -> f64 {
@@ -455,6 +472,7 @@ impl Renderer {
         target: &wgpu::TextureView,
         frame: &Frame,
     ) -> Result<(), String> {
+        self.extras.advance(frame)?;
         let aspect = self.width as f32 / self.height as f32;
         let environment = &frame.environment;
         let pose = &frame.pose;
@@ -528,29 +546,22 @@ impl Renderer {
         gpu.queue
             .write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
 
-        let panels: Vec<[f32; 8]> = frame
-            .panels
-            .iter()
-            .map(|panel| {
-                let x = |value: f64| (value / f64::from(self.width) * 2.0 - 1.0) as f32;
-                let y = |value: f64| (1.0 - value / f64::from(self.height) * 2.0) as f32;
-                let [left, top, right, bottom] = panel.area;
-                let [red, green, blue, alpha] = panel.color;
-                let [red, green, blue] = [red, green, blue].map(|value| value * alpha);
-                [
-                    x(left),
-                    y(top),
-                    x(right),
-                    y(bottom),
-                    red,
-                    green,
-                    blue,
-                    alpha,
-                ]
-            })
-            .collect();
+        let panels = panel_instances(&frame.panels, f64::from(self.width), f64::from(self.height));
         let panels = (!panels.is_empty()).then(|| gpu.vertex_buffer(&panels));
-        let sections: Vec<Section> = frame.labels.iter().flat_map(sections).collect();
+        let waiting = self.extras.waiting();
+        let notice = (!waiting.is_empty()).then(|| Label {
+            text: format!("Ainda preparando: {}", waiting.join(", ")),
+            position: (self.width as f32 / 2.0, self.height as f32 * 0.93),
+            size: (self.height as f32 / 55.0).max(14.0),
+            color: [0.9, 0.93, 1.0, 0.9],
+            anchor: Anchor::BottomCenter,
+        });
+        let sections: Vec<Section> = frame
+            .labels
+            .iter()
+            .chain(&notice)
+            .flat_map(sections)
+            .collect();
         self.text
             .queue(&gpu.device, &gpu.queue, sections)
             .map_err(|error| format!("Falha ao desenhar textos: {error}"))?;
@@ -571,23 +582,27 @@ impl Renderer {
                 globals.camera_forward,
             ],
         };
-        let (shade, clouds) = (&self.cloud_shade, frame.clouds.as_ref());
-        self.clouds
-            .prepare(gpu, &mut encoder, shade, clouds, &cloud_scene);
+        if let Some(layer) = self.extras.clouds.get_mut() {
+            let (shade, clouds) = (&self.cloud_shade, frame.clouds.as_ref());
+            layer.prepare(gpu, &mut encoder, shade, clouds, &cloud_scene);
+        }
         let display = self.upscaling.scene(target);
-        self.shadows.render(
-            gpu,
-            &mut encoder,
-            &self.shadow_maps,
-            &mut self.grids,
-            &self.vegetation,
-            bytemuck::bytes_of(&globals),
-            environment,
-            pose.eye,
-            pose.geodetic.up(),
-            frame.shadows.as_ref(),
-            (pose, f64::from(aspect)),
-        );
+        let vegetation = self.extras.vegetation.get();
+        if let Some(shadows) = self.extras.shadows.get_mut() {
+            shadows.render(
+                gpu,
+                &mut encoder,
+                &self.shadow_maps,
+                &mut self.grids,
+                vegetation,
+                bytemuck::bytes_of(&globals),
+                environment,
+                pose.eye,
+                pose.geodetic.up(),
+                frame.shadows.as_ref(),
+                (pose, f64::from(aspect)),
+            );
+        }
         stats::begin_view();
         let sight = Sight::view(pose, f64::from(aspect), frame.exaggeration);
         let tiles = self.grids.batch(gpu, pose.eye, &frame.tiles);
@@ -634,18 +649,23 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
             self.water.draw_ground(&mut pass, &tiles);
-            self.airports
-                .draw(gpu, &mut pass, pose.eye, &frame.airports);
+            if let Some(airports) = self.extras.airports.get() {
+                airports.draw(gpu, &mut pass, pose.eye, &frame.airports);
+            }
             let street_detail = StreetDetail::for_reach(frame.facades.reach);
             self.streets
                 .draw(gpu, &mut pass, &sight, &frame.streets, street_detail);
-            self.city_details
-                .draw(gpu, &mut pass, &sight, &frame.city_details);
-            self.railways.draw(gpu, &mut pass, &sight, &frame.railways);
+            if let Some(details) = self.extras.city_details.get() {
+                details.draw(gpu, &mut pass, &sight, &frame.city_details);
+            }
+            if let Some(railways) = self.extras.railways.get() {
+                railways.draw(gpu, &mut pass, &sight, &frame.railways);
+            }
             self.buildings
                 .draw(gpu, &mut pass, &sight, &frame.buildings, frame.facades);
-            self.remarkable
-                .draw(gpu, &mut pass, &sight, &frame.remarkable);
+            if let Some(remarkable) = self.extras.remarkable.get() {
+                remarkable.draw(gpu, &mut pass, &sight, &frame.remarkable);
+            }
             drop(pass);
             let view = OcclusionView {
                 color: &self.color,
@@ -654,8 +674,9 @@ impl Renderer {
                 near: frame.near,
                 reach: frame.occlusion,
             };
-            self.occlusion
-                .apply(gpu, &mut encoder, &self.bind_group, view);
+            if let Some(occlusion) = self.extras.occlusion.get_mut() {
+                occlusion.apply(gpu, &mut encoder, &self.bind_group, view);
+            }
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("world"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -685,8 +706,9 @@ impl Renderer {
                 exaggeration: frame.exaggeration,
                 plants: frame.plants,
             };
-            self.vegetation
-                .draw(gpu, &mut pass, &trees, &frame.vegetation);
+            if let Some(vegetation) = self.extras.vegetation.get_mut() {
+                vegetation.draw(gpu, &mut pass, &trees, &frame.vegetation);
+            }
             self.bodies.draw_solids(gpu, &mut pass, &frame.bodies);
             if environment.sky > MIN_VISIBLE_AMOUNT {
                 self.sky.draw(&mut pass);
@@ -698,16 +720,19 @@ impl Renderer {
             if environment.sea > MIN_VISIBLE_AMOUNT {
                 self.water.draw(&mut pass, &tiles);
             }
-            self.city_details
-                .draw_light_pools(gpu, &mut pass, &sight, &frame.city_details);
-            self.remarkable
-                .draw_glass(gpu, &mut pass, &sight, &frame.remarkable);
+            if let Some(details) = self.extras.city_details.get() {
+                details.draw_light_pools(gpu, &mut pass, &sight, &frame.city_details);
+            }
+            if let Some(remarkable) = self.extras.remarkable.get() {
+                remarkable.draw_glass(gpu, &mut pass, &sight, &frame.remarkable);
+            }
             self.sky.draw_from_above(&mut pass, &air);
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
         }
         let (shade, depth) = (&self.cloud_shade, &self.depth);
-        self.clouds
-            .draw(gpu, &mut encoder, shade, depth, size, scene);
+        if let Some(clouds) = self.extras.clouds.get_mut() {
+            clouds.draw(gpu, &mut encoder, shade, depth, size, scene);
+        }
         if let Some(source) = &reflecting {
             let targets = Targets {
                 depth,
@@ -732,7 +757,30 @@ impl Renderer {
     }
 }
 
-fn load_pass<'a>(
+pub fn panel_instances(panels: &[Panel], width: f64, height: f64) -> Vec<[f32; 8]> {
+    let x = |value: f64| (value / width * 2.0 - 1.0) as f32;
+    let y = |value: f64| (1.0 - value / height * 2.0) as f32;
+    panels
+        .iter()
+        .map(|panel| {
+            let [left, top, right, bottom] = panel.area;
+            let [red, green, blue, alpha] = panel.color;
+            let [red, green, blue] = [red, green, blue].map(|value| value * alpha);
+            [
+                x(left),
+                y(top),
+                x(right),
+                y(bottom),
+                red,
+                green,
+                blue,
+                alpha,
+            ]
+        })
+        .collect()
+}
+
+pub fn load_pass<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
     label: &str,
     view: &wgpu::TextureView,
@@ -812,7 +860,7 @@ pub fn view_projection(pose: &Pose, near: f64, aspect: f32) -> Mat4 {
     projection * view
 }
 
-fn panel_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+pub fn panel_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("panel"),
         source: wgpu::ShaderSource::Wgsl(include_str!("shaders/panel.wgsl").into()),
@@ -848,18 +896,18 @@ fn panel_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::R
             })],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::startup::cache::get(),
     })
 }
 
-fn load_font() -> Result<FontArc, String> {
+pub fn load_font() -> Result<FontArc, String> {
     FONT_PATHS
         .iter()
         .find_map(|path| FontArc::try_from_vec(std::fs::read(path).ok()?).ok())
         .ok_or_else(|| "Nenhuma fonte do sistema foi encontrada para os textos".to_owned())
 }
 
-fn sections(label: &Label) -> [Section<'_>; 2] {
+pub fn sections(label: &Label) -> [Section<'_>; 2] {
     let (horizontal, vertical) = match label.anchor {
         Anchor::TopLeft => (HorizontalAlign::Left, VerticalAlign::Top),
         Anchor::BottomLeft => (HorizontalAlign::Left, VerticalAlign::Bottom),

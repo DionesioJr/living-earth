@@ -24,6 +24,7 @@ mod search;
 mod settings;
 mod settings_panel;
 mod sound;
+mod startup;
 mod stats;
 mod streets;
 mod tile_stream;
@@ -65,6 +66,19 @@ fn start() -> Result<(), String> {
         println!("{USAGE}");
         return Ok(());
     }
+    let is_window = options.screenshot.is_none() && !options.benchmark;
+    let screenshot = options.screenshot.clone();
+    let benchmarks = options.benchmark;
+    let size = options.size;
+    let build = move || prepare_viewer(options, is_window);
+    match screenshot {
+        _ if benchmarks => offscreen::benchmark(build()?),
+        Some(path) => offscreen::capture(build()?, &path, size),
+        None => window::run(build),
+    }
+}
+
+fn prepare_viewer(options: Options, is_window: bool) -> Result<Viewer, String> {
     let mut camera = Camera::new(
         options.latitude,
         options.longitude,
@@ -100,7 +114,6 @@ fn start() -> Result<(), String> {
     if let Some(place) = options.place.filter(|_| standing.is_none()) {
         viewer.visit(place);
     }
-    let is_window = options.screenshot.is_none() && !options.benchmark;
     let mut store = Store::open(is_window.then(user_file).flatten());
     store.for_this_run(|settings| override_settings(settings, &options));
     viewer.load_settings(store);
@@ -114,11 +127,7 @@ fn start() -> Result<(), String> {
         viewer.open_settings();
     }
     viewer.camera.finish_flight();
-    match &options.screenshot {
-        _ if options.benchmark => offscreen::benchmark(viewer),
-        Some(path) => offscreen::capture(viewer, path, options.size),
-        None => window::run(viewer),
-    }
+    Ok(viewer)
 }
 
 fn override_settings(settings: &mut Settings, options: &Options) {

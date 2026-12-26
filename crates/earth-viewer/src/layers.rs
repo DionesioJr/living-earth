@@ -175,7 +175,7 @@ impl<'a> PipelineFactory<'a> {
                     })],
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: crate::startup::cache::get(),
             })
     }
 }

@@ -75,7 +75,7 @@ impl AmbientOcclusionLayer {
                     targets: &[Some(target)],
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: crate::startup::cache::get(),
             })
         };
         let multiply = wgpu::BlendComponent {

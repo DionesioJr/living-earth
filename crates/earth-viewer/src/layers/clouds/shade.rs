@@ -23,6 +23,7 @@ pub fn map(device: &wgpu::Device, usage: wgpu::TextureUsages) -> wgpu::Texture {
     })
 }
 
+#[derive(Clone)]
 pub struct CloudShade {
     pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,

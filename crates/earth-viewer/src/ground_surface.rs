@@ -27,6 +27,7 @@ struct Uniform {
     loaded: [u32; 4],
 }
 
+#[derive(Clone)]
 pub struct GroundSurface {
     uniform: wgpu::Buffer,
     color: wgpu::Texture,

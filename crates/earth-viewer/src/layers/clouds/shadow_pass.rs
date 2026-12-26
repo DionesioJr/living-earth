@@ -88,7 +88,7 @@ impl ShadowPass {
             module: &shader,
             entry_point: Some("shade_main"),
             compilation_options: Default::default(),
-            cache: None,
+            cache: crate::startup::cache::get(),
         });
         let empty = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("cloud shade"),

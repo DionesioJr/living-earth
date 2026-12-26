@@ -20,7 +20,7 @@ const TURN_SECONDS: f64 = 4.0;
 const FLIGHT_SECONDS: f64 = 15.0;
 const FLIGHT_SPEED_M_S: f64 = 250.0 / 3.6;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
-const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
+const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const SETTLED_FRAMES: u32 = 5;
 
 struct Offscreen {

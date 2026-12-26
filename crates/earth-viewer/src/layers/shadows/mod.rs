@@ -52,6 +52,7 @@ pub struct ShadowScene<'a> {
     pub reach: f64,
 }
 
+#[derive(Clone)]
 pub struct ShadowMaps {
     uniform: wgpu::Buffer,
     view: wgpu::TextureView,
@@ -259,7 +260,7 @@ impl ShadowLayer {
         encoder: &mut wgpu::CommandEncoder,
         maps: &ShadowMaps,
         grids: &mut TileGrids,
-        vegetation: &VegetationLayer,
+        vegetation: Option<&VegetationLayer>,
         globals: &[u8],
         environment: &Environment,
         eye: DVec3,
@@ -286,7 +287,8 @@ impl ShadowLayer {
         let soft = scene.reach >= SOFT_FROM_REACH;
         let count = if soft { CASCADES } else { CASCADES_WHEN_SLOW };
         let focus = eye - up * scene.height_above_ground_m;
-        for cascade in self.stale(scene, light, scale, focus, count, pose.forward) {
+        let casters = signature(scene).wrapping_add(u64::from(vegetation.is_some()));
+        for cascade in self.stale(scene, light, scale, focus, count, (casters, pose.forward)) {
             let half = cascade::half_m(cascade, scale);
             let placed = Cascade::around(focus, half, light.direction);
             let view = Sight::view(pose, aspect, scene.exaggeration);
@@ -296,7 +298,7 @@ impl ShadowLayer {
             );
             self.passes[cascade].cached = Some(Drawn {
                 cascade: placed,
-                casters: signature(scene),
+                casters,
                 frame: self.frame,
                 forward: pose.forward,
             });
@@ -323,13 +325,12 @@ impl ShadowLayer {
         scale: f64,
         focus: DVec3,
         count: usize,
-        forward: DVec3,
+        (casters, forward): (u64, DVec3),
     ) -> Vec<usize> {
         if scene.exaggeration != self.exaggeration {
             self.exaggeration = scene.exaggeration;
             self.passes.iter_mut().for_each(|pass| pass.cached = None);
         }
-        let casters = signature(scene);
         let scores: Vec<f64> = (0..count)
             .map(|index| {
                 self.passes[index].cached.map_or(f64::INFINITY, |drawn| {
@@ -367,7 +368,7 @@ impl ShadowLayer {
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         grids: &mut TileGrids,
-        vegetation: &VegetationLayer,
+        vegetation: Option<&VegetationLayer>,
         globals: &[u8],
         sight: &Sight,
         scene: &ShadowScene,
@@ -451,9 +452,11 @@ impl ShadowLayer {
             .draw_casters(gpu, &mut pass, sight, &details);
         self.railways.draw(gpu, &mut pass, sight, &railways);
         self.remarkable.draw(gpu, &mut pass, sight, &remarkable);
-        vegetation.draw_casters(gpu, &mut pass, eye, &trees, index, |position, radius| {
-            sight.shows_sphere(eye + position, radius)
-        });
+        if let Some(vegetation) = vegetation {
+            vegetation.draw_casters(gpu, &mut pass, eye, &trees, index, |position, radius| {
+                sight.shows_sphere(eye + position, radius)
+            });
+        }
     }
 }
 

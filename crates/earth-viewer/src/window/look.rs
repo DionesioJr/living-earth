@@ -24,7 +24,7 @@ impl App {
         if self.is_looking || !self.viewer.can_look_around() {
             return;
         }
-        let window = &display.window;
+        let window = &display.canvas.window;
         let is_held = window
             .set_cursor_grab(CursorGrabMode::Locked)
             .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined))
@@ -45,7 +45,7 @@ impl App {
         self.viewer.notice = None;
         if let Some(display) = &self.display {
             let (width, height) = display.renderer.size();
-            let window = &display.window;
+            let window = &display.canvas.window;
             let _ = window.set_cursor_grab(CursorGrabMode::None);
             let _ = window.set_cursor_position(PhysicalPosition::new(width / 2.0, height / 2.0));
             window.set_cursor_visible(true);
@@ -67,7 +67,7 @@ impl App {
         }
         self.viewer.look_around(right, down);
         if let Some(display) = &self.display {
-            display.window.request_redraw();
+            display.canvas.window.request_redraw();
         }
     }
 
