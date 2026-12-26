@@ -19,6 +19,8 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Fábrica da Vitarella, em Jaboatão, com galpões, torre e estacionamentos no lugar das caixas cinzas, e o nome dela e de outras indústrias na busca. Alturas estimadas (`pipelines/city_details/buildings_of_note_jaboatao.py`, `pipelines/landmarks`).
+- O FPS aparece mesmo abaixo de 4 quadros por segundo. Antes o número sumia justamente quando o mapa estava mais lento (`window.rs`).
 - Novotel Recife Marina, no Cais de Santa Rita, no lugar da caixa cinza de 3 m: arcos no térreo, cinco andares de varandas e pontas brancas. Altura estimada, porque nenhuma fonte publica (`pipelines/city_details/buildings_of_note_recife.py`).
 - Praças e parques do Recife inteiro: 594 pisos, caminhos, gramados, espelhos d'água, quadras, parquinhos, academias, grades e a fonte do Entroncamento, só em posição com fonte (`pipelines/city_details/squares.py`, `earth-core::city_details`).
 - 3.785 postes, semáforos e paradas do centro saíram do meio da rua para o meio-fio, porque a rua é desenhada com largura estimada (`pipelines/city_details/kerbs.py`).
