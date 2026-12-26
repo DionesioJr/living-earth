@@ -19,6 +19,9 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Água do Recife: reflete prédios, cais, céu e luzes, tem a cor medida por satélite (Sentinel-2), ondas com relevo perto da câmera, porto calmo atrás dos quebra-mares e espuma no arrecife. Reflexo, relevo e espuma só no nível Completo (`layers/water`, `water_reflection.wgsl`, `pipelines/water`).
+- As plantas não nascem mais na faixa que a maré cobre, em frente ao cais (`vegetation/habitat.rs`).
+- Limite de estilos de fachada de 64 para 128 (`buildings/style.rs`).
 - Dirigir um carro: botão "Dirigir" e tecla F10, visão do motorista e de trás, física com marchas, suspensão, meio-fio e colisão, nome da rua e velocidade na tela (`earth-core::driving`, `earth-viewer/src/car`).
 - Só é desenhado o que aparece na câmera: prédios, ruas, mobiliário e trilhos divididos em células de 150 m. O carregamento começa pelo que se vê, do perto ao longe, depois os lados e por último atrás (`cells.rs`, `visibility.rs`, `tile_stream/urgency.rs`).
 - Rosa dos Ventos do Marco Zero refeita sobre fotos livres vistas de cima: quatro braços diferentes, dois verdes, 11 nomes no anel branco e a placa do Km 0. Junto, o armazém do artesanato com letreiro, 12 casarões da Rua da Aurora e a calçada da Marquês de Olinda (`city_details/rose.rs`, `hall.rs`). Dados em `data/staging/marco_zero`.
