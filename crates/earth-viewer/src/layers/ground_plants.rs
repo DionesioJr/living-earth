@@ -1,3 +1,6 @@
+mod area;
+mod carpet;
+mod carpet_draw;
 mod choice;
 mod draw;
 mod meadow;
@@ -49,6 +52,8 @@ pub struct GroundPlantsLayer {
     settings: wgpu::Buffer,
     kinds: Vec<PlantModels>,
     shown: std::cell::RefCell<draw::Shown>,
+    carpet: carpet_draw::CarpetPipelines,
+    carpet_cache: std::cell::RefCell<carpet_draw::CarpetCache>,
 }
 
 fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
@@ -168,6 +173,8 @@ impl GroundPlantsLayer {
             settings,
             kinds: library.kinds,
             shown: Default::default(),
+            carpet: carpet_draw::CarpetPipelines::new(factory, &layout),
+            carpet_cache: Default::default(),
         }
     }
 }

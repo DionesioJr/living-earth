@@ -151,16 +151,18 @@ impl VegetationGrid {
         let Some(paving) = &self.paving else {
             return Some((column, row));
         };
-        let is_free = |(column, row): &(f64, f64)| {
-            !paving.covers(column / GRID_CELLS as f64, row / GRID_CELLS as f64)
-        };
         let aside = STEPS_ASIDE_CELLS.iter().flat_map(|step| {
             (0..DIRECTIONS_ASIDE).map(move |turn| {
                 let angle = f64::from(turn) / f64::from(DIRECTIONS_ASIDE) * std::f64::consts::TAU;
                 (column + angle.cos() * step, row + angle.sin() * step)
             })
         });
-        std::iter::once((column, row)).chain(aside).find(is_free)
+        if !paving.covers(column / GRID_CELLS as f64, row / GRID_CELLS as f64) {
+            return Some((column, row));
+        }
+        aside.into_iter().find(|(column, row)| {
+            paving.is_free_to_move_to(column / GRID_CELLS as f64, row / GRID_CELLS as f64)
+        })
     }
 
     fn crown(&self, tile: TileId, cell: usize, detail: VegetationDetail) -> Crown {

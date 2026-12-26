@@ -20,9 +20,17 @@ pub enum Plant {
     Creeper,
     Litter,
     Herb,
+    Sward,
+    SilverShrub,
+    DarkShrub,
+    DryShrub,
+    Lantana,
+    Chanana,
+    Gervao,
+    Daisy,
 }
 
-pub const PLANTS: [Plant; 20] = [
+pub const PLANTS: [Plant; 28] = [
     Plant::Meadow,
     Plant::DryGrass,
     Plant::Tuft,
@@ -43,6 +51,14 @@ pub const PLANTS: [Plant; 20] = [
     Plant::Creeper,
     Plant::Litter,
     Plant::Herb,
+    Plant::Sward,
+    Plant::SilverShrub,
+    Plant::DarkShrub,
+    Plant::DryShrub,
+    Plant::Lantana,
+    Plant::Chanana,
+    Plant::Gervao,
+    Plant::Daisy,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,18 +69,18 @@ pub struct Reach {
     pub detail_m: [f64; 2],
 }
 
-const REACHES: [Reach; 7] = [
+const REACHES: [Reach; 8] = [
     Reach {
-        near_m: 15.0,
-        end_m: 150.0,
+        near_m: 13.0,
+        end_m: 90.0,
         thinning: 1.35,
-        detail_m: [9.0, 28.0],
+        detail_m: [8.0, 24.0],
     },
     Reach {
-        near_m: 12.0,
-        end_m: 85.0,
-        thinning: 1.6,
-        detail_m: [9.0, 26.0],
+        near_m: 10.0,
+        end_m: 55.0,
+        thinning: 1.5,
+        detail_m: [8.0, 22.0],
     },
     Reach {
         near_m: 9.0,
@@ -73,16 +89,16 @@ const REACHES: [Reach; 7] = [
         detail_m: [6.0, 18.0],
     },
     Reach {
-        near_m: 90.0,
-        end_m: 240.0,
+        near_m: 60.0,
+        end_m: 150.0,
         thinning: 1.0,
-        detail_m: [18.0, 55.0],
+        detail_m: [14.0, 40.0],
     },
     Reach {
-        near_m: 30.0,
-        end_m: 100.0,
+        near_m: 22.0,
+        end_m: 70.0,
         thinning: 1.3,
-        detail_m: [14.0, 42.0],
+        detail_m: [10.0, 30.0],
     },
     Reach {
         near_m: 10.0,
@@ -96,9 +112,28 @@ const REACHES: [Reach; 7] = [
         thinning: 1.0,
         detail_m: [30.0, 80.0],
     },
+    Reach {
+        near_m: 9.0,
+        end_m: 30.0,
+        thinning: 1.4,
+        detail_m: [7.0, 16.0],
+    },
 ];
 
 pub const FARTHEST_PLANT_M: f64 = 240.0;
+pub const CARPET_END_M: f64 = 750.0;
+
+pub const SMALL_YARD: [(Plant, f64); 9] = [
+    (Plant::Hibiscus, 0.02),
+    (Plant::Bougainvillea, 0.012),
+    (Plant::Banana, 0.01),
+    (Plant::Heliconia, 0.012),
+    (Plant::Taro, 0.01),
+    (Plant::Lantana, 0.014),
+    (Plant::Periwinkle, 0.012),
+    (Plant::Chanana, 0.008),
+    (Plant::Fern, 0.006),
+];
 
 impl Plant {
     pub fn group(self) -> u8 {
@@ -111,10 +146,21 @@ impl Plant {
             | Self::WhiteBush
             | Self::Hibiscus
             | Self::Bougainvillea
-            | Self::DryBush => 3,
-            Self::Fern | Self::Periwinkle | Self::YellowFlower | Self::Creeper => 4,
+            | Self::DryBush
+            | Self::SilverShrub
+            | Self::DarkShrub
+            | Self::DryShrub
+            | Self::Lantana => 3,
+            Self::Fern
+            | Self::Periwinkle
+            | Self::YellowFlower
+            | Self::Creeper
+            | Self::Chanana
+            | Self::Gervao
+            | Self::Daisy => 4,
             Self::Litter => 5,
             Self::Reeds | Self::Taro | Self::Heliconia | Self::Banana => 6,
+            Self::Sward => 7,
         }
     }
 

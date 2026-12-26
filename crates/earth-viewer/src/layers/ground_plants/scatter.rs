@@ -4,13 +4,13 @@ use earth_core::tile::{TileBounds, TileId};
 use earth_core::vegetation::Ground;
 use glam::DVec3;
 
-use super::choice::{Choice, Dice, Patches, cover, fallen, herbaceous, lawn, mixed, noise, woody};
+use super::choice::{Choice, Dice, Patches, cover, fallen, herbaceous, lawn, mixed, woody};
 use super::species::{PLANTS, Plant};
 
 pub const CHUNK_LEVELS_BELOW: u8 = 7;
-const GRASS_SPACING_M: f64 = 0.38;
+const GRASS_SPACING_M: f64 = 0.33;
 const LAWN_SPACING_M: f64 = 0.36;
-const COVER_SPACING_M: f64 = 0.46;
+const COVER_SPACING_M: f64 = 0.4;
 const LITTER_SPACING_M: f64 = 0.7;
 const SHRUB_SPACING_M: f64 = 1.5;
 pub(super) const OPEN_SHADE: u8 = 255;
@@ -83,12 +83,7 @@ impl Scatter<'_, '_> {
                 }
                 let east = self.origin_m[0] + across * width;
                 let north = self.origin_m[1] - down * height;
-                let patches = Patches {
-                    dryness: noise(east, north, 11.0, 1) * 0.75 + noise(east, north, 2.5, 2) * 0.25,
-                    stature: noise(east, north, 17.0, 3) * 0.6 + noise(east, north, 4.0, 4) * 0.4,
-                    thicket: noise(east, north, 7.0, 5),
-                    bloom: noise(east, north, 5.0, 6),
-                };
+                let patches = Patches::at(east, north);
                 let Some(chosen) = choose(ground, &patches, &mut dice) else {
                     continue;
                 };
@@ -155,24 +150,51 @@ impl Scatter<'_, '_> {
     }
 }
 
+impl<'a, 'b> Scatter<'a, 'b> {
+    fn over(site: &'a Site<'b>) -> Self {
+        let bounds = site.tile.bounds();
+        let latitude = bounds.latitude(0.5);
+        let degree = SEMI_MAJOR_AXIS_M.to_radians();
+        Self {
+            site,
+            bounds,
+            metres: [
+                bounds.size * degree * latitude.to_radians().cos(),
+                bounds.size * degree,
+            ],
+            origin_m: [
+                bounds.west * degree * latitude.to_radians().cos(),
+                bounds.north * degree,
+            ],
+            batches: Vec::new(),
+            lowest: f64::INFINITY,
+            highest: f64::NEG_INFINITY,
+        }
+    }
+}
+
+pub fn plant_size(instance: &PlantInstance) -> f32 {
+    0.25 + f32::from(instance.traits[1]) / 255.0 * 1.75
+}
+
+pub fn bushes(site: &Site) -> Vec<(Plant, usize, PlantInstance)> {
+    let mut scattered = Scatter::over(site);
+    scattered.layer(SHRUB_SPACING_M, 13, false, woody);
+    scattered
+        .batches
+        .iter()
+        .filter(|batch| batch.plant.group() == Plant::Shrub.group())
+        .flat_map(|batch| {
+            batch
+                .instances
+                .iter()
+                .map(|instance| (batch.plant, batch.variant, *instance))
+        })
+        .collect()
+}
+
 pub fn scatter(site: &Site) -> Option<Chunk> {
-    let bounds = site.tile.bounds();
-    let latitude = bounds.latitude(0.5);
-    let degree = SEMI_MAJOR_AXIS_M.to_radians();
-    let width = bounds.size * degree * latitude.to_radians().cos();
-    let height = bounds.size * degree;
-    let mut scattered = Scatter {
-        site,
-        bounds,
-        metres: [width, height],
-        origin_m: [
-            bounds.west * degree * latitude.to_radians().cos(),
-            bounds.north * degree,
-        ],
-        batches: Vec::new(),
-        lowest: f64::INFINITY,
-        highest: f64::NEG_INFINITY,
-    };
+    let mut scattered = Scatter::over(site);
     scattered.layer(GRASS_SPACING_M, 11, false, herbaceous);
     scattered.layer(LAWN_SPACING_M, 12, false, |ground, _, dice| {
         lawn(ground, dice)
@@ -191,8 +213,10 @@ pub fn scatter(site: &Site) -> Option<Chunk> {
         batch.instances.sort_by_key(|instance| instance.traits[2]);
     }
     let middle = (scattered.lowest + scattered.highest) / 2.0;
+    let bounds = scattered.bounds;
+    let [width, height] = scattered.metres;
     Some(Chunk {
-        center: Geodetic::new(latitude, bounds.longitude(0.5), middle).to_ecef(),
+        center: Geodetic::new(bounds.latitude(0.5), bounds.longitude(0.5), middle).to_ecef(),
         radius_m: width.hypot(height) / 2.0 + (scattered.highest - scattered.lowest) / 2.0 + 3.0,
         batches: scattered.batches,
     })
@@ -220,7 +244,7 @@ mod tests {
             is_under_tree: &|_, _| false,
             height_m: &|_, _| 5.0,
             color: &|_, _, _| [0.1, 0.2, 0.05],
-            variants: &[3; 20],
+            variants: &[3; 28],
         })
     }
 

@@ -1011,6 +1011,7 @@ impl Viewer {
             vegetation: self.vegetation.drawn().collect(),
             plants: PlantView {
                 chunks: self.meadow.chunks(),
+                carpets: self.meadow.carpets(),
                 reach: plants.reach,
                 density: plants.density,
             },

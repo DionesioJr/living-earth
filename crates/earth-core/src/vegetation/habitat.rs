@@ -1,15 +1,13 @@
+use super::paving::ROSE_MARGIN_M;
 use super::raster::{RASTER_CELLS, Raster};
 use crate::city_details::{DetailTile, FloorKind, floor_lift_m};
 use crate::tile::TileId;
 use crate::vector_tiles::{LongitudeLatitude, Street};
 
 const SIDEWALK_M: f64 = 1.5;
-const TREE_CLEARANCE_M: f64 = 2.0;
 const BANK_M: f64 = 6.0;
-const ROSE_MARGIN_M: f64 = 2.0;
 const GARDEN_M: f64 = 4.0;
 const VEGETATION_TREE: u8 = 1;
-const HISTORIC_CENTRE: [f64; 4] = [-34.896, -8.074, -34.866, -8.050];
 const VEGETATION_MANGROVE: u8 = 2;
 const VEGETATION_GRASS: u8 = 3;
 
@@ -166,48 +164,6 @@ impl Habitat {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Paving {
-    raster: Raster,
-}
-
-impl Paving {
-    pub fn build(tile: TileId, details: &DetailTile, streets: &[Street]) -> Option<Self> {
-        if details.floors.is_empty() {
-            return None;
-        }
-        let mut raster = Raster::new(tile, 0);
-        let bounds = tile.bounds();
-        let [west, south, east, north] = HISTORIC_CENTRE;
-        let is_central = (west..=east).contains(&bounds.longitude(0.5))
-            && (south..=north).contains(&bounds.latitude(0.5));
-        for floor in &details.floors {
-            let is_free = match floor.kind {
-                FloorKind::Urban => !is_central,
-                kind => matches!(kind, FloorKind::Lawn | FloorKind::Earth | FloorKind::Bed),
-            };
-            if !is_free {
-                raster.fill(&floor.rings, 1);
-            }
-        }
-        for rose in &details.roses {
-            raster.disc(rose.center, rose.radius_m + ROSE_MARGIN_M, 1);
-        }
-        for street in streets
-            .iter()
-            .filter(|street| !street.tunnel && !street.bridge)
-        {
-            let half = street.width_m() / 2.0 + TREE_CLEARANCE_M;
-            raster.stroke(&street.points, half, 1);
-        }
-        Some(Self { raster })
-    }
-
-    pub fn covers(&self, column_fraction: f64, row_fraction: f64) -> bool {
-        self.raster.at(column_fraction, row_fraction) != 0
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,28 +251,5 @@ mod tests {
         }
         assert_eq!(base(Some(ObservedGround::Sand), 3), Ground::Creeper);
         assert_eq!(base(Some(ObservedGround::Grass), 1), Ground::Understory);
-    }
-
-    #[test]
-    fn trees_are_kept_off_streets_and_squares_of_the_centre_only() {
-        assert!(Paving::build(tile(), &DetailTile::default(), &[avenue()]).is_none());
-        let paving = Paving::build(tile(), &details(FloorKind::Plaza), &[avenue()]).unwrap();
-        assert!(paving.covers(0.2, 0.2) && paving.covers(0.9, 0.5));
-        assert!(!paving.covers(0.9, 0.9));
-        let pavement = Paving::build(tile(), &details(FloorKind::Urban), &[]).unwrap();
-        assert!(!pavement.covers(0.2, 0.2));
-        let centre = TileId::containing(14, -8.0618, -34.871);
-        let mut downtown = details(FloorKind::Urban);
-        let bounds = centre.bounds();
-        downtown.floors[0].rings = vec![
-            [(0.1, 0.1), (0.3, 0.1), (0.3, 0.3), (0.1, 0.3)]
-                .map(|(across, down)| [bounds.longitude(across), bounds.latitude(down)])
-                .to_vec(),
-        ];
-        assert!(
-            Paving::build(centre, &downtown, &[])
-                .unwrap()
-                .covers(0.2, 0.2)
-        );
     }
 }

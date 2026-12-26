@@ -1,6 +1,6 @@
 use earth_core::vegetation::Ground;
 
-use super::species::Plant;
+use super::species::{Plant, SMALL_YARD};
 
 const OPEN_SHADE: u8 = super::scatter::OPEN_SHADE;
 const SHADED: u8 = super::scatter::SHADED;
@@ -41,6 +41,7 @@ pub(super) struct Patches {
     pub(super) stature: f64,
     pub(super) thicket: f64,
     pub(super) bloom: f64,
+    pub(super) kin: f64,
 }
 
 pub(super) struct Choice {
@@ -65,10 +66,52 @@ fn pick<const COUNT: usize>(roll: f64, options: [(Plant, f64); COUNT]) -> Option
     })
 }
 
+fn flower_of(patches: &Patches) -> Plant {
+    match patches.kin {
+        kin if kin < 0.36 => Plant::Daisy,
+        kin if kin < 0.5 => Plant::Chanana,
+        kin if kin < 0.64 => Plant::Gervao,
+        _ => Plant::Periwinkle,
+    }
+}
+
+fn blooming_share(patches: &Patches, rich: f64, poor: f64) -> f64 {
+    if patches.bloom > 0.66 || patches.bloom < 0.28 {
+        rich
+    } else {
+        poor
+    }
+}
+
+fn shrub_of(patches: &Patches, roll: f64) -> Plant {
+    let family = match patches.kin {
+        kin if kin < 0.4 => Plant::SilverShrub,
+        kin if kin < 0.52 => Plant::Shrub,
+        kin if kin < 0.68 => Plant::DarkShrub,
+        _ => Plant::DryShrub,
+    };
+    if roll < 0.72 {
+        return family;
+    }
+    let others = [
+        Plant::Shrub,
+        Plant::DarkShrub,
+        Plant::SilverShrub,
+        Plant::WhiteBush,
+        Plant::TwigShrub,
+        if patches.dryness > 0.5 {
+            Plant::DryBush
+        } else {
+            Plant::DryShrub
+        },
+    ];
+    others[(((roll - 0.72) / 0.28 * others.len() as f64) as usize).min(others.len() - 1)]
+}
+
 pub(super) fn herbaceous(ground: Ground, patches: &Patches, dice: &mut Dice) -> Option<Choice> {
     let roll = dice.roll();
     let size = 0.75 + 0.5 * dice.roll();
-    let tall = size * (0.65 + 0.8 * patches.stature);
+    let tall = size * (0.75 + 0.9 * patches.stature);
     let grass = if patches.dryness > 0.56 {
         Plant::DryGrass
     } else if patches.stature > 0.4 {
@@ -76,25 +119,15 @@ pub(super) fn herbaceous(ground: Ground, patches: &Patches, dice: &mut Dice) -> 
     } else {
         Plant::Tuft
     };
-    let blooming = if patches.bloom > 0.5 {
-        Plant::Periwinkle
-    } else {
-        Plant::YellowFlower
-    };
-    let flowers = if patches.bloom > 0.72 || patches.bloom < 0.22 {
-        0.12
-    } else {
-        0.004
-    };
     match ground {
         Ground::Wild => {
             let found = pick(
                 roll,
                 [
-                    (blooming, flowers),
-                    (Plant::Herb, 0.025),
+                    (flower_of(patches), blooming_share(patches, 0.11, 0.008)),
+                    (Plant::Herb, 0.04),
                     (Plant::Tuft, 0.2),
-                    (grass, 0.68),
+                    (grass, 0.66),
                 ],
             )?;
             choice(found.0, if found.0 == grass { tall } else { size })
@@ -118,10 +151,11 @@ pub(super) fn herbaceous(ground: Ground, patches: &Patches, dice: &mut Dice) -> 
             let found = pick(
                 roll,
                 [
+                    (flower_of(patches), blooming_share(patches, 0.06, 0.004)),
                     (Plant::Herb, 0.02),
-                    (Plant::DryGrass, 0.22 + 0.3 * patches.dryness),
-                    (Plant::Meadow, 0.18 * patches.stature),
-                    (Plant::Tuft, 0.45),
+                    (Plant::DryGrass, 0.2 + 0.28 * patches.dryness),
+                    (Plant::Meadow, 0.16 * patches.stature),
+                    (Plant::Tuft, 0.42),
                 ],
             )?;
             choice(found.0, size * 0.85)
@@ -129,7 +163,11 @@ pub(super) fn herbaceous(ground: Ground, patches: &Patches, dice: &mut Dice) -> 
         Ground::Garden => {
             let found = pick(
                 roll,
-                [(blooming, flowers), (Plant::Herb, 0.02), (Plant::Tuft, 0.7)],
+                [
+                    (flower_of(patches), blooming_share(patches, 0.08, 0.003)),
+                    (Plant::Herb, 0.03),
+                    (Plant::Tuft, 0.68),
+                ],
             )?;
             choice(found.0, size * 0.8)
         }
@@ -179,22 +217,21 @@ pub(super) fn herbaceous(ground: Ground, patches: &Patches, dice: &mut Dice) -> 
 
 pub(super) fn woody(ground: Ground, patches: &Patches, dice: &mut Dice) -> Option<Choice> {
     let roll = dice.roll();
-    let size = 0.9 + 0.9 * dice.roll() * dice.roll() + 0.3 * patches.stature;
-    let dense = patches.thicket > 0.64;
-    let wild = [
-        (Plant::Shrub, 0.34),
-        (Plant::TwigShrub, 0.13),
-        (Plant::WhiteBush, 0.14),
-        (Plant::DryBush, 0.14 * patches.dryness),
-        (Plant::Hibiscus, 0.012),
-        (Plant::Bougainvillea, 0.006),
-    ];
-    let scaled = |share: f64| wild.map(|(plant, part)| (plant, part * share));
+    let size = 0.8 + 0.8 * dice.roll() * dice.roll() + 0.3 * patches.stature;
+    let dense = patches.thicket > 0.58;
     let (plant, shade) = match ground {
-        Ground::Wild => (
-            pick(roll, scaled(if dense { 0.65 } else { 0.05 }))?.0,
-            OPEN_SHADE,
-        ),
+        Ground::Wild => {
+            let lantana = blooming_share(patches, 0.09, 0.004);
+            let share = if dense { 0.66 } else { 0.035 };
+            let found = if roll < lantana {
+                Plant::Lantana
+            } else if roll < lantana + share {
+                shrub_of(patches, (roll - lantana) / share)
+            } else {
+                return None;
+            };
+            (found, OPEN_SHADE)
+        }
         Ground::Waterside => {
             let found = pick(
                 roll,
@@ -207,28 +244,16 @@ pub(super) fn woody(ground: Ground, patches: &Patches, dice: &mut Dice) -> Optio
             )?;
             (found.0, OPEN_SHADE)
         }
-        Ground::Garden => {
-            let found = pick(
-                roll,
-                [
-                    (Plant::Hibiscus, 0.02),
-                    (Plant::Bougainvillea, 0.012),
-                    (Plant::Banana, 0.008),
-                    (Plant::Heliconia, 0.014),
-                    (Plant::Shrub, 0.03),
-                ],
-            )?;
-            (found.0, OPEN_SHADE)
-        }
+        Ground::Garden => (pick(roll, SMALL_YARD)?.0, OPEN_SHADE),
         Ground::Understory => {
             let found = pick(
                 roll,
                 [
-                    (Plant::Shrub, if dense { 0.22 } else { 0.015 }),
+                    (Plant::DarkShrub, if dense { 0.14 } else { 0.012 }),
                     (Plant::Taro, 0.025),
                     (Plant::Heliconia, 0.015),
                     (Plant::Fern, 0.06),
-                    (Plant::WhiteBush, 0.02),
+                    (Plant::WhiteBush, 0.01),
                 ],
             )?;
             (found.0, SHADED)
@@ -237,10 +262,11 @@ pub(super) fn woody(ground: Ground, patches: &Patches, dice: &mut Dice) -> Optio
             let found = pick(
                 roll,
                 [
-                    (Plant::Shrub, if dense { 0.3 } else { 0.012 }),
-                    (Plant::DryBush, if dense { 0.1 } else { 0.012 }),
-                    (Plant::WhiteBush, if dense { 0.07 } else { 0.004 }),
-                    (Plant::TwigShrub, 0.012),
+                    (Plant::DryShrub, if dense { 0.2 } else { 0.014 }),
+                    (Plant::SilverShrub, if dense { 0.14 } else { 0.006 }),
+                    (Plant::DryBush, if dense { 0.06 } else { 0.008 }),
+                    (Plant::Lantana, blooming_share(patches, 0.03, 0.003)),
+                    (Plant::TwigShrub, 0.008),
                 ],
             )?;
             (found.0, OPEN_SHADE)
@@ -259,15 +285,16 @@ pub(super) fn lawn(ground: Ground, dice: &mut Dice) -> Option<Choice> {
 }
 
 pub(super) fn cover(ground: Ground, dice: &mut Dice) -> Option<Choice> {
-    let plant = match ground {
-        Ground::Wild | Ground::Sparse | Ground::Waterside => Plant::Tuft,
-        Ground::Garden => Plant::Lawn,
+    let (plant, share) = match ground {
+        Ground::Wild | Ground::Waterside => (Plant::Sward, 1.0),
+        Ground::Garden => (Plant::Sward, 0.7),
+        Ground::Sparse => (Plant::Sward, 0.3),
+        Ground::Understory => (Plant::Sward, 0.35),
         _ => return None,
     };
-    let size = if plant == Plant::Lawn { 1.2 } else { 0.45 } + 0.45 * dice.roll();
-    Some(Choice {
+    (dice.roll() < share).then(|| Choice {
         plant,
-        size,
+        size: 0.75 + 0.55 * dice.roll(),
         shade: OPEN_SHADE,
     })
 }

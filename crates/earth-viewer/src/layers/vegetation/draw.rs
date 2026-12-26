@@ -269,7 +269,7 @@ impl VegetationLayer {
         };
         gpu.queue
             .write_buffer(&self.settings, 0, bytemuck::bytes_of(&settings));
-        let plants_view = (view.aspect, settings.mip_bias);
+        let plants_view = (view.aspect, settings.mip_bias, view.exaggeration as f32);
         self.plants
             .draw(gpu, pass, view.pose, plants_view, &view.plants);
         let (gathered, whole) = self.select(view, clusters);

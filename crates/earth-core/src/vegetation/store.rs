@@ -2,16 +2,18 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::{GRID_BYTES, GRID_CELLS, Paving, VegetationGrid};
+use super::{GRID_BYTES, GRID_CELLS, Paving, PavingSources, VegetationGrid};
+use crate::buildings::BuildingStore;
 use crate::city_details::CityDetailsStore;
 use crate::data_file::{
     DataError, inflate_exact, open_layers, parse_metadata, read_optional, region_folders,
 };
 use crate::tile::TileId;
-use crate::vector_tiles::StreetStore;
+use crate::vector_tiles::{LongitudeLatitude, StreetStore};
 
 const PLANES: [&str; 3] = ["kind", "height_m", "height_source"];
 const PALMS_FILE: &str = "palms.json";
+const HERITAGE_FILE: &str = "heritage.json";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -36,6 +38,8 @@ pub struct VegetationStore {
     palms: Vec<Palm>,
     streets: StreetStore,
     details: CityDetailsStore,
+    buildings: BuildingStore,
+    centre: Vec<Vec<LongitudeLatitude>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -44,6 +48,23 @@ pub struct Palm {
     pub longitude: f64,
     pub height_m: Option<f64>,
     pub crown_m: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct HeritageZones {
+    zones: Vec<Vec<LongitudeLatitude>>,
+}
+
+fn centre_zones(regions: &Path) -> Result<Vec<Vec<LongitudeLatitude>>, DataError> {
+    let mut zones = Vec::new();
+    for folder in region_folders(regions, "city_details")? {
+        let path = folder.join(HERITAGE_FILE);
+        if let Some(content) = read_optional(&path)? {
+            let found: HeritageZones = parse_metadata(&path, &content, |_| None)?;
+            zones.extend(found.zones);
+        }
+    }
+    Ok(zones)
 }
 
 #[derive(Deserialize)]
@@ -100,6 +121,8 @@ impl VegetationStore {
             palms,
             streets: StreetStore::open(regions)?,
             details: CityDetailsStore::open(regions)?,
+            buildings: BuildingStore::open(regions)?,
+            centre: centre_zones(regions)?,
         })
     }
 
@@ -160,6 +183,20 @@ impl VegetationStore {
         }
         let details = self.details.load(tile)?;
         let streets = self.streets.load(tile)?.streets;
-        Ok(Paving::build(tile, &details, &streets))
+        let buildings: Vec<_> = if self.buildings.covers(tile) {
+            let found = self.buildings.load(tile)?.buildings;
+            found.into_iter().map(|building| building.rings).collect()
+        } else {
+            Vec::new()
+        };
+        Ok(Paving::build(
+            tile,
+            &PavingSources {
+                details: &details,
+                streets: &streets,
+                buildings: &buildings,
+                centre: &self.centre,
+            },
+        ))
     }
 }

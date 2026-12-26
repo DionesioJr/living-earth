@@ -7,6 +7,7 @@ use earth_core::geodesy::Geodetic;
 use earth_core::tile::TileId;
 use glam::DVec3;
 
+use super::carpet::CarpetTile;
 use super::meadow::PlantChunk;
 use super::scatter::PlantInstance;
 use super::species::{PLANTS, Plant};
@@ -18,10 +19,13 @@ use crate::renderer::Gpu;
 const CASTING_GROUPS: [u8; 3] = [0, 3, 6];
 const CASTER_DETAIL: usize = 1;
 const SHARE_MARGIN: f64 = 1.12;
+const PER_PLANT_WITHIN_M: f64 = 48.0;
+const CULLED_RADIUS_M: f64 = 2.6;
 
 #[derive(Clone, Copy)]
 pub struct PlantView<'a> {
     pub chunks: &'a [Arc<PlantChunk>],
+    pub carpets: &'a [Arc<CarpetTile>],
     pub reach: f64,
     pub density: f64,
 }
@@ -45,7 +49,7 @@ pub fn distance_scale(reach: f64) -> f64 {
     reach.clamp(0.6, 1.25)
 }
 
-fn anchor_of(tile: TileId, eye: DVec3) -> Anchor {
+pub(super) fn anchor_of(tile: TileId, eye: DVec3) -> Anchor {
     let bounds = tile.bounds();
     let frame = Geodetic::new(bounds.latitude(0.5), bounds.longitude(0.5), 0.0).enu_frame();
     Anchor {
@@ -56,24 +60,75 @@ fn anchor_of(tile: TileId, eye: DVec3) -> Anchor {
     }
 }
 
+type Gathered = BTreeMap<(usize, usize, usize, usize), Vec<PlantInstance>>;
+
+struct Viewpoint<'a> {
+    pose: &'a Pose,
+    aspect: f32,
+    exaggeration: f32,
+    scale: f64,
+    density: f64,
+}
+
+impl Viewpoint<'_> {
+    fn sort_singly(
+        &self,
+        gathered: &mut Gathered,
+        anchor: (usize, &Anchor),
+        plant: Plant,
+        variant: usize,
+        instances: &[PlantInstance],
+    ) {
+        let (slot, frame) = anchor;
+        let reach = plant.reach();
+        for instance in instances {
+            let [x, y, z, height] = instance.place;
+            let position = (frame.offset
+                + frame.east * x
+                + frame.north * y
+                + frame.up * (z + height * self.exaggeration))
+                .as_dvec3();
+            let distance = position.length() / self.scale;
+            let share = reach.kept(distance) * self.density * SHARE_MARGIN;
+            if f64::from(instance.traits[2]) > share * 255.0
+                || !is_in_view(self.pose, self.aspect, position, CULLED_RADIUS_M)
+            {
+                continue;
+            }
+            gathered
+                .entry((slot, plant as usize, variant, reach.detail(distance)))
+                .or_default()
+                .push(*instance);
+        }
+    }
+}
+
 impl GroundPlantsLayer {
-    fn gather(&self, gpu: &Gpu, pose: &Pose, aspect: f32, view: &PlantView) -> Shown {
-        let scale = distance_scale(view.reach);
+    fn gather(&self, gpu: &Gpu, seen: (&Pose, f32, f32), view: &PlantView) -> Shown {
+        let (pose, aspect, exaggeration) = seen;
+        let point = Viewpoint {
+            pose,
+            aspect,
+            exaggeration,
+            scale: distance_scale(view.reach),
+            density: view.density,
+        };
         let mut anchors: Vec<TileId> = Vec::new();
-        let mut gathered: BTreeMap<(usize, usize, usize, usize), Vec<PlantInstance>> =
-            BTreeMap::new();
+        let mut frames: Vec<Anchor> = Vec::new();
+        let mut gathered = Gathered::new();
         for plants in view.chunks {
             let chunk = &plants.chunk;
             let offset = chunk.center - pose.eye;
             if !is_in_view(pose, aspect, offset, chunk.radius_m) {
                 continue;
             }
-            let distance = (offset.length() - chunk.radius_m).max(0.0) / scale;
+            let distance = (offset.length() - chunk.radius_m).max(0.0) / point.scale;
             let anchor = anchors
                 .iter()
                 .position(|tile| *tile == plants.anchor)
                 .unwrap_or_else(|| {
                     anchors.push(plants.anchor);
+                    frames.push(anchor_of(plants.anchor, pose.eye));
                     anchors.len() - 1
                 });
             for batch in &chunk.batches {
@@ -86,17 +141,21 @@ impl GroundPlantsLayer {
                 let count = batch
                     .instances
                     .partition_point(|instance| f64::from(instance.traits[2]) <= limit);
-                if count > 0 {
+                if count == 0 {
+                    continue;
+                }
+                let found = &batch.instances[..count];
+                if distance < PER_PLANT_WITHIN_M {
+                    let placed = (anchor, &frames[anchor]);
+                    point.sort_singly(&mut gathered, placed, batch.plant, batch.variant, found);
+                } else {
                     let key = (
                         anchor,
                         batch.plant as usize,
                         batch.variant,
                         reach.detail(distance),
                     );
-                    gathered
-                        .entry(key)
-                        .or_default()
-                        .extend_from_slice(&batch.instances[..count]);
+                    gathered.entry(key).or_default().extend_from_slice(found);
                 }
             }
         }
@@ -172,13 +231,21 @@ impl GroundPlantsLayer {
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
         pose: &Pose,
-        (aspect, mip_bias): (f32, f32),
+        (aspect, mip_bias, exaggeration): (f32, f32, f32),
         view: &PlantView,
     ) {
         self.write_settings(gpu, mip_bias, view);
-        let shown = self.gather(gpu, pose, aspect, view);
+        let shown = self.gather(gpu, (pose, aspect, exaggeration), view);
         pass.set_pipeline(&self.pipeline);
         self.issue(gpu, pass, pose.eye, &shown, |bucket| Some(bucket.detail));
+        pass.set_bind_group(1, &self.materials, &[]);
+        self.carpet.draw(
+            gpu,
+            pass,
+            (pose, aspect),
+            view,
+            &mut self.carpet_cache.borrow_mut(),
+        );
         self.shown.replace(shown);
     }
 

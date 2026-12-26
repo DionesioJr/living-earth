@@ -17,4 +17,8 @@ Changes: tree leaves cut out, rotated, scaled, recoloured and arranged on drawn 
 Ground plants are built by pipelines/vegetation/plants.py: models reduced, thinned,
 recombined with generated blades, stems and leaf cards into three levels of detail;
 colour and alpha maps merged and resized to 1024 px.
+The dense leaf sprig of the shrubs and the two ground mats (low grass, fallen leaves) are painted by
+pipelines/vegetation/plant_layers.py from the periwinkle_plant leaves listed above (CC0) and drawn blades.
+The shapes of the northeastern flowers (lantana, Turnera, Stachytarpheta, small white daisies) are
+drawn from general botanical knowledge; no photograph was copied or traced.
 The plants, their places and their species are illustrative.

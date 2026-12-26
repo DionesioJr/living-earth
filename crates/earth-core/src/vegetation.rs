@@ -1,5 +1,6 @@
 mod blocks;
 mod habitat;
+mod paving;
 mod plant_library;
 mod planting;
 mod raster;
@@ -8,7 +9,8 @@ mod store;
 mod tests;
 
 pub use self::blocks::{TreeBlock, TreeGroup, TreeInstance};
-pub use self::habitat::{Ground, Habitat, HabitatSources, ObservedGround, Paving};
+pub use self::habitat::{Ground, Habitat, HabitatSources, ObservedGround};
+pub use self::paving::{Paving, PavingSources};
 pub use self::plant_library::{PLANT_VERTEX_BYTES, PlantLibrary, PlantModel, PlantModels};
 pub use self::planting::{Tree, VegetationDetail, VegetationGrid, WIDEST_CROWN_RADIUS_M};
 pub use self::store::{HeightOrigin, Palm, VegetationMetadata, VegetationStore};

@@ -3,18 +3,19 @@ from typing import Callable
 
 import numpy as np
 
-from plant_meshes import BLOOM, LEAF, SOLID, Mesh, blade, card, components, stem, thinned
+from plant_flowers import chanana_level, daisy_level, gervao_level, sward_level
+from plant_meshes import LEAF, SOLID, Mesh, blade, card, components, stem, thinned
+from plant_shrubs import (bougainvillea_level, dark_shrub_level, dry_shrub_level, hibiscus_level, lantana_level,
+                          shrub_level, silver_shrub_level, white_bush_level)
 
 ANTHURIUM_LONG = (0.045, 0.72, 0.72, 0.975)
 CALATHEA_LEAF = (0.045, 0.03, 0.42, 0.45)
-PERIWINKLE_FLOWER = (0.29, 0.245, 0.525, 0.50)
 PERIWINKLE_LEAF = (0.35, 0.795, 0.61, 0.97)
 PERIWINKLE_YELLOW = (0.145, 0.43, 0.29, 0.725)
 ANTHURIUM = 8
 CALATHEA = 9
 PERIWINKLE = 10
 DRY, GOLD, WOOD, BARK = 1, 2, 3, 4
-RED, MAGENTA = 1, 2
 
 
 STEMS = {}
@@ -47,7 +48,7 @@ def clump_of(sources, name: str, parts: list, rng, count: int, radius: float, sc
 
 def blades(rng, level: int, count: int, radius: float, length: tuple, width: float, droop: tuple,
            lean: tuple, tones: tuple = (0,)) -> Mesh:
-    segments = (4, 3, 1)[level]
+    segments = (3, 2, 1)[level]
     kept = max(1, round(count * (1.0, 0.45, 0.14)[level]))
     wider = (1.0, 1.9, 5.0)[level]
     whole = Mesh.empty()
@@ -99,7 +100,7 @@ def dry_level(sources, rng, variant: int, level: int) -> Mesh:
 
 
 def tuft_level(sources, rng, variant: int, level: int) -> Mesh:
-    mesh = blades(rng, level, 70, 0.21, (0.09, 0.27 + 0.06 * variant), 0.0085, (0.5, 1.6), (0.1, 0.9), (0, 0, 1))
+    mesh = blades(rng, level, 46, 0.21, (0.09, 0.27 + 0.06 * variant), 0.0085, (0.5, 1.6), (0.1, 0.9), (0, 0, 1))
     if level == 0:
         low = ["grass_medium_01_mid_a_LOD0", "grass_medium_01_mid_b_LOD0", "grass_medium_01_small_a_LOD0",
                "grass_medium_01_mid_c_LOD0"]
@@ -162,85 +163,10 @@ def radial(rng, plants: list, count: int, radius: float, scale: tuple, tilt: flo
     return whole
 
 
-def shell(rng, radius: float, height: float) -> np.ndarray:
-    angle = rng.uniform(0, 2 * np.pi)
-    up = rng.uniform(0.15, 1.0)
-    ring = np.sqrt(1 - (up * 0.9) ** 2)
-    reach = radius * ring * rng.uniform(0.75, 1.05)
-    return np.array([np.cos(angle) * reach, np.sin(angle) * reach, height * (0.25 + 0.75 * up)])
-
-
-def flowers(rng, level: int, count: int, radius: float, height: float, size: float, tint: int) -> Mesh:
-    whole = Mesh.empty()
-    for _ in range(max(1, round(count * (1.0, 0.45, 0.14)[level]))):
-        place = shell(rng, radius, height)
-        heading = np.arctan2(place[1], place[0]) + rng.uniform(-0.8, 0.8)
-        grown = size * (1.0, 1.4, 2.4)[level]
-        whole += card(PERIWINKLE, PERIWINKLE_FLOWER, place, heading, rng.uniform(0.1, 1.0), grown, grown,
-                      0.5, 2, BLOOM, tint, 0.45)
-    return whole
-
-
-def mound(rng, level: int, count: int, radius: float, height: float, leaf: float) -> Mesh:
-    whole = Mesh.empty()
-    kept = max(1, round(count * (1.0, 0.3, 0.08)[level]))
-    grown = leaf * (1.0, 1.75, 3.3)[level]
-    lobes = [np.array(around(rng, radius * 0.75)) + [0, 0, height * rng.uniform(0.3, 0.72)] for _ in range(7)]
-    lobes.append(np.array([0.0, 0.0, height * 0.5]))
-    for index in range(kept):
-        center = lobes[index % len(lobes)]
-        out = rng.normal(0, 1, 3)
-        out /= np.linalg.norm(out) + 1e-9
-        out[2] = abs(out[2]) if rng.uniform() < 0.8 else out[2]
-        reach = radius * 0.5 * rng.uniform(0.6, 1.08)
-        place = center + out * reach * [1, 1, height / radius * 0.55]
-        place[2] = max(place[2], 0.04)
-        heading = np.arctan2(out[1], out[0]) + rng.uniform(-1.2, 1.2)
-        long = grown * rng.uniform(0.7, 1.3)
-        whole += card(PERIWINKLE, PERIWINKLE_LEAF, place, heading, rng.uniform(-0.5, 1.1), long, long * 0.62,
-                      0.4, 1, LEAF, 0, 0.2)
-    for lobe in lobes:
-        whole += stem([np.zeros(3), lobe * [0.45, 0.45, 0.5], lobe], 0.014 * (1.0, 1.4, 2.0)[level], WOOD,
-                      2 if level == 0 else 1)
-    return whole
-
-
-def shrub_level(sources, rng, variant: int, level: int) -> Mesh:
-    mesh = mound(rng, level, 1550, 0.5 + 0.07 * variant, 0.72 + 0.18 * variant, 0.062)
-    plants = stems(sources, "shrub_04", "shrub_04", 4, 1500)
-    return mesh + radial(rng, plants, (3, 2, 1)[level], 0.45, (1.3, 1.9 + variant * 0.3), 0.9)
-
-
 def twig_shrub_level(sources, rng, variant: int, level: int) -> Mesh:
     names = sources["shrub_02"].names()
     mesh = sources["shrub_02"].mesh(names[variant % len(names)]).placed(scale=0.8)
     return mesh + sources["shrub_02"].mesh(names[(variant + 1) % len(names)]).placed(scale=0.6, turn=2.2)
-
-
-def white_bush_level(sources, rng, variant: int, level: int) -> Mesh:
-    plants = stems(sources, "shrub_01", "shrub_01_a", 5, 900)
-    return radial(rng, plants, (16, 11, 7)[level], 0.4, (1.0, 1.5 + variant * 0.2), 0.6)
-
-
-def hibiscus_level(sources, rng, variant: int, level: int) -> Mesh:
-    plants = stems(sources, "shrub_01", "shrub_01_a", 5, 900)[2:4]
-    mesh = radial(rng, plants, (13, 10, 7)[level], 0.5, (2.8, 3.6 + variant * 0.3), 0.55)
-    top = mesh.position[:, 2].max()
-    return mesh + flowers(rng, level, 30, 0.7, top * 0.95, 0.075, RED)
-
-
-def bougainvillea_level(sources, rng, variant: int, level: int) -> Mesh:
-    plants = stems(sources, "shrub_04", "shrub_04", 4, 1500)
-    mesh = radial(rng, plants, (13, 10, 7)[level], 0.7, (5.0, 6.5 + variant), 0.9)
-    top = mesh.position[:, 2].max()
-    for _ in range(int((26, 14, 6)[level])):
-        place = shell(rng, 0.95, top)
-        for _ in range((12, 6, 3)[level]):
-            near = place + rng.normal(0, 0.07, 3)
-            grown = (0.065, 0.09, 0.16)[level]
-            mesh += card(PERIWINKLE, PERIWINKLE_FLOWER, near, rng.uniform(0, 6.3), rng.uniform(-0.3, 1.2),
-                         grown, grown, 0.3, 1, BLOOM, MAGENTA, 0.25)
-    return mesh
 
 
 def dry_bush_level(sources, rng, variant: int, level: int) -> Mesh:
@@ -305,7 +231,7 @@ def banana_level(sources, rng, variant: int, level: int) -> Mesh:
 
 def periwinkle_level(sources, rng, variant: int, level: int) -> Mesh:
     names = sources["periwinkle_plant"].names()
-    return clump_of(sources, "periwinkle_plant", names, rng, (6, 4, 3)[level], 0.22, (1.0, 1.4))
+    return clump_of(sources, "periwinkle_plant", names, rng, (3, 2, 1)[level], 0.2, (1.1, 1.5))
 
 
 def yellow_flower_level(sources, rng, variant: int, level: int) -> Mesh:
@@ -350,30 +276,46 @@ def herb_level(sources, rng, variant: int, level: int) -> Mesh:
     return mesh + blades(rng, level, 8, 0.12, (0.1, 0.22), 0.007, (0.5, 1.4), (0.2, 0.8))
 
 
-GRASS_BUDGETS = ((620, 30), (150, 8), (36, 4))
-SHRUB_BUDGETS = ((4800, 8), (1100, 4), (220, 2))
-SMALL_BUDGETS = ((1800, 24), (420, 6), (80, 2))
+GRASS_BUDGETS = ((460, 30), (130, 8), (36, 4))
+SHRUB_BUDGETS = ((2200, 8), (640, 4), (200, 2))
+SMALL_BUDGETS = ((1100, 24), (360, 6), (80, 2))
+BUSH_BUDGETS = ((2100, 4), (640, 4), (220, 4))
+FLOWERING_BUDGETS = ((2900, 4), (900, 4), (300, 4))
+
+
+def bush_kind(name: str, build: Callable, budgets: tuple = BUSH_BUDGETS, variants: int = 3) -> Kind:
+    return Kind(name, build, variants, budgets, widening=(1.0, 1.0, 1.0), stiffness=0.25)
+
 
 KINDS = [
     Kind("meadow", meadow_level, budgets=GRASS_BUDGETS),
     Kind("dry_grass", dry_level, budgets=GRASS_BUDGETS),
-    Kind("tuft", tuft_level, budgets=((720, 30), (170, 10), (30, 4)), stiffness=0.7),
-    Kind("lawn", lawn_level, variants=2, budgets=((560, 40), (170, 10), (32, 4)), stiffness=0.15),
+    Kind("tuft", tuft_level, budgets=((440, 30), (130, 10), (30, 4)), stiffness=0.7),
+    Kind("lawn", lawn_level, variants=2, budgets=((420, 40), (150, 10), (32, 4)), stiffness=0.15),
     Kind("reeds", reeds_level, variants=2, budgets=((900, 40), (240, 12), (70, 6))),
-    Kind("shrub", shrub_level, budgets=((6400, 6), (1600, 4), (300, 2)), widening=(1.7, 2.6, 4.0), stiffness=0.25),
+    bush_kind("shrub", shrub_level),
     Kind("twig_shrub", twig_shrub_level, budgets=SHRUB_BUDGETS, widening=(1.7, 2.6, 4.0), stiffness=0.35),
-    Kind("white_bush", white_bush_level, variants=2, budgets=SHRUB_BUDGETS, stiffness=0.35),
-    Kind("hibiscus", hibiscus_level, variants=2, budgets=((6200, 16), (1500, 5), (300, 2)), stiffness=0.25),
-    Kind("bougainvillea", bougainvillea_level, variants=2, budgets=((6500, 12), (1600, 5), (320, 3)), stiffness=0.25),
+    bush_kind("white_bush", white_bush_level, FLOWERING_BUDGETS, 2),
+    bush_kind("hibiscus", hibiscus_level, FLOWERING_BUDGETS, 2),
+    bush_kind("bougainvillea", bougainvillea_level, FLOWERING_BUDGETS, 2),
     Kind("dry_bush", dry_bush_level, budgets=SHRUB_BUDGETS, widening=(1.8, 2.8, 4.0), stiffness=0.35),
     Kind("fern", fern_level, budgets=SMALL_BUDGETS, stiffness=0.4),
     Kind("taro", taro_level, variants=2, budgets=SMALL_BUDGETS, widening=(1.2, 1.5, 2.0), stiffness=0.3),
     Kind("heliconia", heliconia_level, variants=2, budgets=SMALL_BUDGETS, widening=(1.2, 1.5, 2.0), stiffness=0.3),
     Kind("banana", banana_level, variants=2, budgets=((2600, 80), (900, 30), (300, 10)), widening=(1.0, 1.1, 1.3),
          stiffness=0.3),
-    Kind("periwinkle", periwinkle_level, variants=2, budgets=((2400, 14), (500, 4), (90, 2)), stiffness=0.5),
-    Kind("yellow_flower", yellow_flower_level, budgets=((1400, 40), (300, 6), (60, 2)), stiffness=0.4),
+    Kind("periwinkle", periwinkle_level, variants=2, budgets=((1100, 14), (360, 4), (80, 2)), stiffness=0.5),
+    Kind("yellow_flower", yellow_flower_level, budgets=((900, 40), (260, 6), (60, 2)), stiffness=0.4),
     Kind("creeper", creeper_level, variants=2, budgets=((900, 20), (260, 4), (60, 2)), stiffness=0.0),
     Kind("litter", litter_level, variants=2, budgets=((300, 8), (100, 4), (24, 2)), stiffness=0.0),
-    Kind("herb", herb_level, budgets=((900, 30), (220, 6), (40, 2)), stiffness=0.4),
+    Kind("herb", herb_level, budgets=((700, 30), (200, 6), (40, 2)), stiffness=0.4),
+    Kind("sward", sward_level, budgets=((170, 8), (30, 4), (14, 4)), stiffness=0.5),
+    bush_kind("silver_shrub", silver_shrub_level),
+    bush_kind("dark_shrub", dark_shrub_level, ((2400, 4), (720, 4), (240, 4))),
+    bush_kind("dry_shrub", dry_shrub_level),
+    bush_kind("lantana", lantana_level, FLOWERING_BUDGETS),
+    Kind("chanana", chanana_level, variants=2, budgets=((500, 4), (200, 4), (60, 4)), widening=(1.0, 1.0, 1.0),
+         stiffness=0.6),
+    Kind("gervao", gervao_level, budgets=((900, 4), (300, 4), (80, 4)), widening=(1.0, 1.0, 1.0), stiffness=0.7),
+    Kind("daisy", daisy_level, budgets=((500, 4), (200, 4), (60, 4)), widening=(1.0, 1.0, 1.0), stiffness=0.6),
 ]

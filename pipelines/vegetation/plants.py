@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from plant_kinds import KINDS
+from plant_layers import GENERATED, PAINTERS
 from plant_meshes import Mesh, Source, shaded, thinned
 
 LAYERS = (
@@ -104,11 +105,13 @@ def build(raw: Path) -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     content = b"".join(part.tobytes() for part in vertices) + b"".join(part.tobytes() for part in indices)
     (OUTPUT / "plants.bin").write_bytes(zlib.compress(content, 9))
-    manifest = {"vertices": vertex_count, "indices": index_count, "layers": len(LAYERS), "kinds": kinds}
+    manifest = {"vertices": vertex_count, "indices": index_count, "layers": len(LAYERS) + len(GENERATED), "kinds": kinds}
     (OUTPUT / "plants.json").write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
-    sheet = Image.new("RGBA", (SIZE, SIZE * len(LAYERS)))
-    for layer, name in enumerate(LAYERS):
-        sheet.paste(texture(raw / name), (0, layer * SIZE))
+    textures = {name: texture(raw / name) for name in LAYERS}
+    textures.update({name: PAINTERS[name](textures) for name in GENERATED})
+    sheet = Image.new("RGBA", (SIZE, SIZE * len(textures)))
+    for layer, image in enumerate(textures.values()):
+        sheet.paste(image, (0, layer * SIZE))
     sheet.save(OUTPUT / "plants_color.png", optimize=True)
 
 

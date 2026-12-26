@@ -218,3 +218,58 @@ fn real_mangrove_and_forest_have_trees() {
         assert_eq!(mangroves * 2 > trees.len(), expects_mangrove);
     }
 }
+
+#[test]
+fn trees_moved_off_a_street_stay_out_of_the_buildings_beside_it() {
+    use crate::city_details::{DetailTile, Floor, FloorKind};
+
+    let bounds = tile().bounds();
+    let ring = |from: (f64, f64), to: (f64, f64)| {
+        vec![
+            [
+                (from.0, from.1),
+                (to.0, from.1),
+                (to.0, to.1),
+                (from.0, to.1),
+            ]
+            .map(|(column, row)| {
+                let cells = GRID_CELLS as f64;
+                [
+                    bounds.longitude(column / cells),
+                    bounds.latitude(row / cells),
+                ]
+            })
+            .to_vec(),
+        ]
+    };
+    let details = DetailTile {
+        floors: vec![Floor {
+            kind: FloorKind::Plaza,
+            order: 0,
+            rings: ring((40.0, 100.0), (200.0, 102.0)),
+        }],
+        ..DetailTile::default()
+    };
+    let house = ring((40.0, 102.0), (200.0, 110.0));
+    let paving = Paving::build(
+        tile(),
+        &PavingSources {
+            details: &details,
+            streets: &[],
+            buildings: std::slice::from_ref(&house),
+            centre: &[],
+        },
+    );
+    let mut planted = grid(
+        &(60..180)
+            .step_by(4)
+            .map(|column| (column, 101, TREE, 9))
+            .collect::<Vec<_>>(),
+    );
+    planted.paving = paving;
+    let trees = planted.plant(tile(), FULL);
+    assert!(!trees.is_empty());
+    for tree in trees {
+        assert!(tree.row < 102.0, "{} {}", tree.column, tree.row);
+    }
+}

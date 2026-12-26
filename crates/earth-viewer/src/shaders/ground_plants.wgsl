@@ -43,18 +43,23 @@ const LOW_GROUP: u32 = 1u;
 const LAWN_GROUP: u32 = 2u;
 const SHRUB_GROUP: u32 = 3u;
 const LITTER_GROUP: u32 = 5u;
+const SWARD_GROUP: u32 = 7u;
+const SILVER: u32 = 1u;
+const DARK: u32 = 2u;
+const PARCHED: u32 = 3u;
 
 fn reach_of(group: u32) -> vec3<f32> {
-    var table = array<vec3<f32>, 7>(
-        vec3<f32>(15.0, 150.0, 1.35),
-        vec3<f32>(12.0, 85.0, 1.6),
+    var table = array<vec3<f32>, 8>(
+        vec3<f32>(13.0, 90.0, 1.35),
+        vec3<f32>(10.0, 55.0, 1.5),
         vec3<f32>(9.0, 50.0, 1.5),
-        vec3<f32>(90.0, 240.0, 1.0),
-        vec3<f32>(30.0, 100.0, 1.3),
+        vec3<f32>(60.0, 150.0, 1.0),
+        vec3<f32>(22.0, 70.0, 1.3),
         vec3<f32>(10.0, 40.0, 1.5),
         vec3<f32>(90.0, 240.0, 1.0),
+        vec3<f32>(9.0, 30.0, 1.4),
     );
-    return table[min(group, 6u)];
+    return table[min(group, 7u)];
 }
 
 fn kept(reach: vec3<f32>, distance: f32) -> f32 {
@@ -150,10 +155,31 @@ fn tone_color(tone: u32) -> vec3<f32> {
 }
 
 fn bloom_color(tint: u32) -> vec3<f32> {
-    if tint == 1u {
-        return vec3<f32>(0.75, 0.025, 0.02);
+    var table = array<vec3<f32>, 8>(
+        vec3<f32>(0.66, 0.02, 0.30),
+        vec3<f32>(0.75, 0.025, 0.02),
+        vec3<f32>(0.66, 0.02, 0.30),
+        vec3<f32>(0.80, 0.78, 0.66),
+        vec3<f32>(0.90, 0.58, 0.015),
+        vec3<f32>(0.85, 0.22, 0.008),
+        vec3<f32>(0.19, 0.10, 0.42),
+        vec3<f32>(0.78, 0.14, 0.32),
+    );
+    return table[min(tint, 7u)];
+}
+
+fn varied(leaf: vec3<f32>, tint: u32) -> vec3<f32> {
+    let value = dot(leaf, vec3<f32>(0.3, 0.6, 0.1));
+    if tint == SILVER {
+        return mix(leaf, vec3<f32>(1.2, 1.55, 1.0) * value, 0.65) * 1.1;
     }
-    return vec3<f32>(0.66, 0.02, 0.30);
+    if tint == DARK {
+        return leaf * vec3<f32>(0.55, 0.68, 0.62);
+    }
+    if tint == PARCHED {
+        return mix(leaf, vec3<f32>(1.75, 1.45, 0.7) * value, 0.8);
+    }
+    return leaf;
 }
 
 struct Painted {
@@ -170,7 +196,7 @@ fn painted(input: VertexOutput) -> Painted {
     let softness = max(fwidth(texel.a), 0.001);
     var coverage = clamp((texel.a - 0.4) / softness + 0.5, 0.0, 1.0);
     let distance = length(input.view_position);
-    let is_grass = group <= LAWN_GROUP;
+    let is_grass = group <= LAWN_GROUP || group == SWARD_GROUP;
     let blend = mix(0.3, 0.85, smoothstep(12.0, 110.0, distance));
     let ground = input.ground * 1.15;
     var albedo = texel.rgb;
@@ -198,8 +224,9 @@ fn painted(input: VertexOutput) -> Painted {
         albedo = bloom_color(tint) * (0.45 + 2.2 * value);
     } else {
         albedo = texel.rgb * mix(vec3<f32>(0.85, 0.93, 0.88), vec3<f32>(1.2, 1.1, 0.85), input.traits.w);
+        albedo = varied(albedo, tint);
         if group == SHRUB_GROUP {
-            albedo *= mix(0.4, 0.75, fract(input.traits.w * 3.7));
+            albedo *= mix(0.5, 0.85, fract(input.traits.w * 3.7));
         }
         if is_grass {
             let value = dot(texel.rgb, vec3<f32>(0.3, 0.6, 0.1));
@@ -224,13 +251,14 @@ fn fragment_main(input: VertexOutput, @builtin(front_facing) is_front: bool) -> 
     }
     let group = input.kind.w;
     var upright = 0.15;
-    if group <= LAWN_GROUP {
+    let is_grass = group <= LAWN_GROUP || group == SWARD_GROUP;
+    if is_grass {
         upright = mix(0.45, 0.95, smoothstep(15.0, 90.0, distance));
     }
     normal = normalize(mix(normal, up, upright));
     let shade = clamp(input.occlusion, 0.0, 1.0);
     var leafiness = select(1.0, 0.55, group == SHRUB_GROUP);
-    if group <= LAWN_GROUP {
+    if is_grass {
         leafiness = mix(1.0, 0.3, smoothstep(15.0, 80.0, distance));
     }
     let color = lit(input.view_position, normal, up, surface.albedo, shade, leafiness, max(input.traits.z, 0.3));
