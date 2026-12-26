@@ -3,12 +3,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytemuck::{Pod, Zeroable};
 use earth_core::buildings::{BuildingMesh, BuildingVertex, ReliefVertex, WallSet};
+use earth_core::cells::{self, Cell};
 use glam::{DVec3, Vec3};
 
 use super::facades::{FacadeView, Facades};
 use super::near_facades::NearView;
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
+use crate::stats;
+use crate::visibility::Sight;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -29,6 +32,7 @@ struct NearInstance {
     reach: f32,
 }
 
+const CELL_MARGIN_M: f32 = 2.0;
 static BLOCKS: AtomicU64 = AtomicU64::new(1);
 
 pub struct BuildingBlock {
@@ -37,6 +41,7 @@ pub struct BuildingBlock {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     index_count: u32,
+    cells: Vec<Cell>,
     center: DVec3,
     axes: [Vec3; 3],
     height_reach: f32,
@@ -52,12 +57,19 @@ pub struct BuildingLayer {
 impl BuildingBlock {
     pub fn upload(gpu: &Gpu, mesh: &BuildingMesh) -> Option<Self> {
         let [east, north, up] = mesh.axes;
-        (!mesh.indices.is_empty()).then(|| Self {
+        let mut indices = mesh.indices.clone();
+        let reach = mesh.reach.as_vec3();
+        let cells = cells::group(&mut indices, 0, [Vec3::X, Vec3::Y], |index| {
+            let position = mesh.vertices[index as usize].position;
+            Vec3::from(position.map(|value| f32::from(value) / f32::from(i16::MAX))) * reach
+        });
+        (!indices.is_empty()).then(|| Self {
             id: BLOCKS.fetch_add(1, Ordering::Relaxed),
             walls: None,
             vertices: gpu.vertex_buffer(&mesh.vertices),
-            indices: gpu.index_buffer(&mesh.indices),
-            index_count: mesh.indices.len() as u32,
+            indices: gpu.index_buffer(&indices),
+            index_count: indices.len() as u32,
+            cells,
             center: mesh.center,
             axes: [east * mesh.reach.x, north * mesh.reach.y, up].map(|axis| axis.as_vec3()),
             height_reach: mesh.reach.z as f32,
@@ -165,13 +177,14 @@ impl BuildingLayer {
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&BuildingBlock],
         view: FacadeView<'_>,
     ) {
         if blocks.is_empty() && view.near.is_none() {
             return;
         }
+        let eye = sight.eye;
         let instances: Vec<BlockInstance> = blocks
             .iter()
             .map(|block| BlockInstance {
@@ -190,7 +203,7 @@ impl BuildingLayer {
         self.facades.prepare(gpu, eye, view);
         pass.set_bind_group(1, &self.facades.group, &[]);
         if let Some(near) = near {
-            self.draw_near(gpu, pass, eye, near);
+            self.draw_near(gpu, pass, sight, near);
         }
         if blocks.is_empty() {
             return;
@@ -199,13 +212,19 @@ impl BuildingLayer {
         pass.set_bind_group(1, &self.facades.group, &[]);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&instances).slice(..));
         for (index, block) in (0_u32..).zip(blocks) {
+            let runs = sight.runs(block.center, block.axes, &block.cells, CELL_MARGIN_M);
+            if runs.is_empty() {
+                continue;
+            }
             pass.set_vertex_buffer(0, block.vertices.slice(..));
             pass.set_index_buffer(block.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..block.index_count, 0, index..index + 1);
+            for run in runs {
+                stats::draw_indexed(pass, run, 0, index..index + 1);
+            }
         }
     }
 
-    fn draw_near(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass, eye: DVec3, near: NearView<'_>) {
+    fn draw_near(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass, sight: &Sight, near: NearView<'_>) {
         pass.set_pipeline(&self.near_pipeline);
         let parts = [
             (&near.mesh.relief, near.reach_m),
@@ -216,16 +235,19 @@ impl BuildingLayer {
                 continue;
             };
             let instance = NearInstance {
-                offset: (near.mesh.origin - eye).as_vec3(),
+                offset: (near.mesh.origin - sight.eye).as_vec3(),
                 up: near.mesh.origin.normalize().as_vec3(),
                 reach,
             };
             pass.set_vertex_buffer(0, geometry.vertices.slice(..));
             pass.set_vertex_buffer(1, gpu.vertex_buffer(&[instance]).slice(..));
             let inner = geometry.indices.as_ref().filter(|_| !self.casts);
-            for (indices, count) in inner.into_iter().chain(&geometry.casting) {
+            for (indices, cells) in inner.into_iter().chain(&geometry.casting) {
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..*count, 0, 0..1);
+                let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+                for run in sight.runs(near.mesh.origin, axes, cells, CELL_MARGIN_M) {
+                    stats::draw_indexed(pass, run, 0, 0..1);
+                }
             }
         }
     }

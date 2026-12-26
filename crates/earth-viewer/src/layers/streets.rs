@@ -1,6 +1,7 @@
 mod materials;
 
 use bytemuck::{Pod, Zeroable};
+use earth_core::cells::{self, Cell};
 use earth_core::streets::{StreetMesh, StreetVertex, has_cycle_lane, is_estimated};
 use glam::{DVec3, Vec3};
 
@@ -9,8 +10,13 @@ use materials::StreetMaterials;
 
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
+use crate::stats;
+use crate::visibility::Sight;
 
 const MARKS_SEEN_FROM_M: f64 = 1_200.0;
+const CELL_MARGIN_M: f64 = 20.0;
+const WIDENING_PER_M: f64 = 0.004;
+const BLOCK_SPAN_M: f64 = 1_800.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -25,7 +31,7 @@ struct RibbonInstance {
 pub struct StreetRibbons {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
-    index_count: u32,
+    cells: Vec<Cell>,
     center: DVec3,
     axes: [Vec3; 3],
     height_reach: f32,
@@ -41,10 +47,16 @@ pub struct StreetLayer {
 impl StreetRibbons {
     pub fn upload(gpu: &Gpu, mesh: &StreetMesh) -> Option<Self> {
         let [east, north, up] = mesh.axes;
-        (!mesh.indices.is_empty()).then(|| Self {
+        let mut indices = mesh.indices.clone();
+        let reach = mesh.reach.as_vec3();
+        let cells = cells::group(&mut indices, 0, [Vec3::X, Vec3::Y], |index| {
+            let position = mesh.vertices[index as usize].position;
+            Vec3::from(position.map(|value| f32::from(value) / f32::from(i16::MAX))) * reach
+        });
+        (!indices.is_empty()).then(|| Self {
+            cells,
             vertices: gpu.vertex_buffer(&mesh.vertices),
-            indices: gpu.index_buffer(&mesh.indices),
-            index_count: mesh.indices.len() as u32,
+            indices: gpu.index_buffer(&indices),
             center: mesh.center,
             axes: [east * mesh.reach.x, north * mesh.reach.y, up].map(|axis| axis.as_vec3()),
             height_reach: mesh.reach.z as f32,
@@ -115,7 +127,7 @@ impl StreetLayer {
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         ribbons: &[&StreetRibbons],
         detail: StreetDetail,
     ) {
@@ -125,7 +137,7 @@ impl StreetLayer {
         let instances: Vec<RibbonInstance> = ribbons
             .iter()
             .map(|ribbon| RibbonInstance {
-                offset: (ribbon.center - eye).as_vec3(),
+                offset: (ribbon.center - sight.eye).as_vec3(),
                 height_reach: ribbon.height_reach,
                 east: ribbon.axes[0],
                 north: ribbon.axes[1],
@@ -137,9 +149,17 @@ impl StreetLayer {
         pass.set_bind_group(1, &self.materials.group, &[]);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&instances).slice(..));
         for (index, ribbon) in (0_u32..).zip(ribbons) {
+            let farthest = sight.eye.distance(ribbon.center) + BLOCK_SPAN_M;
+            let margin = (CELL_MARGIN_M + farthest * WIDENING_PER_M) as f32;
+            let runs = sight.runs(ribbon.center, ribbon.axes, &ribbon.cells, margin);
+            if runs.is_empty() {
+                continue;
+            }
             pass.set_vertex_buffer(0, ribbon.vertices.slice(..));
             pass.set_index_buffer(ribbon.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..ribbon.index_count, 0, index..index + 1);
+            for run in runs {
+                stats::draw_indexed(pass, run, 0, index..index + 1);
+            }
         }
     }
 }

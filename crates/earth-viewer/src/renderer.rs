@@ -32,6 +32,8 @@ use crate::layers::upscaling::Upscaling;
 use crate::layers::vegetation::{TreeCluster, TreeView, VegetationLayer};
 use crate::layers::water::{WaterLayer, Waves};
 use crate::layers::{PipelineFactory, SAMPLES, attachments};
+use crate::stats;
+use crate::visibility::Sight;
 
 const MIN_VISIBLE_AMOUNT: f64 = 0.004;
 const FONT_PATHS: [&str; 5] = [
@@ -142,6 +144,7 @@ pub struct Gpu {
 }
 
 pub struct Renderer {
+    pub updates_only: bool,
     globals: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
@@ -382,6 +385,7 @@ impl Renderer {
             (&ground, &cloud_shade),
         );
         Ok(Self {
+            updates_only: false,
             globals,
             layout: layout.clone(),
             bind_group,
@@ -513,6 +517,10 @@ impl Renderer {
             );
         }
         self.ground.update(gpu, &frame.ground)?;
+        if self.updates_only {
+            gpu.queue.submit([]);
+            return Ok(());
+        }
         gpu.queue
             .write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
 
@@ -574,7 +582,10 @@ impl Renderer {
             pose.eye,
             pose.geodetic.up(),
             frame.shadows.as_ref(),
+            (pose, f64::from(aspect)),
         );
+        stats::begin_view();
+        let sight = Sight::view(pose, f64::from(aspect), frame.exaggeration);
         let tiles = self.grids.batch(gpu, pose.eye, &frame.tiles);
         if environment.sea > MIN_VISIBLE_AMOUNT {
             self.water.prepare(gpu, &mut encoder, &environment.waves);
@@ -612,15 +623,14 @@ impl Renderer {
                 .draw(gpu, &mut pass, pose.eye, &frame.airports);
             let street_detail = StreetDetail::for_reach(frame.facades.reach);
             self.streets
-                .draw(gpu, &mut pass, pose.eye, &frame.streets, street_detail);
+                .draw(gpu, &mut pass, &sight, &frame.streets, street_detail);
             self.city_details
-                .draw(gpu, &mut pass, pose.eye, &frame.city_details);
-            self.railways
-                .draw(gpu, &mut pass, pose.eye, &frame.railways);
+                .draw(gpu, &mut pass, &sight, &frame.city_details);
+            self.railways.draw(gpu, &mut pass, &sight, &frame.railways);
             self.buildings
-                .draw(gpu, &mut pass, pose.eye, &frame.buildings, frame.facades);
+                .draw(gpu, &mut pass, &sight, &frame.buildings, frame.facades);
             self.remarkable
-                .draw(gpu, &mut pass, pose.eye, &frame.remarkable);
+                .draw(gpu, &mut pass, &sight, &frame.remarkable);
             self.car.draw(gpu, &mut pass, frame.car);
             drop(pass);
             let view = OcclusionView {
@@ -676,9 +686,9 @@ impl Renderer {
                 self.water.draw(&mut pass, &tiles);
             }
             self.city_details
-                .draw_light_pools(gpu, &mut pass, pose.eye, &frame.city_details);
+                .draw_light_pools(gpu, &mut pass, &sight, &frame.city_details);
             self.remarkable
-                .draw_glass(gpu, &mut pass, pose.eye, &frame.remarkable);
+                .draw_glass(gpu, &mut pass, &sight, &frame.remarkable);
             self.sky.draw_from_above(&mut pass, &air);
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
         }

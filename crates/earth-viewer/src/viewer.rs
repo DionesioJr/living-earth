@@ -71,6 +71,7 @@ use crate::settings::{Names, Sea, Shadows};
 use crate::sound::{Listener, Sound, SoundSettings};
 use crate::tile_stream::TileStream;
 use crate::uploader::Uploader;
+use crate::visibility::frustum_normals;
 use crate::walker::Motion;
 
 pub const EXAGGERATIONS: [f64; 6] = [1.0, 2.0, 5.0, 10.0, 25.0, 50.0];
@@ -1295,18 +1296,6 @@ fn clock_drift_tolerance(pose: &Pose) -> f64 {
     } else {
         pose.eye.length() * EARTH_ROTATION_PER_FRAME
     }
-}
-
-fn frustum_normals(pose: &Pose, aspect: f64) -> [DVec3; 5] {
-    let (sin_v, cos_v) = (VERTICAL_FOV / 2.0).sin_cos();
-    let (sin_h, cos_h) = ((VERTICAL_FOV / 2.0).tan() * aspect).atan().sin_cos();
-    [
-        pose.forward * sin_h + pose.right * cos_h,
-        pose.forward * sin_h - pose.right * cos_h,
-        pose.forward * sin_v + pose.up * cos_v,
-        pose.forward * sin_v - pose.up * cos_v,
-        pose.forward,
-    ]
 }
 
 fn smoothstep(start: f64, end: f64, value: f64) -> f64 {

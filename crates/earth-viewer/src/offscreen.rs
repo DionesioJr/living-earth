@@ -9,6 +9,7 @@ use earth_core::geodesy::Geodetic;
 use crate::camera::CameraMode;
 use crate::format::number;
 use crate::renderer::{Gpu, Renderer};
+use crate::stats;
 use crate::viewer::Viewer;
 
 const BENCHMARK_SIZES: [(u32, u32); 2] = [(1920, 1030), (960, 515)];
@@ -112,8 +113,10 @@ impl Offscreen {
             if started.elapsed() > LOAD_TIMEOUT {
                 return Err("O relevo demorou demais para carregar".to_owned());
             }
+            self.renderer.updates_only = !viewer.is_settled();
             self.draw(viewer, 1.0)?;
-            settled = if viewer.is_settled() { settled + 1 } else { 0 };
+            let is_drawn = viewer.is_settled() && !self.renderer.updates_only;
+            settled = if is_drawn { settled + 1 } else { 0 };
             thread::sleep(Duration::from_millis(5));
         }
         Ok(())
@@ -126,8 +129,10 @@ fn request_gpu() -> Result<Gpu, String> {
 }
 
 pub fn capture(mut viewer: Viewer, path: &Path, size: (u32, u32)) -> Result<(), String> {
+    let started = Instant::now();
     let mut offscreen = Offscreen::open(request_gpu()?, size.0, size.1)?;
     offscreen.settle(&mut viewer)?;
+    stats::report(started.elapsed().as_secs_f64());
     let pixels = read_pixels(&offscreen.gpu, &offscreen.texture)?;
     save(path, size, &pixels)
         .map_err(|e| format!("Não foi possível salvar {}: {e}", path.display()))?;

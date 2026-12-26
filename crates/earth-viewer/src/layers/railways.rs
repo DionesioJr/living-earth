@@ -1,10 +1,15 @@
 use bytemuck::{Pod, Zeroable};
+use earth_core::cells::{self, Cell};
 use earth_core::railways::{RailVertex, RailwayMesh};
 use glam::{DVec3, Vec2, Vec3};
 
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::railways::QUALITY;
 use crate::renderer::Gpu;
+use crate::stats;
+use crate::visibility::Sight;
+
+const CELL_MARGIN_M: f32 = 5.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -19,7 +24,7 @@ struct Instance {
 pub struct RailwayBlock {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
-    index_count: u32,
+    cells: Vec<Cell>,
     center: DVec3,
     axes: [Vec3; 3],
 }
@@ -29,11 +34,16 @@ pub struct RailwayLayer {
 }
 
 impl RailwayBlock {
-    pub fn upload(gpu: &Gpu, mesh: RailwayMesh) -> Option<Self> {
+    pub fn upload(gpu: &Gpu, mut mesh: RailwayMesh) -> Option<Self> {
+        let vertices = &mesh.vertices;
+        let cells = cells::group(&mut mesh.indices, 0, [Vec3::X, Vec3::Y], |index| {
+            let vertex = &vertices[index as usize];
+            Vec3::from(vertex.position) + Vec3::Z * vertex.ground
+        });
         (!mesh.indices.is_empty()).then(|| Self {
             vertices: gpu.vertex_buffer(&mesh.vertices),
             indices: gpu.index_buffer(&mesh.indices),
-            index_count: mesh.indices.len() as u32,
+            cells,
             center: mesh.center,
             axes: mesh.axes.map(|axis| axis.as_vec3()),
         })
@@ -71,7 +81,7 @@ impl RailwayLayer {
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&RailwayBlock],
     ) {
         if blocks.is_empty() {
@@ -82,7 +92,7 @@ impl RailwayLayer {
             .map(|block| {
                 let [east, north, up] = block.axes;
                 Instance {
-                    offset: (block.center - eye).as_vec3(),
+                    offset: (block.center - sight.eye).as_vec3(),
                     east,
                     north,
                     up,
@@ -93,9 +103,15 @@ impl RailwayLayer {
         pass.set_pipeline(&self.pipeline);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&instances).slice(..));
         for (index, block) in (0_u32..).zip(blocks) {
+            let runs = sight.runs(block.center, block.axes, &block.cells, CELL_MARGIN_M);
+            if runs.is_empty() {
+                continue;
+            }
             pass.set_vertex_buffer(0, block.vertices.slice(..));
             pass.set_index_buffer(block.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..block.index_count, 0, index..index + 1);
+            for run in runs {
+                stats::draw_indexed(pass, run, 0, index..index + 1);
+            }
         }
     }
 }

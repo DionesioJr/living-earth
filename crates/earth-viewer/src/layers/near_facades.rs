@@ -4,7 +4,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use earth_core::buildings::{Probe, ReliefLimits, ReliefMesh, StyleBook, WallSet};
-use glam::DVec3;
+use earth_core::cells::{self, Cell};
+use glam::{DVec3, Vec3};
 
 use super::buildings::BuildingBlock;
 use crate::renderer::Gpu;
@@ -15,8 +16,8 @@ const SHORTEST_REACH_M: f64 = 8.0;
 
 pub struct Geometry {
     pub vertices: wgpu::Buffer,
-    pub indices: Option<(wgpu::Buffer, u32)>,
-    pub casting: Option<(wgpu::Buffer, u32)>,
+    pub indices: Option<(wgpu::Buffer, Vec<Cell>)>,
+    pub casting: Option<(wgpu::Buffer, Vec<Cell>)>,
     reach_m: f64,
 }
 
@@ -76,8 +77,17 @@ pub struct NearFacades {
 }
 
 fn upload(gpu: &Gpu, mesh: &ReliefMesh) -> Option<Geometry> {
-    let indices =
-        |list: &[u32]| (!list.is_empty()).then(|| (gpu.index_buffer(list), list.len() as u32));
+    let up = mesh.origin.normalize_or(DVec3::Z).as_vec3();
+    let east = Vec3::Z.cross(up).normalize_or(Vec3::X);
+    let indices = |list: &[u32]| {
+        (!list.is_empty()).then(|| {
+            let mut list = list.to_vec();
+            let cells = cells::group(&mut list, 0, [east, up.cross(east)], |index| {
+                Vec3::from(mesh.vertices[index as usize].position)
+            });
+            (gpu.index_buffer(&list), cells)
+        })
+    };
     (!mesh.vertices.is_empty()).then(|| Geometry {
         vertices: gpu.vertex_buffer(&mesh.vertices),
         indices: indices(&mesh.indices),

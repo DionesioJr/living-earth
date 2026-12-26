@@ -1,5 +1,6 @@
 pub mod airports;
 pub mod buildings;
+pub mod cells;
 pub mod city_details;
 pub mod collision;
 pub mod data_file;

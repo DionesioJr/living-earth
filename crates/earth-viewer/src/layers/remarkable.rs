@@ -1,9 +1,14 @@
 use bytemuck::{Pod, Zeroable};
+use earth_core::cells::{self, Cell};
 use earth_core::remarkable::{RemarkableMesh, RemarkableVertex};
 use glam::{DVec3, Vec3};
 
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
+use crate::stats;
+use crate::visibility::Sight;
+
+const CELL_MARGIN_M: f32 = 5.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -17,8 +22,8 @@ struct Instance {
 pub struct RemarkableBlock {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
-    glass_from: u32,
-    index_count: u32,
+    solid_cells: Vec<Cell>,
+    glass_cells: Option<Cell>,
     center: DVec3,
     axes: [Vec3; 3],
 }
@@ -30,11 +35,19 @@ pub struct RemarkableLayer {
 
 impl RemarkableBlock {
     pub fn upload(gpu: &Gpu, mesh: &RemarkableMesh) -> Option<Self> {
-        (!mesh.indices.is_empty()).then(|| Self {
+        let place = |index: u32| {
+            let vertex = &mesh.vertices[index as usize];
+            Vec3::from(vertex.position) + Vec3::Z * vertex.ground
+        };
+        let mut indices = mesh.indices.clone();
+        let (solid, glass) = indices.split_at_mut(mesh.glass_from as usize);
+        let solid_cells = cells::group(solid, 0, [Vec3::X, Vec3::Y], place);
+        let glass_cells = cells::whole(glass, mesh.glass_from, place);
+        (!indices.is_empty()).then(|| Self {
+            solid_cells,
+            glass_cells,
             vertices: gpu.vertex_buffer(&mesh.vertices),
-            indices: gpu.index_buffer(&mesh.indices),
-            glass_from: mesh.glass_from,
-            index_count: mesh.indices.len() as u32,
+            indices: gpu.index_buffer(&indices),
             center: mesh.center,
             axes: mesh.axes.map(|axis| axis.as_vec3()),
         })
@@ -88,11 +101,11 @@ impl RemarkableLayer {
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&RemarkableBlock],
     ) {
-        Self::draw_parts(gpu, pass, eye, blocks, &self.solid, |block| {
-            0..block.glass_from
+        Self::draw_parts(gpu, pass, sight, blocks, &self.solid, |block| {
+            &block.solid_cells
         });
     }
 
@@ -100,26 +113,30 @@ impl RemarkableLayer {
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&RemarkableBlock],
     ) {
-        Self::draw_parts(gpu, pass, eye, blocks, &self.glass, |block| {
-            block.glass_from..block.index_count
+        Self::draw_parts(gpu, pass, sight, blocks, &self.glass, |block| {
+            block.glass_cells.as_slice()
         });
     }
 
     fn draw_parts(
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&RemarkableBlock],
         pipeline: &wgpu::RenderPipeline,
-        range: impl Fn(&RemarkableBlock) -> std::ops::Range<u32>,
+        part: impl Fn(&RemarkableBlock) -> &[Cell],
     ) {
-        for block in blocks.iter().filter(|block| !range(block).is_empty()) {
+        for block in blocks {
+            let runs = sight.runs(block.center, block.axes, part(block), CELL_MARGIN_M);
+            if runs.is_empty() {
+                continue;
+            }
             let [east, north, up] = block.axes;
             let instance = Instance {
-                offset: (block.center - eye).as_vec3(),
+                offset: (block.center - sight.eye).as_vec3(),
                 east,
                 north,
                 up,
@@ -128,7 +145,9 @@ impl RemarkableLayer {
             pass.set_vertex_buffer(0, block.vertices.slice(..));
             pass.set_vertex_buffer(1, gpu.vertex_buffer(&[instance]).slice(..));
             pass.set_index_buffer(block.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(range(block), 0, 0..1);
+            for run in runs {
+                stats::draw_indexed(pass, run, 0, 0..1);
+            }
         }
     }
 }

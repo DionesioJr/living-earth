@@ -1,15 +1,20 @@
 mod wires;
 
 use bytemuck::{Pod, Zeroable};
+use earth_core::cells::{self, Cell};
 use earth_core::city_details::{DetailMesh, DetailPlacement, DetailVertex, PropKind, models};
 use glam::{DVec3, Vec3, Vec4};
 
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
+use crate::stats;
+use crate::visibility::Sight;
 
 const POOL_REACH_M: f64 = 380.0;
 const POOL_HEIGHT_M: f32 = 0.28;
 const WIRES_REACH_M: f64 = 1_300.0;
+const CELL_MARGIN_M: f32 = 3.0;
+const PROP_RADIUS_M: f64 = 30.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -25,7 +30,7 @@ struct Instance {
 pub struct CityDetailsBlock {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
-    index_count: u32,
+    cells: Vec<Cell>,
     upright_from: u32,
     center: DVec3,
     axes: [Vec3; 3],
@@ -62,7 +67,20 @@ impl Batches {
 }
 
 impl CityDetailsBlock {
-    pub fn upload(gpu: &Gpu, mesh: DetailMesh) -> Option<Self> {
+    pub fn upload(gpu: &Gpu, mut mesh: DetailMesh) -> Option<Self> {
+        let vertices = &mesh.vertices;
+        let place = |index: u32| {
+            let vertex = &vertices[index as usize];
+            Vec3::from(vertex.position) + Vec3::Z * vertex.ground
+        };
+        let (floors, upright) = mesh.indices.split_at_mut(mesh.upright_from as usize);
+        let mut cells = cells::group(floors, 0, [Vec3::X, Vec3::Y], place);
+        cells.extend(cells::group(
+            upright,
+            mesh.upright_from,
+            [Vec3::X, Vec3::Y],
+            place,
+        ));
         let is_empty =
             mesh.indices.is_empty() && mesh.placements.is_empty() && mesh.wires.is_empty();
         (!is_empty).then(|| {
@@ -75,7 +93,7 @@ impl CityDetailsBlock {
                     &placeholder
                 }),
                 indices: gpu.index_buffer(if has_mesh { &mesh.indices } else { &[0] }),
-                index_count: mesh.indices.len() as u32,
+                cells,
                 upright_from: mesh.upright_from,
                 center: mesh.center,
                 axes: mesh.axes.map(|axis| axis.as_vec3()),
@@ -106,11 +124,14 @@ impl CityDetailsBlock {
         }
     }
 
-    fn distance(&self, eye: DVec3, placement: &DetailPlacement) -> f64 {
+    fn position(&self, placement: &DetailPlacement) -> DVec3 {
         let [east, north, up] = self.axes.map(|axis| axis.as_dvec3());
         let [x, y, z] = placement.position.map(f64::from);
-        let position = self.center + east * x + north * y + up * (z + f64::from(placement.ground));
-        position.distance(eye)
+        self.center + east * x + north * y + up * (z + f64::from(placement.ground))
+    }
+
+    fn distance(&self, eye: DVec3, placement: &DetailPlacement) -> f64 {
+        self.position(placement).distance(eye)
     }
 }
 
@@ -231,32 +252,39 @@ impl CityDetailsLayer {
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&batches.instances).slice(..));
         for (indices, instances) in &batches.draws {
-            pass.draw_indexed(indices.clone(), 0, instances.clone());
+            stats::draw_indexed(pass, indices.clone(), 0, instances.clone());
         }
     }
 
     fn draw_ground(
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         block: &CityDetailsBlock,
         first: u32,
     ) {
-        if block.index_count <= first {
+        let runs = cells::runs(&block.cells, |cell| {
+            let shown = cell.first >= first
+                && sight.shows_cell(block.center, block.axes, cell, CELL_MARGIN_M);
+            if shown { cell.count } else { 0 }
+        });
+        if runs.is_empty() {
             return;
         }
-        let still = block.instance(eye, Vec4::ZERO, 0.0, Vec3::new(1.0, 1.0, 0.0));
+        let still = block.instance(sight.eye, Vec4::ZERO, 0.0, Vec3::new(1.0, 1.0, 0.0));
         pass.set_vertex_buffer(0, block.vertices.slice(..));
         pass.set_index_buffer(block.indices.slice(..), wgpu::IndexFormat::Uint32);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&[still]).slice(..));
-        pass.draw_indexed(first..block.index_count, 0, 0..1);
+        for run in runs {
+            stats::draw_indexed(pass, run, 0, 0..1);
+        }
     }
 
     pub fn draw(
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&CityDetailsBlock],
     ) {
         if blocks.is_empty() {
@@ -264,9 +292,10 @@ impl CityDetailsLayer {
         }
         pass.set_pipeline(&self.solid);
         for block in blocks {
-            Self::draw_ground(gpu, pass, eye, block, 0);
-            let batches = self.batches(eye, block, &|placement, distance| {
+            Self::draw_ground(gpu, pass, sight, block, 0);
+            let batches = self.batches(sight.eye, block, &|placement, distance| {
                 distance < placement.kind.reach_m()
+                    && sight.shows_sphere(block.position(placement), PROP_RADIUS_M)
             });
             self.draw_batches(gpu, pass, &batches);
         }
@@ -296,14 +325,17 @@ impl CityDetailsLayer {
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&CityDetailsBlock],
     ) {
+        let eye = sight.eye;
         for block in blocks {
             self.draw_wires(gpu, pass, eye, block);
             let pools = block.placements.iter().filter_map(|placement| {
                 let radius = placement.kind.light_pool_m() as f32;
-                let is_near = radius > 0.0 && block.distance(eye, placement) < POOL_REACH_M;
+                let is_near = radius > 0.0
+                    && block.distance(eye, placement) < POOL_REACH_M
+                    && sight.shows_sphere(block.position(placement), PROP_RADIUS_M);
                 is_near.then(|| {
                     let [x, y, z] = placement.position;
                     let place = Vec4::new(x, y, z + POOL_HEIGHT_M, placement.ground);
@@ -323,21 +355,18 @@ impl CityDetailsLayer {
         &self,
         gpu: &Gpu,
         pass: &mut wgpu::RenderPass,
-        eye: DVec3,
+        sight: &Sight,
         blocks: &[&CityDetailsBlock],
-        reaches: impl Fn(DVec3, f64) -> bool,
     ) {
         if blocks.is_empty() {
             return;
         }
         pass.set_pipeline(&self.solid);
         for block in blocks {
-            Self::draw_ground(gpu, pass, eye, block, block.upright_from);
-            let batches = self.batches(eye, block, &|placement, distance| {
-                let [east, north, _] = block.axes.map(|axis| axis.as_dvec3());
-                let [x, y, _] = placement.position.map(f64::from);
+            Self::draw_ground(gpu, pass, sight, block, block.upright_from);
+            let batches = self.batches(sight.eye, block, &|placement, distance| {
                 distance < placement.kind.reach_m()
-                    && reaches(block.center + east * x + north * y, 20.0)
+                    && sight.shows_sphere(block.position(placement), PROP_RADIUS_M)
             });
             self.draw_batches(gpu, pass, &batches);
         }

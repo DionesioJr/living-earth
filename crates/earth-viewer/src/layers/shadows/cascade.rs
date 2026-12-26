@@ -112,6 +112,14 @@ impl Cascade {
         (turned / TURN_LIMITS_DEG[cascade]).max(lateral / (MOVE_SHARE * half_m))
     }
 
+    pub fn covers(&self, center: DVec3, half: [DVec3; 3]) -> bool {
+        let offset = center - self.center;
+        [self.right, self.up].iter().all(|axis| {
+            let size: f64 = half.iter().map(|side| side.dot(*axis).abs()).sum();
+            offset.dot(*axis).abs() <= self.half_m + size
+        })
+    }
+
     pub fn reaches(&self, position: DVec3, radius_m: f64) -> bool {
         let offset = position - self.center;
         let reach = self.half_m + radius_m;

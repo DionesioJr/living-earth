@@ -5,8 +5,9 @@ use bytemuck::{Pod, Zeroable};
 use earth_core::lod::DrawTile;
 use glam::{DVec3, Mat4, Vec4};
 
+pub use self::cascade::Cascade;
 pub use self::cascade::casting_range_m;
-use self::cascade::{CASCADES, Cascade, Light, MAP_SIZE};
+use self::cascade::{CASCADES, Light, MAP_SIZE};
 pub use self::pipeline::{RECEIVE, caster_pipeline};
 use super::PipelineFactory;
 use super::buildings::{BuildingBlock, BuildingLayer};
@@ -19,8 +20,11 @@ use super::snow::SnowTexture;
 use super::terrain::TerrainLayer;
 use super::tiles::{TileGrids, TileMesh};
 use super::vegetation::{TreeCluster, VegetationLayer};
+use crate::camera::Pose;
 use crate::renderer::{Environment, Gpu};
+use crate::stats;
 use crate::tile_stream::casters::Casters;
+use crate::visibility::{Sight, TURN_MARGIN_DEG};
 
 const SOFT_FROM_REACH: f64 = 0.75;
 const CASCADES_WHEN_SLOW: usize = 2;
@@ -66,6 +70,7 @@ struct Drawn {
     cascade: Cascade,
     casters: u64,
     frame: u64,
+    forward: DVec3,
 }
 
 pub struct ShadowLayer {
@@ -260,6 +265,7 @@ impl ShadowLayer {
         eye: DVec3,
         up: DVec3,
         scene: Option<&ShadowScene>,
+        (pose, aspect): (&Pose, f64),
     ) {
         let mut uniform = Uniform::zeroed();
         let lit = scene
@@ -280,16 +286,19 @@ impl ShadowLayer {
         let soft = scene.reach >= SOFT_FROM_REACH;
         let count = if soft { CASCADES } else { CASCADES_WHEN_SLOW };
         let focus = eye - up * scene.height_above_ground_m;
-        for cascade in self.stale(scene, light, scale, focus, count) {
+        for cascade in self.stale(scene, light, scale, focus, count, pose.forward) {
             let half = cascade::half_m(cascade, scale);
             let placed = Cascade::around(focus, half, light.direction);
+            let view = Sight::view(pose, aspect, scene.exaggeration);
+            let sight = view.shadow(pose, aspect, placed, light.direction);
             self.draw_map(
-                gpu, encoder, grids, vegetation, globals, eye, scene, &placed, cascade,
+                gpu, encoder, grids, vegetation, globals, &sight, scene, &placed, cascade,
             );
             self.passes[cascade].cached = Some(Drawn {
                 cascade: placed,
                 casters: signature(scene),
                 frame: self.frame,
+                forward: pose.forward,
             });
         }
         let mut texels = Vec4::ZERO;
@@ -314,6 +323,7 @@ impl ShadowLayer {
         scale: f64,
         focus: DVec3,
         count: usize,
+        forward: DVec3,
     ) -> Vec<usize> {
         if scene.exaggeration != self.exaggeration {
             self.exaggeration = scene.exaggeration;
@@ -324,7 +334,16 @@ impl ShadowLayer {
             .map(|index| {
                 self.passes[index].cached.map_or(f64::INFINITY, |drawn| {
                     let half = cascade::half_m(index, scale);
-                    let moved = drawn.cascade.staleness(focus, half, light.direction, index);
+                    let turned = drawn.forward.angle_between(forward).to_degrees();
+                    let turn = if turned > TURN_MARGIN_DEG {
+                        f64::INFINITY
+                    } else {
+                        turned / (TURN_MARGIN_DEG / 2.0)
+                    };
+                    let moved = drawn
+                        .cascade
+                        .staleness(focus, half, light.direction, index)
+                        .max(turn);
                     let age = self.frame - drawn.frame;
                     if drawn.casters != casters && age >= FRAMES_BETWEEN_LOADS {
                         moved.max(1.0 + age as f64 * 1.0e-6)
@@ -350,12 +369,14 @@ impl ShadowLayer {
         grids: &mut TileGrids,
         vegetation: &VegetationLayer,
         globals: &[u8],
-        eye: DVec3,
+        sight: &Sight,
         scene: &ShadowScene,
         cascade: &Cascade,
         index: usize,
     ) {
+        let eye = sight.eye;
         let map = &self.passes[index];
+        stats::begin_shadow(index);
         let mut bytes = globals.to_vec();
         let matrix = cascade.matrix(eye);
         bytes[..size_of::<Mat4>()].copy_from_slice(bytemuck::bytes_of(&matrix));
@@ -425,15 +446,13 @@ impl ShadowLayer {
             ..FacadeView::default()
         };
         self.buildings
-            .draw(gpu, &mut pass, eye, &buildings, facades);
+            .draw(gpu, &mut pass, sight, &buildings, facades);
         self.city_details
-            .draw_casters(gpu, &mut pass, eye, &details, |position, radius| {
-                cascade.reaches(position, radius)
-            });
-        self.railways.draw(gpu, &mut pass, eye, &railways);
-        self.remarkable.draw(gpu, &mut pass, eye, &remarkable);
+            .draw_casters(gpu, &mut pass, sight, &details);
+        self.railways.draw(gpu, &mut pass, sight, &railways);
+        self.remarkable.draw(gpu, &mut pass, sight, &remarkable);
         vegetation.draw_casters(gpu, &mut pass, eye, &trees, index, |position, radius| {
-            cascade.reaches(eye + position, radius)
+            sight.shows_sphere(eye + position, radius)
         });
     }
 }
