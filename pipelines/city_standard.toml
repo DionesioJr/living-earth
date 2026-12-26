@@ -89,6 +89,7 @@ rules = [
     "Todas as etapas de todos os assuntos passam na própria verificação, sem falhas.",
     "A cidade só é entregue quando check_city.py não aponta nada faltando. O que a fonte não tiver fica registrado no backlog, com o que foi procurado.",
     "Fotos conferidas de um ponto conhecido, da orla ou do centro e do aeroporto, de dia e de noite.",
+    "Fachadas e plantas comparadas lado a lado com as imagens de data/reference/quality, que são a qualidade mínima do projeto.",
     "Dados reais, com fonte, licença e data no metadata.json. O que for estimado aparece como estimado na tela.",
     "Melhoria nova feita em uma cidade entra neste arquivo no mesmo dia, e as outras cidades passam a dever essa etapa.",
 ]

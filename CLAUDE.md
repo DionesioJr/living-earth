@@ -36,6 +36,12 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Melhoria feita em uma cidade entra no `city_standard.toml` no mesmo dia. As outras passam a dever essa etapa, e a conferência mostra quais.
 - Não criar cidade nova até o usuário pedir. Primeiro aprimorar as que já existem. Decidido em 25/12/2026.
 
+## Qualidade mínima
+
+- As imagens em `data/reference/quality`, enviadas pelo usuário em 25/12/2026, são o mínimo aceito em todo o mapa: `facade_modern.png` e `facade_residential.png` para fachadas, `vegetation.png` para plantas. São alvo visual: nada delas entra no programa.
+- Fachada: parede com material real e juntas, janela recuada na parede com caixilho e vidro que reflete, sacada com profundidade e guarda-corpo, persianas e painéis variando, sombra real dentro dos vãos, calha, rufo e térreo com entrada.
+- Toda entrega de prédio ou planta traz a foto do mapa ao lado da referência e diz, item por item, o que ficou igual e o que falta. Abaixo da referência, volta para correção ou fica registrado no backlog como pendente. O tipo de prédio continua o do lugar: a referência define o nível de detalhe, não o estilo.
+
 ## Tamanho dos arquivos
 
 - Nenhum arquivo de código passa de 500 linhas, contando os testes. Passou disso, é sinal de responsabilidades misturadas: separar por assunto, não cortar no meio só para caber.
