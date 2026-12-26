@@ -6,23 +6,32 @@ use super::notes::{Design, RoofKind};
 use super::outline::{enclosing_rectangle, simplified};
 use super::roofs::{self, CLAY, RoofShape, SLATE};
 use super::runs::{Run, difference, runs};
-use super::{Building, FOUNDATION_M, Facade, StyleBook, SurfaceColor, UNKNOWN_HEIGHT_M};
+use super::{
+    Building, FOUNDATION_M, Facade, FacadeKind, StyleBook, SurfaceColor, UNKNOWN_HEIGHT_M,
+};
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::LongitudeLatitude;
 
 const SHORTEST_WALL_M: f64 = 0.01;
 const OVERLAP_STEP_M: f64 = 0.012;
+const LOWEST_HOUSE_M: f64 = 2.4;
+const SMALLEST_HOUSE_M2: f64 = 15.0;
 
 mod domes;
+mod house;
+mod measure;
 mod ornaments;
 mod roofing;
+
+use measure::{area, decimetres, spread};
 
 #[derive(Clone, Copy, Debug)]
 pub struct BuildingDetail {
     pub smallest_box_m: f64,
     pub smallest_outline_m: f64,
     pub has_ornaments: bool,
+    pub has_yards: bool,
     pub is_solid: bool,
 }
 
@@ -83,6 +92,7 @@ impl BuildingDetail {
         smallest_box_m: 0.0,
         smallest_outline_m: 0.0,
         has_ornaments: true,
+        has_yards: true,
         is_solid: false,
     };
 }
@@ -148,7 +158,7 @@ impl MeshBuilder {
         styles: &StyleBook,
         ground_m: &impl Fn(f64, f64) -> f64,
     ) {
-        let height = building.source_height_m.unwrap_or(UNKNOWN_HEIGHT_M);
+        let height = building.height_m().unwrap_or(UNKNOWN_HEIGHT_M);
         let rings: Vec<Vec<DVec2>> = building
             .rings
             .iter()
@@ -185,7 +195,7 @@ impl MeshBuilder {
         let look = |color| Look {
             facade,
             ground,
-            has_known_height: building.source_height_m.is_some(),
+            has_known_height: building.height_m().is_some(),
             color,
         };
         let shape = spread(shape, f64::from(facade.seed % 8) * OVERLAP_STEP_M);
@@ -208,6 +218,25 @@ impl MeshBuilder {
             let slate = building.roof.unwrap_or(SurfaceColor(SLATE));
             self.add_roof(&shape, top, look(Some(slate)));
             self.add_turret_cap(centre, radius, top, slate, look(Some(slate)));
+            return;
+        }
+        if facade.kind == FacadeKind::House
+            && building.clearance_m.is_none()
+            && shape.len() == 1
+            && height >= LOWEST_HOUSE_M
+            && area(outline) >= SMALLEST_HOUSE_M2
+        {
+            self.add_house(
+                &shape[0],
+                building,
+                detail,
+                styles,
+                (
+                    [bottom, ground, top],
+                    &outline.iter().copied().zip(grounds).collect::<Vec<_>>(),
+                ),
+                look(None),
+            );
             return;
         }
         let pitched = (building.is_historic
@@ -445,30 +474,4 @@ impl MeshBuilder {
             self.indices.extend(order.map(|corner| first + corner));
         }
     }
-}
-
-fn spread(rings: Vec<Vec<DVec2>>, distance_m: f64) -> Vec<Vec<DVec2>> {
-    let outline = &rings[0];
-    let centre = outline.iter().sum::<DVec2>() / outline.len() as f64;
-    rings
-        .iter()
-        .map(|ring| {
-            ring.iter()
-                .map(|point| *point + (*point - centre).normalize_or_zero() * distance_m)
-                .collect()
-        })
-        .collect()
-}
-
-fn decimetres(metres: f64) -> u16 {
-    (metres * 10.0).round().clamp(0.0, f64::from(u16::MAX)) as u16
-}
-
-fn area(ring: &[DVec2]) -> f64 {
-    let twice: f64 = ring
-        .iter()
-        .zip(ring.iter().cycle().skip(1))
-        .map(|(a, b)| a.perp_dot(*b))
-        .sum();
-    twice.abs() / 2.0
 }

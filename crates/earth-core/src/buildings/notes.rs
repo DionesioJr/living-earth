@@ -212,6 +212,7 @@ impl Notes {
                 continue;
             };
             let style = self.styles.get(design.style);
+            building.estimated_height_m = None;
             building.source_height_m = design.height_m.or(building.source_height_m);
             building.facade = Some(style.wall);
             building.roof = design.roof.or(building.roof);

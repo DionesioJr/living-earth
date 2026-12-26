@@ -67,6 +67,7 @@ impl BuildingLayer {
                     source: concat!(
                         include_str!("../shaders/facades.wgsl"),
                         include_str!("../shaders/facades_historic.wgsl"),
+                        include_str!("../shaders/facades_house.wgsl"),
                         include_str!("../shaders/buildings.wgsl")
                     ),
                     uses_tiles: false,

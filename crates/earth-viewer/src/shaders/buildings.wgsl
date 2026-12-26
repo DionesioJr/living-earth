@@ -85,11 +85,12 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
 
     let data = input.facade.z;
     let kind = data & 7u;
-    let is_facade = facade_settings.shown > 0.5 && is_wall > 0.5 && kind > 0u;
+    let is_facade = facade_settings.shown > 0.5 && (is_wall > 0.5 || is_house_roof(data)) && kind > 0u;
     var wall: Wall;
     wall.at = vec2<f32>(input.along, input.above_ground);
     wall.footprint = footprint;
     wall.kind = kind;
+    wall.data = data;
     wall.length_m = f32(input.facade.x) * 0.1;
     wall.height_m = f32(input.facade.y) * 0.1;
     wall.floor_m = wall.height_m / f32(max((data >> 3u) & 127u, 1u));

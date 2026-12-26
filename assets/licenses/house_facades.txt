@@ -1,0 +1,30 @@
+Tipos de casa de assets/facades/houses.json e do shader facades_house.wgsl
+Desenhados olhando as fotos abaixo. Nenhum pixel das fotos entra no programa ou nos dados.
+
+Panorama morro da conceição.jpg
+  Autor: David Moraes de Andrade
+  Licença: CC BY 2.5
+  Página: https://commons.wikimedia.org/wiki/File:Panorama_morro_da_concei%C3%A7%C3%A3o.jpg
+
+Morro da Conceição - Recife, Pernambuco, Brasil.jpg
+  Autor: LeRoc
+  Licença: CC BY-SA 2.0
+  Página: https://commons.wikimedia.org/wiki/File:Morro_da_Concei%C3%A7%C3%A3o_-_Recife,_Pernambuco,_Brasil.jpg
+
+Bairro de Casa Caiada em Olinda, Pernambuco, Brasil.jpg
+  Autor: chivunck
+  Licença: CC BY-SA 3.0
+  Página: https://commons.wikimedia.org/wiki/File:Bairro_de_Casa_Caiada_em_Olinda,_Pernambuco,_Brasil.jpg
+
+Casas em Olinda e Recife ao fundo.jpg
+  Autor: Paty Lavir
+  Licença: CC BY-SA 4.0
+  Página: https://commons.wikimedia.org/wiki/File:Casas_em_Olinda_e_Recife_ao_fundo.jpg
+
+Olinda casas coloniais.JPG
+  Autor: Rene Tigre
+  Licença: CC BY-SA 4.0
+  Página: https://commons.wikimedia.org/wiki/File:Olinda_casas_coloniais.JPG
+
+Alturas estimadas: Google Open Buildings 2.5D Temporal (CC BY 4.0)
+  Página: https://sites.research.google/gr/open-buildings/temporal/

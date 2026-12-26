@@ -1,3 +1,4 @@
+mod heights;
 mod hud;
 mod icons;
 mod labels;
@@ -261,7 +262,8 @@ impl Viewer {
         let store = folders.open().map_err(|error| error.to_string())?;
         let details_folder = city_details::regions_folder(&folders.regions);
         let heritage = Heritage::open(&details_folder).map_err(|error| error.to_string())?;
-        let buildings = BuildingStore::open(&folders.regions)
+        let heights_folder = buildings::data_folder(&folders.regions);
+        let buildings = BuildingStore::open_split(&folders.regions, &heights_folder)
             .map_err(|error| error.to_string())?
             .with_heritage(heritage)
             .with_notes(

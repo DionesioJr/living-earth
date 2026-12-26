@@ -11,7 +11,7 @@ use earth_core::tile::TileId;
 use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
 use glam::DVec3;
 
-use crate::buildings::notes_folder;
+use crate::buildings::{data_folder, notes_folder};
 use crate::remarkable::regions_folder;
 use crate::renderer::Gpu;
 use crate::tile_stream::{TileSource, TileStream};
@@ -34,7 +34,7 @@ pub struct SolidSource {
 impl SolidSource {
     pub fn open(regions: &Path, details_folder: &Path) -> Result<Self, DataError> {
         Ok(Self {
-            buildings: BuildingStore::open(regions)?
+            buildings: BuildingStore::open_split(regions, &data_folder(regions))?
                 .with_heritage(Heritage::open(details_folder)?)
                 .with_notes(Notes::open(&notes_folder(regions))?),
             details: CityDetailsStore::open(details_folder)?,

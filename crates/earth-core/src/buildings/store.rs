@@ -9,7 +9,7 @@ use crate::data_file::{DataError, open_layers, region_folders};
 use crate::tile::TileId;
 use crate::vector_tiles::{LongitudeLatitude, encoding_problem, read_tile};
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 pub struct Building {
     pub id: String,
     #[serde(default)]
@@ -21,6 +21,20 @@ pub struct Building {
     #[serde(rename = "min_height")]
     pub clearance_m: Option<f64>,
     pub rings: Vec<Vec<LongitudeLatitude>>,
+    #[serde(default, rename = "estimated_height")]
+    pub estimated_height_m: Option<f64>,
+    #[serde(default)]
+    pub front: Option<u16>,
+    #[serde(default)]
+    pub joined: u8,
+    #[serde(default)]
+    pub main_street: bool,
+    #[serde(default)]
+    pub crowding: u8,
+    #[serde(default)]
+    pub block: Option<u32>,
+    #[serde(default)]
+    pub old_town: bool,
     #[serde(skip)]
     pub roof: Option<SurfaceColor>,
     #[serde(skip)]
@@ -29,6 +43,12 @@ pub struct Building {
     pub is_historic: bool,
     #[serde(skip)]
     pub design: Option<Arc<Design>>,
+}
+
+impl Building {
+    pub fn height_m(&self) -> Option<f64> {
+        self.source_height_m.or(self.estimated_height_m)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -63,6 +83,8 @@ pub struct ColorMetadata {
 #[derive(Clone, Debug, Deserialize)]
 pub struct BuildingMetadata {
     pub attribution: String,
+    #[serde(default)]
+    pub estimated_heights: Option<serde_json::Value>,
     pub level: u8,
     pub encoding: String,
     pub bounds: [f64; 4],
@@ -110,9 +132,13 @@ impl BuildingMetadata {
 
 impl BuildingStore {
     pub fn open(regions: &Path) -> Result<Self, DataError> {
+        Self::open_split(regions, regions)
+    }
+
+    pub fn open_split(regions: &Path, buildings: &Path) -> Result<Self, DataError> {
         Ok(Self {
             layers: open_layers(
-                region_folders(regions, "buildings")?,
+                region_folders(buildings, "buildings")?,
                 |metadata: &BuildingMetadata| encoding_problem(&metadata.encoding),
             )?,
             colors: open_layers(
@@ -169,6 +195,11 @@ impl BuildingStore {
         }
         self.paint(tile, &mut merged.buildings)?;
         self.heritage.apply(&mut merged.buildings);
+        for building in &mut merged.buildings {
+            if building.is_historic {
+                building.estimated_height_m = None;
+            }
+        }
         self.notes.apply(&mut merged.buildings);
         Ok(merged)
     }

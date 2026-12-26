@@ -1,7 +1,9 @@
 use bytemuck::{Pod, Zeroable};
 use serde::Deserialize;
 
-use super::SurfaceColor;
+use std::sync::Arc;
+
+use super::{HouseBook, SurfaceColor};
 
 pub const MOST_STYLES: usize = 64;
 pub const MOST_STYLE_FLOORS: usize = 10;
@@ -105,6 +107,7 @@ pub struct StyleRecord {
 pub struct StyleBook {
     styles: Vec<FacadeStyle>,
     records: Vec<StyleRecord>,
+    houses: Arc<HouseBook>,
 }
 
 impl FacadeStyle {
@@ -263,7 +266,11 @@ impl Default for StyleBook {
     fn default() -> Self {
         let styles = generic_styles();
         let records = styles.iter().map(FacadeStyle::record).collect();
-        Self { styles, records }
+        Self {
+            styles,
+            records,
+            houses: Arc::default(),
+        }
     }
 }
 
@@ -288,6 +295,10 @@ impl StyleBook {
 
     pub fn get(&self, index: u16) -> &FacadeStyle {
         &self.styles[usize::from(index).min(self.styles.len() - 1)]
+    }
+
+    pub fn houses(&self) -> &HouseBook {
+        &self.houses
     }
 
     pub fn records(&self) -> &[StyleRecord] {

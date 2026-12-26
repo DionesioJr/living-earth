@@ -1,0 +1,28 @@
+{
+  "paints": ["#F2EFE6", "#EDEAE2", "#F1E7CF", "#EBC873", "#D9906A", "#C4604A", "#93BAD6", "#A9C7A0", "#F3F1EA", "#E6B3AD", "#73ADA3", "#D8D0BE", "#F0D48A", "#E8E4D8", "#B9D3E0", "#CFE0B8", "#E59A3C", "#B7A6C9"],
+  "ceramics": ["#C9B79C", "#A9BCC4", "#B88A6E", "#D8D4CA", "#8FA89A", "#9C6B55"],
+  "bricks": ["#A5583C", "#B26742", "#924C36"],
+  "plasters": ["#A8A39A", "#9C968C", "#B4AEA2"],
+  "clay": ["#A8573A", "#954C35", "#B76B47", "#86503C", "#9D6248"],
+  "fibre": ["#909294", "#7F8180", "#A3A39F", "#716D68"],
+  "slab": ["#9B968D", "#8B8780", "#A7A298"],
+  "gates": ["#3B4046", "#6C4A34", "#2F5D50", "#86242A", "#D6D6D2", "#24466E"],
+  "tanks": ["#2C62A6", "#3470B0", "#989A9C"],
+  "types": [
+    { "name": "walled_house", "weight": 30, "area_m2": [55, 320], "floors": [1, 1], "yard": true, "porch": true, "roof": "clay_gable", "front": "paint", "sides": "paint", "tank": 0.35 },
+    { "name": "walled_ceramic", "weight": 16, "area_m2": [55, 320], "floors": [1, 1], "yard": true, "roof": "clay_gable", "front": "ceramic", "sides": "paint", "tank": 0.45 },
+    { "name": "walled_slab", "weight": 12, "area_m2": [55, 320], "floors": [1, 1], "yard": true, "roof": "slab", "front": "paint", "sides": "plaster", "tank": 0.85 },
+    { "name": "popular_brick", "weight": 26, "area_m2": [20, 160], "floors": [1, 1], "crowding": [2, 3], "parapet": true, "roof": "fibre_single", "front": "paint", "sides": "brick", "tank": 0.55 },
+    { "name": "popular_clay", "weight": 20, "area_m2": [20, 200], "floors": [1, 1], "crowding": [1, 3], "roof": "clay_gable", "front": "paint", "sides": "brick", "tank": 0.3 },
+    { "name": "platband", "weight": 14, "area_m2": [30, 320], "floors": [1, 1], "parapet": true, "roof": "clay_single", "front": "paint", "sides": "paint", "tank": 0.3 },
+    { "name": "rural", "weight": 40, "area_m2": [20, 320], "floors": [1, 1], "crowding": [0, 0], "roof": "clay_gable", "front": "paint", "sides": "paint", "tank": 0.25 },
+    { "name": "small_fibre", "weight": 22, "area_m2": [0, 55], "floors": [1, 3], "roof": "fibre_single", "front": "paint", "sides": "brick", "tank": 0.3 },
+    { "name": "stair_house", "weight": 22, "area_m2": [55, 320], "floors": [2, 3], "yard": true, "stairs": true, "roof": "slab", "front": "paint", "sides": "plaster", "tank": 0.85 },
+    { "name": "walled_two_storey", "weight": 22, "area_m2": [55, 320], "floors": [2, 3], "yard": true, "roof": "clay_gable", "front": "ceramic", "sides": "paint", "tank": 0.6 },
+    { "name": "raised_brick", "weight": 28, "area_m2": [30, 320], "floors": [2, 3], "crowding": [1, 3], "roof": "fibre_single", "parapet": true, "front": "paint", "sides": "brick", "tank": 0.8 },
+    { "name": "two_storey", "weight": 18, "area_m2": [30, 320], "floors": [2, 3], "roof": "clay_gable", "front": "paint", "sides": "paint", "tank": 0.4 },
+    { "name": "shop_house", "weight": 320, "area_m2": [25, 320], "floors": [1, 3], "main_street": true, "shop": true, "parapet": true, "roof": "fibre_single", "front": "paint", "sides": "plaster", "tank": 0.5 },
+    { "name": "colonial", "zone": "old_town", "weight": 1, "area_m2": [0, 100000], "floors": [1, 3], "parapet": true, "roof": "clay_gable", "front": "colonial", "sides": "paint", "tank": 0.0 },
+    { "name": "estate", "zone": "estate", "weight": 1, "area_m2": [0, 100000], "floors": [1, 4], "roof": "clay_gable", "front": "paint", "sides": "paint", "tank": 0.0 }
+  ]
+}

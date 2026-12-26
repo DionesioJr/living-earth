@@ -57,6 +57,7 @@ fn building(height: f64, rings: &[Vec<(f64, f64)>], is_historic: bool) -> Buildi
         facade: None,
         is_historic,
         design: None,
+        ..Building::default()
     }
 }
 

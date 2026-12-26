@@ -81,6 +81,7 @@ fn unknown_heights_are_marked_and_small_buildings_can_be_skipped() {
         smallest_box_m: 25.0,
         smallest_outline_m: 25.0,
         has_ornaments: false,
+        has_yards: false,
         is_solid: false,
     };
     let distant = BuildingMesh::build(
@@ -117,6 +118,7 @@ fn distant_buildings_become_a_box_in_the_same_direction() {
         smallest_box_m: 0.0,
         smallest_outline_m: 100.0,
         has_ornaments: false,
+        has_yards: false,
         is_solid: false,
     };
     let mesh = BuildingMesh::build(
@@ -192,6 +194,7 @@ fn colors_are_joined_by_id_and_missing_ones_stay_unmarked() {
         smallest_box_m: 0.0,
         smallest_outline_m: 100.0,
         has_ornaments: false,
+        has_yards: false,
         is_solid: false,
     };
     for detail in [BuildingDetail::FULL, boxes] {
@@ -255,6 +258,8 @@ fn old_houses_get_clay_roofs_and_their_own_windows() {
             "rings":[[[-34.9,-8.12],[-34.89995,-8.12],[-34.89995,-8.1198],[-34.9,-8.1198]]]}]}"#,
     )
     .unwrap();
+    let mut content = content;
+    content.buildings[0].kind = Some("school".to_owned());
     let tile = TileId::containing(14, -8.1199, -34.89998);
     let mut old = content.buildings.clone();
     old[0].is_historic = true;

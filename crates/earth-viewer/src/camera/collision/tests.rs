@@ -59,6 +59,7 @@ fn block(height: f64, west: f64, south: f64, east: f64, north: f64) -> Building 
         facade: None,
         is_historic: false,
         design: None,
+        ..Building::default()
     }
 }
 

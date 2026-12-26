@@ -41,6 +41,13 @@ steps = ["buildings/download.py", "buildings/build.py", "buildings/verify.py"]
 least_known_height = 0.25
 
 [[subject]]
+folder = "buildings"
+name = "Altura estimada onde a fonte não tem e casas com a frente para a rua"
+applies_to = "every city"
+steps = ["building_heights/sample.py", "building_heights/calibrate.py", "building_heights/build.py", "building_heights/verify.py"]
+metadata_has = ["estimated_heights", "front_of_houses"]
+
+[[subject]]
 folder = "building_colors"
 name = "Cor real dos telhados"
 applies_to = "every city"

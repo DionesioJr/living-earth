@@ -32,6 +32,7 @@ struct Wall {
     style: u32,
     seed: u32,
     id: u32,
+    data: u32,
     base: vec3<f32>,
     has_real_color: f32,
     lights: f32,
@@ -306,40 +307,6 @@ fn old_low_rise(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
     fill_room(surface, wall, cell, vec2<f32>(0.0));
 }
 
-fn house(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
-    let cell = vec2<f32>(bays(wall, 3.0), wall.floor_m);
-    let trim = mix(vec3<f32>(0.80, 0.78, 0.72), vec3<f32>(0.22, 0.11, 0.05), step(0.55, chance(wall.seed, 50u)));
-    let width = min(1.3, cell.x * 0.6);
-    let left = (cell.x - width) * 0.5;
-    let low = vec2<f32>(left, 0.95);
-    let high = vec2<f32>(left + width, min(2.15, wall.floor_m - 0.4));
-    let column = floor(wall.at.x / cell.x);
-    let door_column = floor(chance(wall.id, 51u) * floor(wall.length_m / cell.x + 0.5));
-    let is_door = column == door_column && wall.at.y < wall.floor_m;
-    let below_roof = covered(wall.at.y, 0.0, wall.height_m, wall.footprint.y);
-    let soft = smoothstep(0.3, 0.7, wall.footprint.x / cell.x);
-    let blank = mix(f32(chance(wall.id, u32(column + 64.0)) > 0.8), 0.2, soft);
-    framed(surface, wall, low, high, cell, 0.07, trim, below_roof * (1.0 - blank) * (1.0 - f32(is_door) * (1.0 - soft)));
-    if chance(wall.seed, 52u) > 0.4 {
-        let bars = repeated(wall.at.x, 0.0, 0.025, 0.16, wall.footprint.x) * (*surface).glass;
-        (*surface).albedo = mix((*surface).albedo, vec3<f32>(0.04), bars);
-        (*surface).glass -= bars;
-    }
-    if is_door {
-        let local = wall.at.x - column * cell.x;
-        let door = covered(local, cell.x * 0.5 - 0.5, cell.x * 0.5 + 0.5, wall.footprint.x)
-            * covered(wall.at.y, 0.0, 2.15, wall.footprint.y) * (1.0 - soft);
-        let paint = palette(HOUSE, chance(wall.id, 53u)) * 0.45;
-        (*surface).albedo = mix((*surface).albedo, paint, door);
-        (*surface).glass *= 1.0 - door;
-    }
-    let base = covered(wall.at.y, -5.0, 0.45, wall.footprint.y);
-    (*surface).albedo = mix((*surface).albedo, wall.base * 0.45, base);
-    let eaves = covered(wall.at.y, wall.height_m - 0.22, wall.height_m + 1.0, wall.footprint.y);
-    (*surface).albedo = mix((*surface).albedo, trim, eaves);
-    fill_room(surface, wall, cell, vec2<f32>(0.0));
-}
-
 fn shed(surface: ptr<function, Surface>, wall: Wall) {
     let is_brick = wall.has_real_color < 0.5 && chance(wall.seed, 60u) > 0.75;
     (*surface).material = select(METAL_SHEET, BRICK, is_brick);
@@ -423,13 +390,16 @@ fn ground_floor(surface: ptr<function, Surface>, wall: Wall, mask: f32) {
 
 fn facade(wall: Wall) -> Surface {
     var surface = Surface(wall.base, PLASTER, 2.5, 0.0, 0.20, vec3<f32>(0.75, 0.85, 0.95), vec3<f32>(0.0), vec3<f32>(0.0));
+    if wall.kind == HOUSE {
+        return house_wall(surface, wall, wall.data);
+    }
     if wall.length_m < 1.5 {
         return surface;
     }
     if wall.kind == DESCRIBED {
         return described(surface, wall);
     }
-    let first = select(0.0, wall.floor_m, wall.kind != HOUSE && wall.kind != SHED);
+    let first = select(0.0, wall.floor_m, wall.kind != SHED);
     let upper = covered(wall.at.y, first, wall.height_m - 0.15, wall.footprint.y);
     switch wall.kind {
         case BALCONY_TOWER: {
@@ -440,9 +410,6 @@ fn facade(wall: Wall) -> Surface {
         }
         case OLD_LOW_RISE: {
             old_low_rise(&surface, wall, upper);
-        }
-        case HOUSE: {
-            house(&surface, wall, upper);
         }
         case SHED: {
             shed(&surface, wall);

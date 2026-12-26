@@ -1,4 +1,3 @@
-use earth_core::buildings::UNKNOWN_HEIGHT_M;
 use earth_core::solar::{Body, MoonPhase, SolarSystem};
 use earth_core::tide::TideCycle;
 use earth_core::vegetation::{HeightOrigin, UNKNOWN_TREE_HEIGHT_M};
@@ -172,9 +171,7 @@ impl Viewer {
             lines.push((text.to_owned(), MUTED_COLOR));
         }
         if self.buildings.drawn().next().is_some() {
-            let height = format::number(UNKNOWN_HEIGHT_M, 0);
-            let text = format!("Prédios em cinza: sem altura na fonte, marcados com {height} m");
-            lines.push((text, MUTED_COLOR));
+            lines.push((self.heights_text(), MUTED_COLOR));
             if self.facade_detail().0 {
                 let text = "Fachadas ilustrativas: a fachada real é desconhecida";
                 lines.push((text.to_owned(), MUTED_COLOR));
@@ -556,6 +553,7 @@ impl Viewer {
         if self.facade_detail().0 && self.buildings.drawn().next().is_some() {
             credits.push("Fachadas: interior adaptado de three.js (MIT)".to_owned());
             credits.push("Materiais das fachadas: ambientCG (CC0)".to_owned());
+            credits.push("Tipos de casa: desenhados a partir de fotos de D. M. de Andrade, LeRoc, chivunck, Paty Lavir e Rene Tigre (CC BY e CC BY-SA)".to_owned());
             credits.extend(
                 self.buildings
                     .source()

@@ -9,31 +9,45 @@ use crate::remarkable::CityBuildings;
 use crate::renderer::Gpu;
 use crate::tile_stream::TileSource;
 
-const REACHES_M: [f64; 4] = [2_500.0, 5_000.0, 9_000.0, 20_000.0];
-const DETAILS: [BuildingDetail; 4] = [
+const REACHES_M: [f64; 5] = [600.0, 2_500.0, 5_000.0, 9_000.0, 20_000.0];
+const DETAILS: [BuildingDetail; 5] = [
     BuildingDetail::FULL,
+    BuildingDetail {
+        has_yards: false,
+        ..BuildingDetail::FULL
+    },
     BuildingDetail {
         smallest_box_m: 0.0,
         smallest_outline_m: 20.0,
         has_ornaments: false,
+        has_yards: false,
         is_solid: false,
     },
     BuildingDetail {
         smallest_box_m: 8.0,
         smallest_outline_m: 40.0,
         has_ornaments: false,
+        has_yards: false,
         is_solid: false,
     },
     BuildingDetail {
         smallest_box_m: 15.0,
         smallest_outline_m: 60.0,
         has_ornaments: false,
+        has_yards: false,
         is_solid: false,
     },
 ];
 
 pub fn notes_folder(regions: &Path) -> PathBuf {
     std::env::var_os("EARTH_BUILDINGS_OF_NOTE").map_or_else(
+        || regions.to_path_buf(),
+        |data| PathBuf::from(data).join("regions"),
+    )
+}
+
+pub fn data_folder(regions: &Path) -> PathBuf {
+    std::env::var_os("EARTH_BUILDING_HEIGHTS").map_or_else(
         || regions.to_path_buf(),
         |data| PathBuf::from(data).join("regions"),
     )

@@ -12,6 +12,19 @@ const SHED_KINDS: [&str; 8] = [
     "greenhouse",
     "roof",
 ];
+const TALLEST_ESTATE_M: f64 = 16.0;
+const CIVIC_KINDS: [&str; 10] = [
+    "cathedral",
+    "chapel",
+    "church",
+    "civic",
+    "government",
+    "hospital",
+    "public",
+    "religious",
+    "school",
+    "temple",
+];
 const HOUSE_KINDS: [&str; 4] = ["house", "detached", "bungalow", "allotment_house"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +51,7 @@ pub struct Facade {
 impl Facade {
     pub fn of(building: &Building, footprint_m2: f64) -> Self {
         let seed = hash(&building.id);
-        let Some(height) = building.source_height_m else {
+        let Some(height) = building.height_m() else {
             return Self {
                 kind: FacadeKind::Plain,
                 floors: 1,
@@ -62,6 +75,8 @@ impl Facade {
         Self {
             kind: if building.is_historic {
                 FacadeKind::Described
+            } else if building.block.is_some() && height <= TALLEST_ESTATE_M {
+                FacadeKind::House
             } else {
                 kind(tag, height, footprint_m2, seed)
             },
@@ -94,7 +109,7 @@ fn kind(tag: Option<&str>, height: f64, footprint_m2: f64, seed: u32) -> FacadeK
     } else if footprint_m2 >= 800.0 && height <= 13.0 {
         FacadeKind::Shed
     } else if height <= 7.5 {
-        if footprint_m2 <= 300.0 {
+        if footprint_m2 <= 300.0 && !CIVIC_KINDS.contains(&tag) {
             FacadeKind::House
         } else {
             FacadeKind::OldLowRise
