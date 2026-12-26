@@ -46,7 +46,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Pontes e viadutos com altura e pilares fora do centro | Mapeado | 40 |
 | Piso real de cada rua | **Em andamento** | 64 |
 | Desgaste do asfalto e das calçadas | **Em andamento** | 65 |
-| Metrô e trens | **Em andamento** | 67 |
+| Metrô e trilhos, sem trens | **Pronto** | 67 |
 
 ### 4. Prédios e casas
 
@@ -120,7 +120,6 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
 | Prédios enterrados no relevo (item 63) | Ubuntu | `Earth buried buildings`, Sonnet médio | Iniciado | Morros falsos, base no lado alto, medir de novo, juntar |
-| Metrô e trilhos (item 67) | Windows | `Earth railways`, Sonnet médio | Iniciado | Dados, trilhos, estações, viadutos, juntar |
 | Segunda etapa das nuvens (item 60) | Debian | `Earth clouds finish`, Sonnet médio | Iniciado | Peso, topos vistos de cima, bordas, quantidade igual à previsão, juntar |
 | Fachadas com profundidade (item 59) | Ubuntu | `Earth facade depth`, Sonnet médio | Iniciado | Materiais, recuos, sacadas, vidro, juntar depois das casas |
 | Piso real e desgaste das ruas (itens 64 e 65) | Windows | `Earth street surface`, Sonnet médio | Iniciado | Dados do piso, materiais, desgaste, ciclofaixa, juntar |
@@ -152,7 +151,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | 64 | Piso real de cada rua (asfalto, paralelepípedo, bloco ou terra), pelo `surface` do OpenStreetMap. Hoje o piso sai só da classe da rua (`earth-core/src/streets.rs`) | **Em andamento** (Windows) |
 | 65 | Uso e desgaste do asfalto e das calçadas: remendos, manchas, bueiros, emendas e mato nas bordas, como textura ilustrativa | **Em andamento** (Windows) |
 | 66 | Lotes: muros entre casas, quintais e terrenos baldios fora do bairro que serve de modelo, para não sobrar chão liso entre os prédios | **Aprovado** em 26/12/2026. Começa depois dos prédios enterrados (63), que mexem no chão dos lotes |
-| 67 | Metrô e trens: trilhos, estações e muros da linha | **Em andamento** (Windows) desde 26/12/2026 |
+| 67 | Metrô e trens: trilhos, estações e muros da linha. Entregue em 26/12/2026: 83 km de metrô e 77 km de VLT, 37 estações, viadutos e muros, e as estações na busca. Falta: coberturas mais largas (`pipelines/railways/stations.py`); conferir os 54 prédios escondidos junto às estações; nível de detalhe no painel (`earth-viewer/src/railways.rs`); ponto de Cajueiro Seco, 1 km diferente entre a Prefeitura e o OpenStreetMap | **Parcial** |
 | 68 | Letreiros e fachadas de lojas nas ruas de comércio, com nomes que já temos em `data/regions/recife/landmarks`. Sem logotipo | **Aprovado** em 26/12/2026. Começa depois das fachadas (59) |
 | 69 | Chuva e chão molhado, com a precipitação que a previsão da NOAA já traz (`pipelines/weather/update.py`) | **Aprovado** em 26/12/2026. Começa depois da segunda etapa das nuvens (60) |
 | 70 | Barcos, navios e jangadas parados no porto e nas praias. Veículos estão fora por decisão do usuário (item 48): só com um sim dele | **Aguardando** o usuário dizer se barco parado pode, porque veículos estão fora (item 48) |
