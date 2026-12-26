@@ -65,3 +65,15 @@ observed = [
     "Chão de concreto gasto misturado com seixos claros",
     "Pedras grandes e escuras do lado do mar, com ondas quebrando",
 ]
+
+[[view]]
+name = "lane_between_square_and_warehouse"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.0635179,-34.8713489&heading=160&pitch=-8&fov=90"
+picture_date = "jun. 2024"
+observed = [
+    "Chão seco e contínuo da praça até o cais: rua de paralelepípedo rosado, com juntas fundas, sem nenhuma água",
+    "Fileira de lajes claras com ranhuras na borda do paralelepípedo e piso amarelado lavado junto ao armazém",
+    "Ciclofaixa verde do lado da avenida, com placas táteis amarelas",
+    "Armazém 13: frente branca de duas águas com letreiro, varanda de vidro, térreo recuado e envidraçado com deck de madeira, e pilares brancos inclinados em toda a lateral",
+    "Escultura fina com cajado sobre esferas empilhadas, junto ao cais",
+]
