@@ -14,6 +14,7 @@ from bridges import build_bridges
 from courts import courts_of
 from floors import build_floors
 from geometry import Projection, area_of, lines_of, polygons_of
+from kerbs import clear_the_streets
 from objects import build_objects
 from quays import build_quays, stairs_of
 from regions import REGIONS, output_path, source_folder
@@ -165,6 +166,7 @@ def main() -> None:
     marco = unary_union([area for kind, _, area in floors if kind == "marco_zero"])
     extra, square_bounds = add_squares(tiles, counts, source, projection, frame, marco)
     objects += extra
+    print("postes, semáforos e paradas:", clear_the_streets(objects, elements, projection))
     for index, item in enumerate(objects):
         item["point"] = projection.degrees(item["point"])
         tiles[tile_of(item["point"])]["objects"].append(item)

@@ -145,7 +145,7 @@ def street_lines(elements, projection):
 
 def build_objects(elements, lighting, projection, frame) -> list:
     streets = street_lines(elements, projection)
-    objects = lamps_of(lighting, projection, frame)
+    objects = lamps_of(lighting, projection, frame, skip_spotlights=True)
     objects += signals_of(elements, streets, projection, frame)
     objects += furniture_of(elements, streets, projection, frame)
     return objects
