@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 25/12/2026
+- Setas no asfalto só onde o OpenStreetMap informa o movimento de cada faixa (`turn:lanes`). Antes toda rua de mão única ganhava setas que não existem na rua real (`shaders/streets.wgsl`).
 - Fábrica da Vitarella, em Jaboatão, com galpões, torre e estacionamentos no lugar das caixas cinzas, e o nome dela e de outras indústrias na busca. Alturas estimadas (`pipelines/city_details/buildings_of_note_jaboatao.py`, `pipelines/landmarks`).
 - O FPS aparece mesmo abaixo de 4 quadros por segundo. Antes o número sumia justamente quando o mapa estava mais lento (`window.rs`).
 - Novotel Recife Marina, no Cais de Santa Rita, no lugar da caixa cinza de 3 m: arcos no térreo, cinco andares de varandas e pontas brancas. Altura estimada, porque nenhuma fonte publica (`pipelines/city_details/buildings_of_note_recife.py`).

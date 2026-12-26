@@ -163,7 +163,9 @@ fn painted(input: VertexOutput, base: vec3<f32>, pixel: vec2<f32>) -> vec3<f32> 
             if lane < 4 {
                 turns = (input.paint >> (9u + 4u * u32(lane))) & 15u;
             }
-            white = max(white, arrow_cover(across, along, stretch, max(turns, u32(turns == 0u)), pixel));
+            if turns != 0u {
+                white = max(white, arrow_cover(across, along, stretch, turns, pixel));
+            }
         }
     }
     let marked = mix(base, WHITE_PAINT, white * clear);
