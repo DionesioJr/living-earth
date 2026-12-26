@@ -18,6 +18,9 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 **Próximo**
 1. Ruas e cidades do resto do mundo.
 
+## 26/12/2026
+- Novotel Recife Marina com a forma real, de navio inclinado: grade em paralelogramos com 1,9 m de profundidade, térreo aberto sobre pilares, letreiro aceso à noite, cobertura, anexo e píeres. Entrou um descritor de prédios marcantes por partes, que serve para os próximos (`earth-core::remarkable`, `layers/remarkable.rs`, `pipelines/remarkable_buildings`). Várias medidas são estimadas.
+
 ## 25/12/2026
 - Setas no asfalto só onde o OpenStreetMap informa o movimento de cada faixa (`turn:lanes`). Antes toda rua de mão única ganhava setas que não existem na rua real (`shaders/streets.wgsl`).
 - Fábrica da Vitarella, em Jaboatão, com galpões, torre e estacionamentos no lugar das caixas cinzas, e o nome dela e de outras indústrias na busca. Alturas estimadas (`pipelines/city_details/buildings_of_note_jaboatao.py`, `pipelines/landmarks`).
