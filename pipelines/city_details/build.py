@@ -14,8 +14,18 @@ from bridges import build_bridges
 from courts import courts_of
 from floors import build_floors
 from geometry import Projection, area_of, lines_of, polygons_of
+from halls import halls_of
 from objects import build_objects
-from pavements import Carriageways, blocks, planters, rail_floors, read_centre, stone_floors, walk_floors
+from pavements import (
+    Carriageways,
+    blocks,
+    painted_kerbs,
+    planters,
+    rail_floors,
+    read_centre,
+    stone_floors,
+    walk_floors,
+)
 from quays import build_quays, stairs_of
 from regions import DATA, REGIONS, output_path, source_folder
 from shapely.geometry import Point, box
@@ -159,7 +169,7 @@ def main() -> None:
 
     tiles = defaultdict(
         lambda: {"floors": [], "quays": [], "roses": [], "bridges": [], "objects": [], "edges": [],
-                 "crossings": [], "wires": []})
+                 "crossings": [], "wires": [], "halls": []})
     counts = Counter()
     for kind, order, area in floors:
         add_floor(tiles, counts, projection, kind, order, area.difference(decks.buffer(-0.5)), roads)
@@ -170,6 +180,13 @@ def main() -> None:
             for first, second in itertools.pairwise(points):
                 tiles[tile_of(first)]["quays"].append([first, second])
             counts["quay_m"] += round(line.length)
+    for line in painted_kerbs(streets, dry):
+        for first, second in itertools.pairwise(line.coords):
+            ends = [projection.degrees(first), projection.degrees(second)]
+            tiles[tile_of(ends[0])]["edges"].append({"kind": "painted_kerb", "line": ends})
+    for hall in halls_of(DATA / "regions" / region / "buildings", projection):
+        tiles[tile_of(hall["corners"][0])]["halls"].append(hall)
+        counts["hall"] += 1
     for rose in roses:
         tiles[tile_of(rose["center"])]["roses"].append(rose)
         counts["rose"] += 1
@@ -231,7 +248,10 @@ def main() -> None:
         "Pontos de Coleta e Equipamentos de Fiscalização de Trânsito (ODbL)."
         " Fonte do Entroncamento desenhada a partir de fotos de Laís Castro (CC BY-SA 2.0), A. Júnior e"
         " Abdias Jr (CC BY 2.0), no Wikimedia Commons."
-        " Rosa dos Ventos adaptada de foto de Portal da Copa/ME e Juniorpetjua (CC BY 3.0 br)."
+        " Rosa dos Ventos medida em fotos de Portal da Copa/ME e Juniorpetjua (CC BY 3.0 br) e Junancy B Wanderley Jr"
+        " (CC BY-SA 4.0); placa do Marco Zero a partir de fotos de Karlavidal (CC BY-SA 3.0). Centro de Artesanato e"
+        " calçada da Marquês de Olinda a partir de fotos de Joelkaula e Leonaardog (CC BY-SA 4.0), Portal da Copa/ME"
+        " e Wilfredo Rodríguez (CC0 e CC BY-SA 4.0). Letras: Pinyon Script, PT Serif e Poppins (SIL OFL 1.1)."
         " Calçamento e vasos do centro antigo desenhados a partir de fotos de Abdias Jr e Lucíola Correia (CC BY 2.0),"
         " Marcos Elias de Oliveira Júnior (CC0) e Antoine Guillas (CC BY-SA 4.0)",
         "license": "ODbL-1.0",

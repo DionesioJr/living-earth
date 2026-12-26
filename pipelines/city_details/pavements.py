@@ -10,6 +10,8 @@ from street_index import DRAW_ORDER, point_at
 
 SETT_STREETS = {"Rua do Bom Jesus"}
 DRAWN_WALK_STREETS = {"Avenida Rio Branco"}
+SCROLLED_WALK_STREETS = {"Avenida Marquês de Olinda"}
+SHORTEST_KERB_M = 0.6
 PLAIN_WALK_STREETS = {"Rua do Bom Jesus"}
 WALK_BAND_M = 4.5
 STREET_SURFACES = {"paver", "sett", "rail", "paint"}
@@ -57,12 +59,28 @@ def stone_floors(streets: list, dry) -> list:
 def walk_floors(streets: list, dry) -> list:
     found = []
     reach = WALK_BAND_M
-    for kind, names in (("portuguese", DRAWN_WALK_STREETS), ("portuguese_plain", PLAIN_WALK_STREETS)):
+    for kind, names in (("portuguese", DRAWN_WALK_STREETS), ("portuguese_plain", PLAIN_WALK_STREETS),
+                        ("portuguese_scrolls", SCROLLED_WALK_STREETS)):
         chosen = [street for street in surfaced(streets) if street.name in names]
         band = ribbons_of(chosen, names, reach)
         near = [street for street in surfaced(streets) if street.line.distance(band) < street.half]
         ribbons = unary_union([street.line.buffer(street.half, quad_segs=3) for street in near])
         found.append((kind, 0, band.difference(ribbons).intersection(dry)))
+    return found
+
+
+def painted_kerbs(streets: list, dry) -> list:
+    chosen = [street for street in surfaced(streets) if street.name in SCROLLED_WALK_STREETS]
+    around = ribbons_of(chosen, SCROLLED_WALK_STREETS, WALK_BAND_M)
+    others = unary_union([street.line.buffer(street.half + 0.05) for street in surfaced(streets)
+                          if street.name not in SCROLLED_WALK_STREETS and street.line.distance(around) < street.half])
+    found = []
+    for street in chosen:
+        for side in (-1, 1):
+            edge = street.line.offset_curve(side * street.half, join_style="mitre")
+            for part in lines_of(edge.intersection(dry).difference(others).simplify(0.1)):
+                if part.length >= SHORTEST_KERB_M:
+                    found.append(part)
     return found
 
 

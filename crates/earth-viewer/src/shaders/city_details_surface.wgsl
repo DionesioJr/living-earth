@@ -53,6 +53,50 @@ fn portuguese_stone(uv: vec2<f32>) -> f32 {
     return mosaic(uv) * mix(1.0, 0.12, coverage);
 }
 
+fn worn(uv: vec2<f32>) -> f32 {
+    let pixel = max(length(fwidth(uv)), 0.0005);
+    let fine = 1.0 - smoothstep(0.008, 0.04, pixel);
+    let chips = (speckle(floor(uv / 0.012)) - 0.5) * 0.14 * fine;
+    let patches = (noise(uv / 0.35) - 0.5) * 0.12 + (noise(uv / 1.9) - 0.5) * 0.16;
+    let stains = smoothstep(0.62, 0.95, noise(uv / 0.9 + vec2<f32>(17.0, 5.0))) * 0.10;
+    return 1.0 + chips + patches - stains;
+}
+
+fn arc_distance(at: vec2<f32>, centre: vec2<f32>, radius: f32, begin: f32, sweep: f32) -> f32 {
+    let offset = at - centre;
+    let turn = fract((atan2(offset.y, offset.x) - begin) / 6.2831853) * 6.2831853;
+    if turn <= sweep {
+        return abs(length(offset) - radius);
+    }
+    let first = centre + radius * vec2<f32>(cos(begin), sin(begin));
+    let last = centre + radius * vec2<f32>(cos(begin + sweep), sin(begin + sweep));
+    return min(distance(at, first), distance(at, last));
+}
+
+fn scroll_distance(at: vec2<f32>) -> f32 {
+    var found = arc_distance(at, vec2<f32>(0.0, 0.34), 0.34, -1.5707963, 4.4);
+    found = min(found, arc_distance(at, vec2<f32>(-0.07, 0.36), 0.17, 2.83, 4.2));
+    found = min(found, arc_distance(at, vec2<f32>(0.0, -0.34), 0.34, 1.5707963, 4.4));
+    return min(found, arc_distance(at, vec2<f32>(0.07, -0.36), 0.17, -0.31, 4.2));
+}
+
+fn scrolled_stone(uv: vec2<f32>) -> f32 {
+    let size = vec2<f32>(2.1, 1.7);
+    let cell = floor(uv / size);
+    var local = uv - (cell + 0.5) * size;
+    if fract((cell.x + cell.y) * 0.5) > 0.25 {
+        local.x = -local.x;
+    }
+    var line = scroll_distance(local);
+    let corner = abs(local) - size * 0.5;
+    line = min(line, abs(length(corner - vec2<f32>(0.14, 0.0)) - 0.27));
+    line = min(line, abs(length(corner + vec2<f32>(0.14, 0.0)) - 0.27));
+    let pixel = max(length(fwidth(uv)), 0.0005);
+    let drawing = 1.0 - smoothstep(0.045 - pixel, 0.045 + pixel, line);
+    let coverage = mix(drawing, 0.17, smoothstep(0.12, 0.5, pixel));
+    return mosaic(uv) * mix(1.0, 0.10, coverage);
+}
+
 fn pattern(material: u32, uv: vec2<f32>) -> f32 {
     let broad = 1.0 + (speckle(floor(uv / 7.0)) - 0.5) * 0.04;
     switch material {
@@ -82,8 +126,20 @@ fn pattern(material: u32, uv: vec2<f32>) -> f32 {
         case PORTUGUESE_STONE: {
             return broad * portuguese_stone(uv);
         }
+        case SCROLLS: {
+            return broad * scrolled_stone(uv);
+        }
         case MOSAIC: {
             return broad * mosaic(uv);
+        }
+        case TILED: {
+            return worn(uv) * jointed(uv, vec2<f32>(0.27, 0.27), 0.006, 0.0, 0.14);
+        }
+        case WORN: {
+            return worn(uv);
+        }
+        case BRONZE: {
+            return 1.0 + (noise(uv / 0.09) - 0.5) * 0.45 + (noise(uv / 0.014) - 0.5) * 0.2;
         }
         case PLANKS: {
             return jointed(uv, vec2<f32>(2.2, 0.16), 0.008, 0.4, 0.35);
@@ -125,6 +181,11 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         let wave = noise(input.uv / 0.45) * noise(input.uv / 1.7 + vec2<f32>(7.0, 3.0));
         let reflected = vec3<f32>(0.22, 0.34, 0.50) * light;
         color = mix(color, reflected, clamp(glance * glance * (0.55 + 0.6 * wave), 0.0, 0.8));
+    }
+    if input.material == BRONZE && globals.uses_real_sun > 0.5 {
+        let halfway = normalize(globals.sun_direction - normalize(input.view_position));
+        let glint = pow(max(dot(normal, halfway), 0.0), 24.0) * (1.0 - night);
+        color += input.albedo * glint * cast_shadow(input.view_position, normal) * 1.4;
     }
     if input.material == LAMP_GLASS {
         color = mix(color, input.albedo * 3.2, night);

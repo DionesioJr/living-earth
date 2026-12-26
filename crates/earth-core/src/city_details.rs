@@ -3,6 +3,7 @@ mod builder;
 mod crossings;
 mod edges;
 mod floors;
+mod hall;
 mod mesh;
 mod props;
 mod quays;
@@ -52,6 +53,7 @@ pub enum FloorKind {
     WalkGravel,
     Portuguese,
     PortuguesePlain,
+    PortugueseScrolls,
     Rail,
 }
 
@@ -67,6 +69,7 @@ pub struct Floor {
 #[serde(rename_all = "snake_case")]
 pub enum EdgeKind {
     Kerb,
+    PaintedKerb,
     Rim,
     Fence,
     Wall,
@@ -132,6 +135,13 @@ pub struct Crossing {
     pub patch_m: [f64; 2],
 }
 
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Hall {
+    pub corners: [LongitudeLatitude; 4],
+    pub eaves_m: f64,
+    pub rise_m: f64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct DetailTile {
     pub floors: Vec<Floor>,
@@ -145,6 +155,8 @@ pub struct DetailTile {
     pub crossings: Vec<Crossing>,
     #[serde(default)]
     pub wires: Vec<[LongitudeLatitude; 2]>,
+    #[serde(default)]
+    pub halls: Vec<Hall>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -208,6 +220,7 @@ impl CityDetailsStore {
                 merged.edges.extend(found.edges);
                 merged.crossings.extend(found.crossings);
                 merged.wires.extend(found.wires);
+                merged.halls.extend(found.halls);
             }
         }
         Ok(merged)

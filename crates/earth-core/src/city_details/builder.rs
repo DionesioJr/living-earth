@@ -15,6 +15,10 @@ pub const RIPPLES: u8 = 9;
 pub const PLANKS: u8 = 10;
 pub const PORTUGUESE_STONE: u8 = 11;
 pub const MOSAIC: u8 = 12;
+pub const TILED: u8 = 13;
+pub const WORN: u8 = 14;
+pub const BRONZE: u8 = 15;
+pub const SCROLLS: u8 = 16;
 
 pub type Color = [f32; 3];
 
@@ -108,6 +112,43 @@ impl Builder {
         self.triangle([a, c, d], color, material);
     }
 
+    pub fn polygon(
+        &mut self,
+        rings: &[Vec<DVec2>],
+        place: &dyn Fn(DVec2) -> Point,
+        color: Color,
+        material: u8,
+    ) {
+        let points: Vec<[f64; 2]> = rings
+            .iter()
+            .flatten()
+            .map(|point| point.to_array())
+            .collect();
+        if points.len() < 3 {
+            return;
+        }
+        for corners in self.triangulate(&points, rings).as_chunks::<3>().0 {
+            let corners = corners.map(|index| place(DVec2::from_array(points[index as usize])));
+            self.triangle(corners, color, material);
+        }
+    }
+
+    fn triangulate(&mut self, points: &[[f64; 2]], rings: &[Vec<DVec2>]) -> Vec<u32> {
+        let holes: Vec<u32> = rings
+            .iter()
+            .scan(0, |count, ring| {
+                *count += ring.len() as u32;
+                Some(*count)
+            })
+            .take(rings.len() - 1)
+            .collect();
+        let mut triangles = Vec::new();
+        self.earcut
+            .get_or_insert_with(Earcut::new)
+            .earcut_slice(points, &holes, &mut triangles);
+        triangles
+    }
+
     pub fn prism(
         &mut self,
         base: &[DVec2],
@@ -197,6 +238,18 @@ impl Builder {
         color: Color,
         material: u8,
     ) {
+        self.flat_mapped(rings, longest_m, place, &|at| at, color, material);
+    }
+
+    pub fn flat_mapped(
+        &mut self,
+        rings: &[Vec<DVec2>],
+        longest_m: f64,
+        place: &dyn Fn(DVec2) -> Point,
+        uv: &dyn Fn(DVec2) -> DVec2,
+        color: Color,
+        material: u8,
+    ) {
         let points: Vec<[f64; 2]> = rings
             .iter()
             .flatten()
@@ -205,18 +258,7 @@ impl Builder {
         if points.len() < 3 {
             return;
         }
-        let holes: Vec<u32> = rings
-            .iter()
-            .scan(0, |count, ring| {
-                *count += ring.len() as u32;
-                Some(*count)
-            })
-            .take(rings.len() - 1)
-            .collect();
-        let mut triangles: Vec<u32> = Vec::new();
-        self.earcut
-            .get_or_insert_with(Earcut::new)
-            .earcut_slice(&points, &holes, &mut triangles);
+        let triangles = self.triangulate(&points, rings);
         let mut waiting: Vec<[DVec2; 3]> = triangles
             .as_chunks::<3>()
             .0
@@ -239,7 +281,7 @@ impl Builder {
             let corners = if turns_left { [a, b, c] } else { [a, c, b] };
             let first = self.vertices.len() as u32;
             for corner in corners {
-                self.vertex(place(corner), DVec3::Z, color, material, corner);
+                self.vertex(place(corner), DVec3::Z, color, material, uv(corner));
             }
             self.indices.extend([first, first + 1, first + 2]);
         }

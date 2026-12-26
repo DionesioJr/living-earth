@@ -3,7 +3,7 @@ use glam::{DVec2, DVec3};
 use super::bridges::{self, Deck};
 use super::builder::{Builder, DetailVertex, Point};
 use super::wires::{self, WireVertex};
-use super::{DetailObject, DetailTile, PropKind, crossings, edges, floors, quays, rose};
+use super::{DetailObject, DetailTile, PropKind, crossings, edges, floors, hall, quays, rose};
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::LongitudeLatitude;
@@ -119,6 +119,7 @@ impl DetailMesh {
         let upright_from = builder.indices.len() as u32;
         quays::build(&mut builder, &site, &content.quays);
         edges::build(&mut builder, &site, &content.edges);
+        hall::build(&mut builder, &site, &content.halls);
         let mut decks = Vec::new();
         for bridge in &content.bridges {
             if let Some(deck) = Deck::new(&site, bridge) {

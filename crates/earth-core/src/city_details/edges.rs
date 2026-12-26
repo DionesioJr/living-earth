@@ -1,10 +1,11 @@
 use glam::DVec2;
 
-use super::builder::{Builder, Color, PLAIN, Point};
+use super::builder::{Builder, Color, PLAIN, Point, WORN};
 use super::mesh::Site;
 use super::{Edge, EdgeKind};
 
 const KERB_STONE: Color = [0.50, 0.48, 0.42];
+const KERB_YELLOW: Color = [0.66, 0.40, 0.02];
 const RIM_STONE: Color = [0.34, 0.31, 0.25];
 const PLASTER: Color = [0.56, 0.52, 0.43];
 const IRON: Color = [0.022, 0.032, 0.03];
@@ -47,6 +48,7 @@ pub fn build(builder: &mut Builder, site: &Site, edges: &[Edge]) {
         let raised = |height: f64| ends.map(|at| site.point(at, height));
         match edge.kind {
             EdgeKind::Kerb => builder.beam(raised(BASE_M), 0.18, 0.23, KERB_STONE, PLAIN),
+            EdgeKind::PaintedKerb => builder.beam(raised(BASE_M), 0.26, 0.34, KERB_YELLOW, WORN),
             EdgeKind::Rim => builder.beam(raised(BASE_M), 0.4, 0.34, RIM_STONE, PLAIN),
             EdgeKind::Wall => builder.beam(raised(0.0), 0.2, 2.1, PLASTER, PLAIN),
             EdgeKind::Fence => fence(builder, site, ends),

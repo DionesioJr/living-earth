@@ -91,14 +91,6 @@ def styles() -> dict:
             floor(5.0, "arch", "door", 1.5, 0.05, 4.1),
             floor(5.0, "arch", "door", 1.4, 0.05, 4.2, balcony="each"),
         ], parapet_m=1.3, plinth_m=0.5),
-        "craft_centre": style(dict(wall="#e4ddc8", trim="#f2eee0", frame="#53565a", plinth="#8d877a", rail="#3a3a3e"), 4.0, [
-            floor(5.4, "rect", "door", 2.2, 0.1, 3.9),
-            floor(4.6, "rect", "glass", 1.7, 0.8, 3.0),
-        ], parapet_m=0.6, plinth_m=0.6, pilasters=True),
-        "craft_front": style(dict(wall="#d9d6cc", trim="#8a3a34", frame="#33383e", plinth="#8d877a", rail="#3a3a3e"), 3.0, [
-            floor(5.4, "ribbon", "glass", 1.0, 0.1, 5.0),
-            floor(4.6, "ribbon", "glass", 1.0, 0.3, 4.0),
-        ], parapet_m=0.6, cornices=False),
         "open_warehouse": style(dict(wall="#e9e5d8", trim="#f4f1e6", frame="#6b6f72", plinth="#8d877a", rail="#8d8d8a"), 3.8, [
             floor(5.2, "rect", "void", 3.1, 0.1, 4.5),
             floor(4.8, "rect", "shutter", 2.6, 0.9, 3.5),
@@ -170,8 +162,7 @@ def buildings() -> dict:
         "recife:529154": {"style": "malakoff_tower", "from_m": 25.3, "height_m": 30.6, "dome": grey},
         "recife:685759": {"style": "malakoff_wing", "roof": "#8f8c84"},
         "recife:685759-2": {"style": "malakoff_wing", "roof": "#8f8c84"},
-        "recife:686719": {"style": "craft_centre", "roof": "#a9abaa", "roof_kind": "gable",
-                          "fronts": [{"toward": 200, "spread": 60, "style": "craft_front"}]},
+        "recife:686719": {"style": "attic_santander", "roof": "#9fa2a2", "roof_kind": "gable"},
         "recife:686412": {"style": "open_warehouse", "roof": "#c8612d", "roof_kind": "hip"},
         "recife:686454": {"style": "round_glass_tower", "roof": "#8c8a84"},
         "recife:686454-2": {"style": "round_glass_tower", "roof": "#8c8a84"},

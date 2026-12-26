@@ -2,7 +2,7 @@ use glam::DVec2;
 
 use super::builder::{
     Builder, COBBLES, CONCRETE, Color, GRAIN, GRASS, MOSAIC, PAVERS, PLAIN, PLANKS,
-    PORTUGUESE_STONE, RIPPLES, SLABS,
+    PORTUGUESE_STONE, RIPPLES, SCROLLS, SLABS,
 };
 use super::mesh::Site;
 use super::{Floor, FloorKind};
@@ -26,6 +26,7 @@ pub fn lift(kind: FloorKind, order: u8) -> f64 {
         FloorKind::Paver | FloorKind::Sett => street_lift(order) + ABOVE_STREET_M,
         FloorKind::Rail => street_lift(order) + ABOVE_STREET_M + RAIL_PROUD_M,
         FloorKind::Portuguese | FloorKind::PortuguesePlain => 0.448,
+        FloorKind::PortugueseScrolls => 0.449,
         FloorKind::Earth => 0.37,
         FloorKind::Lawn => 0.38,
         FloorKind::Bed => 0.385,
@@ -55,6 +56,7 @@ fn look(kind: FloorKind) -> (Color, u8, f64) {
         FloorKind::Sett => ([0.17, 0.16, 0.15], COBBLES, FINE_M),
         FloorKind::Portuguese => ([0.55, 0.53, 0.47], PORTUGUESE_STONE, FINE_M),
         FloorKind::PortuguesePlain => ([0.50, 0.48, 0.43], MOSAIC, FINE_M),
+        FloorKind::PortugueseScrolls => ([0.60, 0.58, 0.51], SCROLLS, FINE_M),
         FloorKind::Rail => ([0.085, 0.07, 0.06], PLAIN, FINE_M),
         FloorKind::Lawn => ([0.085, 0.165, 0.035], GRASS, COARSE_M),
         FloorKind::CourtGrass => ([0.07, 0.19, 0.045], GRASS, COARSE_M),
@@ -74,15 +76,32 @@ fn look(kind: FloorKind) -> (Color, u8, f64) {
     }
 }
 
+fn longest_side(rings: &[Vec<DVec2>]) -> DVec2 {
+    rings
+        .first()
+        .into_iter()
+        .flat_map(|ring| ring.iter().zip(ring.iter().cycle().skip(1)))
+        .map(|(start, end)| *end - *start)
+        .max_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
+        .and_then(DVec2::try_normalize)
+        .unwrap_or(DVec2::X)
+}
+
 pub fn pave(builder: &mut Builder, site: &Site, floors: &[Floor]) {
     for floor in floors {
         let rings: Vec<Vec<DVec2>> = floor.rings.iter().map(|ring| site.flatten(ring)).collect();
         let (color, material, longest_m) = look(floor.kind);
         let lift = lift(floor.kind, floor.order);
-        builder.flat(
+        let along = if material == SCROLLS {
+            longest_side(&rings)
+        } else {
+            DVec2::X
+        };
+        builder.flat_mapped(
             &rings,
             longest_m,
             &|at| site.point(at, lift),
+            &|at| DVec2::new(at.dot(along), at.dot(along.perp())),
             color,
             material,
         );

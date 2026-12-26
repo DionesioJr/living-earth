@@ -25,3 +25,31 @@ Fotos usadas para descrever o desenho (nenhuma imagem é copiada para o programa
   vasos com palmeiras na calçada diante da sinagoga
 
 O desenho das calçadas, o formato dos blocos, os vasos e as palmeiras são ilustrativos.
+
+Rosa dos Ventos, Centro de Artesanato e calçada da Avenida Marquês de Olinda
+
+Fotos usadas para medir e descrever o desenho (nenhum pixel é copiado para o programa)
+
+"Rosa dos ventos de Cícero Dias - Marco Zero - Recife-PE.jpg", Portal da Copa/ME, obra derivada de Juniorpetjua, CC BY 3.0 br
+  https://commons.wikimedia.org/wiki/File:Rosa_dos_ventos_de_C%C3%ADcero_Dias_-_Marco_Zero_-_Recife-PE.jpg
+  braços, anéis, linhas, discos e orientação
+"Marco zero do recife na praça barão do Rio Branco, tendo no centro da praça a rosa dos ventos do pintor Cicero Dias, ao funco parque das esculturas, obra dp artista Francisco Brenand.jpg", Junancy B Wanderley Jr, CC BY-SA 4.0
+  vértices dos braços, curva dos setores verdes, pedra central e nomes
+"Marco Zero do Recife..jpg", Karlavidal, CC BY-SA 3.0, e "Marco Zero do Recife (PE).jpg", Marcos Elias de Oliveira Júnior, CC0 1.0
+  placa de bronze do quilômetro zero
+"Marco Zero de Recife 03.jpg", Joelkaula, CC BY-SA 4.0, e "Centro de Artesanato de Pernambuco, Recife (PE).jpg", Marcos Elias de Oliveira Júnior, CC0 1.0
+  fachada do Centro de Artesanato e letreiro
+"Ground Zero - Recife - Pernambuco - Brazil(3).jpg", Portal da Copa/ME, CC BY 3.0 br
+  telhado, exaustores, face da água e calçada da Marquês de Olinda
+"Praça do Marco Zero, Recife, Pernambuco, Brasil.jpg", Wilfredo Rodríguez (Wilfredor), CC0 1.0
+  calçamento ao redor da praça
+
+Letras convertidas em polígonos por pipelines/city_details/lettering.py, a partir de fontes SIL Open Font License 1.1
+(https://openfontlicense.org)
+
+Pinyon Script, Copyright 2024 The Pinyon Project Authors (https://github.com/SorkinType/Pinyon): nomes dos astros
+PT Serif, Copyright (c) 2010 ParaType Ltd.: placa do quilômetro zero
+Poppins, Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins): letreiro
+
+A Rosa dos Ventos é obra de Cícero Dias. O desenho aqui é uma reconstrução ilustrativa. O letreiro, a cobertura, a
+rampa, os vasos e o desenho das curvas da calçada são ilustrativos.
