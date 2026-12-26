@@ -10,7 +10,7 @@ inland_capitals = [
 folder = "terrain"
 name = "Relevo do chão, sem a altura dos prédios"
 applies_to = "every city"
-steps = ["terrain/regional/download.py", "terrain/regional/build.py", "terrain/regional/verify.py", "terrain/ground/build.py", "terrain/ground/verify.py"]
+steps = ["terrain/regional/download.py", "terrain/regional/build.py", "terrain/regional/verify.py", "terrain/ground/build.py", "terrain/ground/false_hills.py", "terrain/ground/verify.py"]
 metadata_mentions = { source = ["GEDTM30"] }
 
 [[subject]]

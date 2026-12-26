@@ -25,3 +25,8 @@ pub(super) fn area(ring: &[DVec2]) -> f64 {
         .sum();
     twice.abs() / 2.0
 }
+
+pub(super) fn percentile(values: &mut [f64], share: f64) -> f64 {
+    let index = ((values.len().saturating_sub(1)) as f64 * share).round() as usize;
+    *values.select_nth_unstable_by(index, f64::total_cmp).1
+}

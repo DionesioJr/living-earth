@@ -14,7 +14,7 @@ mod style;
 pub use facade::{Facade, FacadeKind};
 pub use heritage::Heritage;
 pub use houses::{HouseBook, HouseType};
-pub use mesh::{BuildingDetail, BuildingMesh, BuildingVertex};
+pub use mesh::{BuildingDetail, BuildingMesh, BuildingVertex, Stance};
 pub use notes::{Design, Notes};
 pub use relief::{ReliefLimits, ReliefMesh, ReliefVertex, ReliefWall, WallSet};
 pub use store::{

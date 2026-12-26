@@ -19,12 +19,15 @@ const LOWEST_HOUSE_M: f64 = 2.4;
 const SMALLEST_HOUSE_M2: f64 = 15.0;
 
 mod domes;
+mod footing;
 mod house;
 mod measure;
 mod ornaments;
 mod roofing;
 
 use measure::{area, decimetres, spread};
+
+pub use footing::Stance;
 
 #[derive(Clone, Copy, Debug)]
 pub struct BuildingDetail {
@@ -184,11 +187,16 @@ impl MeshBuilder {
             .iter()
             .map(|[longitude, latitude]| ground_m(*latitude, *longitude))
             .collect();
-        let lowest_ground = grounds.iter().copied().fold(f64::INFINITY, f64::min);
-        let ground = grounds.iter().sum::<f64>() / grounds.len() as f64;
-        let bottom = match building.clearance_m.filter(|clearance| *clearance < height) {
+        let footing = Stance::of(&building.rings[0], ground_m);
+        let ground = footing.floor_m;
+        let clearance = building.clearance_m.filter(|clearance| *clearance < height);
+        let raised = building.design.as_deref().and_then(|design| design.from_m);
+        let has_plinth = clearance.is_none() && raised.is_none() && footing.needs_plinth();
+        let foot = footing.lowest_m - FOUNDATION_M;
+        let bottom = match clearance {
             Some(clearance) => ground + clearance,
-            None => lowest_ground - FOUNDATION_M,
+            None if has_plinth => ground,
+            None => foot,
         };
         let top = ground + height;
         let facade = Facade::of(building, area(outline));
@@ -199,7 +207,15 @@ impl MeshBuilder {
             color,
         };
         let shape = spread(shape, f64::from(facade.seed % 8) * OVERLAP_STEP_M);
+        let is_house = facade.kind == FacadeKind::House
+            && building.design.is_none()
+            && shape.len() == 1
+            && height >= LOWEST_HOUSE_M
+            && area(outline) >= SMALLEST_HOUSE_M2;
         if let Some(design) = building.design.as_deref() {
+            if has_plinth {
+                self.add_plinth(&shape, [foot, ground], look(building.facade));
+            }
             self.add_designed(
                 &shape,
                 design,
@@ -213,6 +229,9 @@ impl MeshBuilder {
         let turret = (building.is_historic && building.clearance_m.is_none() && shape.len() == 1)
             .then(|| roofs::turret(&shape[0], height))
             .flatten();
+        if has_plinth && (!is_house || turret.is_some()) {
+            self.add_plinth(&shape, [foot, ground], look(building.facade));
+        }
         if let Some((centre, radius)) = turret {
             self.add_walls(&shape[0], [bottom, top], look(building.facade));
             let slate = building.roof.unwrap_or(SurfaceColor(SLATE));
@@ -220,12 +239,7 @@ impl MeshBuilder {
             self.add_turret_cap(centre, radius, top, slate, look(Some(slate)));
             return;
         }
-        if facade.kind == FacadeKind::House
-            && building.clearance_m.is_none()
-            && shape.len() == 1
-            && height >= LOWEST_HOUSE_M
-            && area(outline) >= SMALLEST_HOUSE_M2
-        {
+        if is_house && building.clearance_m.is_none() {
             self.add_house(
                 &shape[0],
                 building,

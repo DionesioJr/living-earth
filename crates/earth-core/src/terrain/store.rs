@@ -20,6 +20,7 @@ type CacheEntry = (u64, Option<Arc<Heightfield>>);
 
 pub struct TerrainStore {
     folders: Vec<PathBuf>,
+    water_folders: Vec<PathBuf>,
     catalog: TerrainCatalog,
     cache: Mutex<(u64, HashMap<TileId, CacheEntry>)>,
 }
@@ -27,14 +28,19 @@ pub struct TerrainStore {
 impl TerrainStore {
     pub fn open(global: &Path, regions: &Path) -> Result<Self, TerrainError> {
         let mut folders = vec![global.to_path_buf()];
+        let replacement = std::env::var_os("EARTH_GROUND").map(PathBuf::from);
         folders.extend(region_folders(regions)?);
         let mut store = Self {
             folders: Vec::new(),
+            water_folders: Vec::new(),
             catalog: TerrainCatalog::default(),
             cache: Mutex::default(),
         };
-        for folder in folders {
+        for installed in folders {
+            let water = installed.with_file_name("water");
+            let folder = replaced(installed, regions, replacement.as_deref());
             if let Some(metadata) = read_metadata(&folder)? {
+                store.water_folders.push(water);
                 store.folders.push(folder);
                 store.catalog.layers.push(metadata);
             }
@@ -108,12 +114,13 @@ impl TerrainStore {
     }
 
     fn read_from_disk(&self, tile: TileId) -> Result<Option<Arc<Heightfield>>, TerrainError> {
-        for (folder, layer) in self.folders.iter().zip(&self.catalog.layers) {
+        let folders = self.folders.iter().zip(&self.water_folders);
+        for ((folder, water), layer) in folders.zip(&self.catalog.layers) {
             if layer.has_level(tile.level)
                 && layer.touches(tile)
                 && let Some(mut heights) = read_tile(folder, tile)?
             {
-                if let Some(mask) = read_water_mask(&folder.with_file_name("water"), tile)? {
+                if let Some(mask) = read_water_mask(water, tile)? {
                     heights.lower_under_water(&mask);
                     if layer.bounds.is_some() {
                         heights.raise_shore(&mask);
@@ -164,6 +171,18 @@ fn read_metadata(folder: &Path) -> Result<Option<TerrainMetadata>, TerrainError>
     read_optional(&folder.join("metadata.json"))?
         .map(|bytes| parse_metadata(&bytes))
         .transpose()
+}
+
+fn replaced(folder: PathBuf, regions: &Path, replacement: Option<&Path>) -> PathBuf {
+    let Some((data, inside)) = replacement.zip(folder.strip_prefix(regions).ok()) else {
+        return folder;
+    };
+    let newer = data.join("regions").join(inside);
+    if newer.join("metadata.json").is_file() {
+        newer
+    } else {
+        folder
+    }
 }
 
 fn region_folders(regions: &Path) -> Result<Vec<PathBuf>, TerrainError> {

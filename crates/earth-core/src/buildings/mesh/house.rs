@@ -2,9 +2,10 @@ use glam::{DVec2, DVec3};
 
 use super::super::cut::{below, span};
 use super::super::houses::{Covering, Finish, HousePlace, HouseType, Zone, draw, pick};
-use super::super::{Building, StyleBook, SurfaceColor};
+use super::super::{Building, FOUNDATION_M, StyleBook, SurfaceColor};
 use super::{BuildingDetail, Corner, Look, MeshBuilder, SHORTEST_WALL_M, area, decimetres};
 
+mod plinth;
 mod yard;
 
 const COLONIAL_CODE: u16 = 3;
@@ -66,6 +67,7 @@ struct House<'a> {
     front: DVec2,
     joined: u8,
     bottom: f64,
+    foot: f64,
 }
 
 impl House<'_> {
@@ -241,6 +243,7 @@ impl MeshBuilder {
             front: front_of(&outline, building.front),
             joined: building.joined,
             bottom,
+            foot: marks.iter().map(|mark| mark.1).fold(ground, f64::min) - FOUNDATION_M,
         };
         let yard = (detail.has_yards && !detail.is_solid && house.kind.yard)
             .then(|| yard::split(&outline, house.front, house.is_joined(0)))
@@ -273,6 +276,9 @@ impl MeshBuilder {
         for piece in &roof {
             self.add_house_walls(&house, piece, &roof, [&front, &other]);
             self.add_slope(&house, piece, covering);
+        }
+        if house.bottom >= ground {
+            self.add_house_plinth(&house, body, &other);
         }
         if !detail.has_yards {
             return;
@@ -381,7 +387,10 @@ impl MeshBuilder {
     ) {
         let first = self.corners.len() as u32;
         let length = decimetres(start.distance(end));
-        let street = (house.ground_at(start) + house.ground_at(end)) / 2.0;
+        let street = match panel.role {
+            Role::Plain | Role::Gate => (house.ground_at(start) + house.ground_at(end)) / 2.0,
+            _ => house.look.ground,
+        };
         let height = decimetres(first_top.min(last_top) - street);
         let code = house.code(panel.role, panel.finish);
         for (point, along, level) in [

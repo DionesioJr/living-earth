@@ -31,6 +31,7 @@ from build import (
     regional,
     window_nodes,
 )
+from false_hills import LARGE_AREA_M2, listed_cells, read_region, region_nodes, without_lowering
 from ground_sources import read_building_ground
 
 IBGE = "https://geoservicos.ibge.gov.br/geoserver/wfs"
@@ -70,7 +71,7 @@ def decimal(text: str | None) -> float:
     return float(text.replace(".", "").replace(",", ".")) if text else math.nan
 
 
-def ibge_marks() -> np.ndarray:
+def ibge_marks(bounds: tuple[float, ...] = (-35.04, -8.18, -34.84, -7.91)) -> np.ndarray:
     marks = {}
     for layer in ("BDG_RN", "BDG_GPS"):
         answer = fetch(
@@ -81,7 +82,7 @@ def ibge_marks() -> np.ndarray:
                 "request": "GetFeature",
                 "typeName": f"CGED:{layer}",
                 "outputFormat": "application/json",
-                "bbox": "-35.04,-8.18,-34.84,-7.91",
+                "bbox": ",".join(map(str, bounds)),
             },
         )
         for feature in answer["features"]:
@@ -140,7 +141,8 @@ class Comparison:
     def __init__(self) -> None:
         self.rows, self.columns = window_nodes()
         self.before = read_nodes(SURFACE.output, "<i2", self.rows, self.columns).astype(np.float32)
-        self.after = read_nodes(OUTPUT, "<i2", self.rows, self.columns).astype(np.float32)
+        after = read_nodes(OUTPUT, "<i2", self.rows, self.columns).astype(np.float32)
+        self.after = without_lowering(after, listed_cells(OUTPUT), self.rows, self.columns)
         self.water = read_nodes(WATER, "u1", self.rows, self.columns)
         self.city = city_weight(self.rows, self.columns)
         self.buildings = read_building_ground()
@@ -221,8 +223,37 @@ def report_relief(comparison: Comparison) -> None:
         print(f"Faixa de emenda {name}: degrau p95 {np.percentile(steps, 95):.0f} m, máximo {steps.max():.0f} m")
 
 
+def check_false_hills() -> bool:
+    cells = listed_cells(OUTPUT)
+    if not len(cells):
+        print(f"Morros falsos de prédios de {LARGE_AREA_M2} m² ou mais: etapa não aplicada")
+        return False
+    rows, columns = region_nodes()
+    margin, shape = regional.MAX_LEVEL_MARGIN, (rows.size, columns.size)
+    after = read_region(OUTPUT, "<i2", margin, shape).astype(np.float32)
+    before = without_lowering(after, cells, rows, columns)
+    water = read_region(WATER, "u1", margin, shape)
+    changed = before != after
+    raised, wet = np.count_nonzero(after > before), np.count_nonzero(changed & ((water != LAND) | (before <= 0)))
+    sunk = np.count_nonzero(changed & (after <= 0))
+    print(f"Morros falsos: {np.count_nonzero(changed)} pontos alterados, maior rebaixo {(before - after).max():.0f} m")
+    print(f"Pontos erguidos: {raised}. Alterados em água: {wet}. Terra que passou a 0 ou menos: {sunk}")
+    grid = Comparison.__new__(Comparison)
+    grid.rows, grid.columns = rows, columns
+    marks = ibge_marks(SURFACE.bounds)
+    old, new = grid.at(before, marks) - marks[:, 2], grid.at(after, marks) - marks[:, 2]
+    moved = np.abs(old - new) > 0.01
+    print(f"Marcos do IBGE na região: {len(marks)}, sobre pontos rebaixados {np.count_nonzero(moved)}")
+    for position, error, result in zip(marks[moved], old[moved], new[moved]):
+        print(f"  {position[1]:.5f} {position[0]:.5f} erro antes {error:+.2f} m, depois {result:+.2f} m")
+    report("marcos do IBGE na região, antes", old)
+    report("marcos do IBGE na região, depois", new)
+    grew = np.abs(new).sum() > np.abs(old).sum() + 0.01
+    return not (raised or wet or sunk or grew)
+
+
 def main() -> None:
-    results = [check_levels()]
+    results = [check_levels(), check_false_hills()]
     comparison = Comparison()
     results.append(check_unchanged(comparison))
     report_relief(comparison)

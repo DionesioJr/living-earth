@@ -118,13 +118,13 @@ impl MeshBuilder {
         self.add_panel(
             house,
             [start, end],
-            house.bottom,
+            house.foot,
             [first, last],
             outward,
             panel,
         );
         let inner = [end + inset, start + inset];
-        self.add_panel(house, inner, house.bottom, [last, first], -outward, panel);
+        self.add_panel(house, inner, house.foot, [last, first], -outward, panel);
         let cap = [
             start.extend(first),
             end.extend(last),
@@ -161,7 +161,7 @@ impl MeshBuilder {
         for u in [low + 0.1, high - 0.1] {
             let post = [-0.06, 0.06].map(|side| {
                 [
-                    at(u + side, reach - 0.1, 0.0),
+                    at(u + side, reach - 0.1, house.foot - ground),
                     at(u + side, reach - 0.1, PORCH_HEIGHT_M[1]),
                 ]
             });
@@ -197,15 +197,15 @@ impl MeshBuilder {
             ];
             self.add_plate(house, &tread, DVec3::Z, color);
             let riser = [
-                at(near, 0.0, ground),
-                at(near, STAIR_WIDTH_M, ground),
+                at(near, 0.0, house.foot),
+                at(near, STAIR_WIDTH_M, house.foot),
                 at(near, STAIR_WIDTH_M, top),
                 at(near, 0.0, top),
             ];
             self.add_plate(house, &riser, (-aside).extend(0.0), color);
             let flank = [
-                at(near, STAIR_WIDTH_M, ground),
-                at(far, STAIR_WIDTH_M, ground),
+                at(near, STAIR_WIDTH_M, house.foot),
+                at(far, STAIR_WIDTH_M, house.foot),
                 at(far, STAIR_WIDTH_M, top),
                 at(near, STAIR_WIDTH_M, top),
             ];
