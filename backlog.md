@@ -117,7 +117,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 
 ## Em andamento agora
 
-Pausa pedida pelo usuário em 26/12/2026: nenhuma tarefa nova até ele pedir. As tarefas abaixo terminam, com conferência e commit.
+Pausa pedida pelo usuário em 26/12/2026: nenhuma tarefa nova até ele pedir. As tarefas abaixo terminam, com conferência e commit. Problema sério e débito técnico já relatado continuam sendo corrigidos.
 
 | Item | Conta | Sessão | Feito | Falta |
 |---|---|---|---|---|
