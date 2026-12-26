@@ -132,7 +132,7 @@ impl Viewer {
             lines.push((self.quality_text(), MUTED_COLOR));
         }
         if self.city_details.drawn().next().is_some() {
-            let text = "Centro: alturas, telhados, pontes, cais e monumentos ilustrativos";
+            let text = "Centro e praças: alturas, telhados, pontes, monumentos e equipamentos ilustrativos";
             lines.push((text.to_owned(), MUTED_COLOR));
         }
         if self.airports.drawn().next().is_some() {

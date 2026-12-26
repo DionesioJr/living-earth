@@ -26,6 +26,14 @@ CITY_FILES = {
         "download/iluminacao-publica-do-recife-2025.csv",
         "landcover.geojson": "4eff8deb-49df-47b5-9b6b-096071f309d3/resource/74e613ac-0612-474e-b605-2ce99097c890/"
         "download/cobertura-da-terra-recife.geojson",
+        "squares.geojson": "b3a3a033-3611-485c-8d18-d02c5a42563d/resource/054f05a9-a113-47e0-a46f-720e4828eaf2/"
+        "download/parques-e-pracas.geojson",
+        "listed_trees.geojson": "42bbfbf1-57ad-4121-9087-ac52d0511a3a/resource/1104dfc8-5afb-467c-9135-f83257249c15/"
+        "download/arvores-tombadas-georreferenciadas.geojson",
+        "gyms_city.csv": "807bd4a4-aba8-413e-8f6a-abfce82eaba3/resource/07a588bf-c199-474e-8f51-cf18cb46b708/"
+        "download/academia-da-cidade.csv",
+        "gyms_recife.csv": "0119c2c6-60c0-4b41-86ff-2fd419dc9c91/resource/db9cfac3-a78b-43d5-9f5e-0fb26220364e/"
+        "download/academias-recife.csv",
         "preservation_zones.geojson": "15f7cb41-d759-4b23-8ea6-eb832abd91c5/resource/"
         "01e27248-d764-405d-94bf-396d4da3b749/download/zona-especial-de-patrimonio-historico-cultural.geojson",
     }
@@ -47,6 +55,25 @@ def build_query(bounds: tuple[float, float, float, float]) -> str:
   nwr["historic"~"^(monument|memorial)$"];
   nwr["tourism"="artwork"];
   nwr["amenity"~"^(bench|fountain)$"];
+);
+out body geom qt;"""
+
+
+def build_squares_query() -> str:
+    return """[out:json][timeout:300][maxsize:536870912];
+area["boundary"="administrative"]["admin_level"="8"]["name"="Recife"]->.city;
+(
+  nwr["leisure"~"^(park|garden|playground|pitch|fitness_station|bandstand|track|swimming_pool)$"](area.city);
+  nwr["place"="square"](area.city);
+  nwr["amenity"~"^(fountain|bench|waste_basket|shelter)$"](area.city);
+  nwr["natural"~"^(water|sand|wood|scrub|grassland)$"](area.city);
+  nwr["landuse"~"^(grass|flowerbed|recreation_ground|village_green|meadow)$"](area.city);
+  way["highway"~"^(footway|path|pedestrian|steps|cycleway|track)$"](area.city);
+  nwr["historic"](area.city);
+  nwr["tourism"="artwork"](area.city);
+  nwr["barrier"](area.city);
+  nwr["man_made"~"^(flagpole|obelisk|gazebo|pier)$"](area.city);
+  nwr["building"="bandstand"](area.city);
 );
 out body geom qt;"""
 
@@ -86,13 +113,15 @@ def download(path: Path, url: str, data: bytes | None, check) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Baixa os dados do centro da cidade em detalhe.")
+    parser = argparse.ArgumentParser(description="Baixa os dados do centro e das praças da cidade em detalhe.")
     parser.add_argument("--region", choices=REGIONS, required=True)
     parser.add_argument("--refresh", action="store_true", help="baixa de novo mesmo que o arquivo já exista")
     options = parser.parse_args()
     folder = source_folder(options.region)
     query = urllib.parse.urlencode({"data": build_query(REGIONS[options.region])}).encode()
-    jobs = [(folder / "osm.json", OVERPASS, query, check_openstreetmap)]
+    squares_query = urllib.parse.urlencode({"data": build_squares_query()}).encode()
+    jobs = [(folder / "osm.json", OVERPASS, query, check_openstreetmap),
+            (folder / "osm_squares.json", OVERPASS, squares_query, check_openstreetmap)]
     jobs += [(folder / name, f"{PORTAL}/{url}", None, lambda path: None)
              for name, url in CITY_FILES.get(options.region, {}).items()]
     for path, url, data, check in jobs:

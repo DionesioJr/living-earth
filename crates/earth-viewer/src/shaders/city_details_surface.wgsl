@@ -15,6 +15,20 @@ fn jointed(uv: vec2<f32>, size: vec2<f32>, joint: f32, bond: f32, variation: f32
     return mix(1.0 - 2.0 * joint / size.y * 0.4, tone * (1.0 - 0.4 * line), detail);
 }
 
+fn noise(at: vec2<f32>) -> f32 {
+    let cell = floor(at);
+    let share = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), at - cell);
+    let low = mix(speckle(cell), speckle(cell + vec2<f32>(1.0, 0.0)), share.x);
+    let high = mix(speckle(cell + vec2<f32>(0.0, 1.0)), speckle(cell + vec2<f32>(1.0, 1.0)), share.x);
+    return mix(low, high, share.y);
+}
+
+fn grained(uv: vec2<f32>, size: f32, fine: f32, broad: f32) -> f32 {
+    let pixel = max(length(fwidth(uv)), 0.0005);
+    let detail = 1.0 - smoothstep(0.3, 1.0, pixel / size);
+    return 1.0 + (speckle(floor(uv / size)) - 0.5) * fine * detail + (noise(uv / 3.0) - 0.5) * broad;
+}
+
 fn pattern(material: u32, uv: vec2<f32>) -> f32 {
     let broad = 1.0 + (speckle(floor(uv / 7.0)) - 0.5) * 0.04;
     switch material {
@@ -32,6 +46,17 @@ fn pattern(material: u32, uv: vec2<f32>) -> f32 {
         }
         case MASONRY: {
             return jointed(uv, vec2<f32>(0.85, 0.42), 0.022, 0.5, 0.40);
+        }
+        case GRAIN: {
+            return grained(uv, 0.06, 0.45, 0.22);
+        }
+        case GRASS: {
+            let near = 1.0 - smoothstep(0.02, 0.12, length(fwidth(uv)));
+            return 1.0 + (noise(uv / 0.11) - 0.5) * 0.7 * near + (noise(uv / 1.3) - 0.5) * 0.3
+                + (noise(uv / 6.0) - 0.5) * 0.3;
+        }
+        case PLANKS: {
+            return jointed(uv, vec2<f32>(2.2, 0.16), 0.008, 0.4, 0.35);
         }
         default: {
             return 1.0;
@@ -65,6 +90,12 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     }
     light *= cast_shadow(input.view_position, normal);
     var color = input.albedo * surface * light;
+    if input.material == RIPPLES {
+        let glance = 1.0 - abs(dot(normal, normalize(input.view_position)));
+        let wave = noise(input.uv / 0.45) * noise(input.uv / 1.7 + vec2<f32>(7.0, 3.0));
+        let reflected = vec3<f32>(0.22, 0.34, 0.50) * light;
+        color = mix(color, reflected, clamp(glance * glance * (0.55 + 0.6 * wave), 0.0, 0.8));
+    }
     if input.material == LAMP_GLASS {
         color = mix(color, input.albedo * 3.2, night);
     }

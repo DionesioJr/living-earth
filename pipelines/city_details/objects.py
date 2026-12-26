@@ -10,6 +10,7 @@ LAMPS = {"LAMPIÃO": "lantern", "GLOBO": "globe", "PÉTALA": "petal", "REFLETOR"
 SKIPPED_LAMPS = {"PAREDE", "ARANDELA", "PISO DECORATIVO", "RGB", "RGB PROJETOR"}
 ARM_POLES = {"POSTE GIRAFA", "POSTE GIRAFA DUPLO", "POSTE CURIA", "PONTA DE BRAÇO"}
 MERGE_M = 1.5
+SPOTLIGHT_W = 60.0
 BUSTS = {"bust"}
 NAMED_KINDS = {
     "Barão do Rio Branco": "rio_branco",
@@ -23,7 +24,7 @@ def number(text: str) -> float:
     return float(text.strip().rstrip(",").replace(",", "."))
 
 
-def lamps_of(path, projection, frame):
+def lamps_of(path, projection, frame, skip_spotlights=False):
     seen = {}
     with path.open(encoding="utf-8-sig", newline="") as content:
         for row in csv.DictReader(content, delimiter=";"):
@@ -32,6 +33,8 @@ def lamps_of(path, projection, frame):
             except ValueError:
                 continue
             if not frame.contains(Point(point)) or row["tipo_lampa"] == "DESATIVADO" or row["tipo_lumin"] in SKIPPED_LAMPS:
+                continue
+            if skip_spotlights and row["tipo_lumin"] == "REFLETOR" and number(row["potencia"] or "0") <= SPOTLIGHT_W:
                 continue
             key = round(point[0] / MERGE_M), round(point[1] / MERGE_M)
             kind = LAMPS.get(row["tipo_lumin"]) or ("arm" if row["tipo_de_po"] in ARM_POLES else "lamp")

@@ -88,3 +88,19 @@ fn the_ground_stays_above_high_tide_only_beside_the_quay() {
     assert!((beside.ground - 1.7).abs() < 0.01, "{}", beside.ground);
     assert!((inland.ground - 0.9).abs() < 0.01, "{}", inland.ground);
 }
+
+#[test]
+fn a_square_has_its_floors_kerbs_and_fence() {
+    const SQUARE: &[u8] = br#"{"floors":[{"kind":"lawn","rings":[[[-34.8714,-8.0634],[-34.8712,-8.0634],[-34.8712,-8.0632]]]},
+{"kind":"water","rings":[[[-34.8711,-8.0631],[-34.871,-8.0631],[-34.871,-8.063]]]}],"quays":[],"roses":[],"bridges":[],"objects":[],
+"edges":[{"kind":"kerb","line":[[-34.8714,-8.0634],[-34.8713,-8.0634]]},{"kind":"fence","line":[[-34.8712,-8.0634],[-34.8712,-8.0633]]}]}"#;
+    let content: DetailTile = serde_json::from_slice(SQUARE).unwrap();
+    let without_edges = DetailTile {
+        edges: Vec::new(),
+        ..content.clone()
+    };
+    let height = |tile: &DetailTile| DetailMesh::build(a_tile(), tile, &|_, _| 2.0);
+    let (bare, edged) = (height(&without_edges), height(&content));
+    assert!(!bare.indices.is_empty());
+    assert!(edged.indices.len() > bare.indices.len() + 500);
+}

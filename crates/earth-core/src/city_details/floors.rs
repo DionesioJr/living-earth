@@ -1,6 +1,8 @@
 use glam::DVec2;
 
-use super::builder::{Builder, COBBLES, CONCRETE, Color, PAVERS, SLABS};
+use super::builder::{
+    Builder, COBBLES, CONCRETE, Color, GRAIN, GRASS, PAVERS, PLAIN, PLANKS, RIPPLES, SLABS,
+};
 use super::mesh::Site;
 use super::{Floor, FloorKind};
 
@@ -24,6 +26,19 @@ pub fn lift(kind: FloorKind, order: u8) -> f64 {
                 + STREET_LIFT_BY_CLASS_M * f64::from(order) / HIGHEST_STREET_ORDER
                 + ABOVE_STREET_M
         }
+        FloorKind::Earth => 0.37,
+        FloorKind::Lawn => 0.38,
+        FloorKind::Bed => 0.385,
+        FloorKind::Sand | FloorKind::Water | FloorKind::CourtGrass => 0.40,
+        FloorKind::Rubber | FloorKind::CourtSand => 0.41,
+        FloorKind::Court => 0.42,
+        FloorKind::WalkConcrete
+        | FloorKind::WalkAsphalt
+        | FloorKind::WalkPavers
+        | FloorKind::WalkStone
+        | FloorKind::WalkGravel => 0.445,
+        FloorKind::Paint => 0.455,
+        FloorKind::Deck => 0.50,
     }
 }
 
@@ -34,6 +49,21 @@ fn look(kind: FloorKind) -> (Color, u8, f64) {
         FloorKind::MarcoZero => ([0.45, 0.29, 0.24], SLABS, FINE_M),
         FloorKind::Paver => ([0.30, 0.26, 0.22], PAVERS, FINE_M),
         FloorKind::Sett => ([0.17, 0.16, 0.15], COBBLES, FINE_M),
+        FloorKind::Lawn => ([0.085, 0.165, 0.035], GRASS, COARSE_M),
+        FloorKind::CourtGrass => ([0.07, 0.19, 0.045], GRASS, COARSE_M),
+        FloorKind::Bed => ([0.11, 0.065, 0.035], GRAIN, FINE_M),
+        FloorKind::Earth => ([0.27, 0.17, 0.095], GRAIN, COARSE_M),
+        FloorKind::Sand | FloorKind::CourtSand => ([0.52, 0.43, 0.27], GRAIN, FINE_M),
+        FloorKind::Rubber => ([0.20, 0.09, 0.07], GRAIN, FINE_M),
+        FloorKind::Water => ([0.025, 0.075, 0.06], RIPPLES, FINE_M),
+        FloorKind::Deck => ([0.21, 0.12, 0.055], PLANKS, FINE_M),
+        FloorKind::Court => ([0.27, 0.29, 0.29], GRAIN, FINE_M),
+        FloorKind::Paint => ([0.75, 0.74, 0.69], PLAIN, FINE_M),
+        FloorKind::WalkConcrete => ([0.44, 0.41, 0.35], CONCRETE, FINE_M),
+        FloorKind::WalkAsphalt => ([0.075, 0.077, 0.08], GRAIN, FINE_M),
+        FloorKind::WalkPavers => ([0.38, 0.27, 0.20], PAVERS, FINE_M),
+        FloorKind::WalkStone => ([0.22, 0.21, 0.19], COBBLES, FINE_M),
+        FloorKind::WalkGravel => ([0.46, 0.34, 0.20], GRAIN, FINE_M),
     }
 }
 

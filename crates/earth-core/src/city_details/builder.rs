@@ -9,6 +9,10 @@ pub const COBBLES: u8 = 3;
 pub const PAVERS: u8 = 4;
 pub const LAMP_GLASS: u8 = 5;
 pub const MASONRY: u8 = 6;
+pub const GRAIN: u8 = 7;
+pub const GRASS: u8 = 8;
+pub const RIPPLES: u8 = 9;
+pub const PLANKS: u8 = 10;
 
 pub type Color = [f32; 3];
 

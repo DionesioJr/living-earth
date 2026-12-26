@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from datetime import date
 
 from bridges import build_bridges
+from courts import courts_of
 from floors import build_floors
 from geometry import Projection, area_of, lines_of, polygons_of
 from objects import build_objects
@@ -18,6 +19,8 @@ from quays import build_quays, stairs_of
 from regions import REGIONS, output_path, source_folder
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
+from square_objects import square_objects
+from squares import MARCO_ZERO_CLEARANCE_M, Cover, Squares, edges_of, floors_of, segments_of
 
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
@@ -71,6 +74,42 @@ def roses_of(elements, projection) -> list:
                    "radius_m": round(math.sqrt(area.area / math.pi), 2)}
 
 
+def add_squares(tiles, counts, source, projection, frame, marco) -> tuple[list, list]:
+    answer = json.loads((source / "osm_squares.json").read_text(encoding="utf-8"))
+    elements = answer["elements"]
+    city = json.loads((source / "squares.geojson").read_text(encoding="utf-8"))
+    squares = Squares(city, elements, projection)
+    keep_out = marco.buffer(MARCO_ZERO_CLEARANCE_M)
+    cover = Cover(source / "landcover.geojson", projection)
+    floors, water, paved = floors_of(squares, cover, elements, projection, keep_out, frame)
+    for kind, area in floors:
+        add_floor(tiles, counts, projection, kind, 0, area)
+    paint, court_objects = courts_of(elements, projection, squares)
+    add_floor(tiles, counts, projection, "paint", 0, unary_union(paint).difference(keep_out))
+    for kind, line in edges_of(squares, elements, projection, water, paved, keep_out):
+        for first, second in segments_of(line):
+            ends = [projection.degrees(first), projection.degrees(second)]
+            tiles[tile_of(ends[0])]["edges"].append({"kind": kind, "line": ends})
+            counts[f"{kind}_m"] += math.dist(first, second)
+    counts["squares"] = len(squares.parts)
+    objects = square_objects(squares, elements, source, projection, keep_out, frame)
+    west, south, east, north = squares.area.bounds
+    return objects + court_objects, [*projection.degrees((west, south)), *projection.degrees((east, north))]
+
+
+def add_floor(tiles, counts, projection, kind, order, area) -> None:
+    if area.is_empty:
+        return
+    for tile in tiles_over(area, projection):
+        for polygon in polygons_of(area.intersection(tile_box(tile, projection))):
+            if polygon.area < SMALLEST_AREA_M2 and kind != "paint":
+                continue
+            polygon = polygon.simplify(0.02 if kind == "paint" else 0.15)
+            if polygon.geom_type == "Polygon" and not polygon.is_empty:
+                tiles[tile]["floors"].append({"kind": kind, "order": order, "rings": rings_of(polygon, projection)})
+                counts[kind] += 1
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera os blocos do centro da cidade em detalhe.")
     parser.add_argument("--region", choices=REGIONS, required=True)
@@ -90,20 +129,11 @@ def main() -> None:
     bridges = build_bridges(elements, water, projection)
     decks = unary_union([bridge["outline"] for bridge in bridges])
 
-    tiles = defaultdict(lambda: {"floors": [], "quays": [], "roses": [], "bridges": [], "objects": []})
+    tiles = defaultdict(
+        lambda: {"floors": [], "quays": [], "roses": [], "bridges": [], "objects": [], "edges": []})
     counts = Counter()
     for kind, order, area in floors:
-        area = area.difference(decks.buffer(-0.5))
-        if area.is_empty:
-            continue
-        for tile in tiles_over(area, projection):
-            for polygon in polygons_of(area.intersection(tile_box(tile, projection))):
-                if polygon.area < SMALLEST_AREA_M2:
-                    continue
-                polygon = polygon.simplify(0.15)
-                if polygon.geom_type == "Polygon" and not polygon.is_empty:
-                    tiles[tile]["floors"].append({"kind": kind, "order": order, "rings": rings_of(polygon, projection)})
-                    counts[kind] += 1
+        add_floor(tiles, counts, projection, kind, order, area.difference(decks.buffer(-0.5)))
     quays = build_quays(land, water, paved, frame)
     for quay in quays:
         for line in lines_of(quay.difference(decks)):
@@ -131,11 +161,15 @@ def main() -> None:
     objects = build_objects(elements, source / "lighting.csv", projection, frame)
     objects += stairs_of(elements, quays, water, projection)
     replaced = []
-    for item in objects:
+    centre_count = len(objects)
+    marco = unary_union([area for kind, _, area in floors if kind == "marco_zero"])
+    extra, square_bounds = add_squares(tiles, counts, source, projection, frame, marco)
+    objects += extra
+    for index, item in enumerate(objects):
         item["point"] = projection.degrees(item["point"])
         tiles[tile_of(item["point"])]["objects"].append(item)
         counts[item["kind"]] += 1
-        if item["kind"] in REPLACING:
+        if item["kind"] in REPLACING and index < centre_count:
             replaced.append(item["point"])
     zones = []
     for feature in json.loads((source / "preservation_zones.geojson").read_text(encoding="utf-8"))["features"]:
@@ -158,19 +192,24 @@ def main() -> None:
     metadata = {
         "source": "OpenStreetMap (Overpass API) e Portal de Dados Abertos do Recife",
         "attribution": "© colaboradores do OpenStreetMap. Prefeitura do Recife: Iluminação Pública 2025 e "
-        "Cobertura da Terra e Zonas de Patrimônio Histórico (ODbL)."
+        "Cobertura da Terra, Zonas de Patrimônio Histórico, Parques e Praças, Árvores Tombadas e Academias (ODbL)."
+        " Fonte do Entroncamento desenhada a partir de fotos de Laís Castro (CC BY-SA 2.0), A. Júnior e"
+        " Abdias Jr (CC BY 2.0), no Wikimedia Commons."
         " Rosa dos Ventos adaptada de foto de Portal da Copa/ME e Juniorpetjua (CC BY 3.0 br)",
         "license": "ODbL-1.0",
         "data_timestamp": answer["osm3s"]["timestamp_osm_base"],
         "generated": date.today().isoformat(),
         "level": LEVEL,
         "encoding": "zlib-json",
-        "bounds": bounds,
-        "counts": dict(sorted(counts.items())),
-        "illustrative": ["alturas de pontes, pilares, postes, monumentos e cais", "desenho da Rosa dos Ventos"],
+        "bounds": [min(bounds[0], square_bounds[0]), min(bounds[1], square_bounds[1]),
+                   max(bounds[2], square_bounds[2]), max(bounds[3], square_bounds[3])],
+        "counts": {kind: round(value) for kind, value in sorted(counts.items())},
+        "illustrative": ["alturas de pontes, pilares, postes, monumentos e cais", "desenho da Rosa dos Ventos",
+                         "modelos e tamanhos de brinquedos, aparelhos de ginástica, coretos, grades, traves e baobás",
+                         "marcação das quadras no padrão do esporte"],
     }
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, {dict(sorted(counts.items()))}")
+    print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, {metadata['counts']}")
     print("pontes:", sorted({bridge["name"] for bridge in bridges if bridge["name"]}))
 
 

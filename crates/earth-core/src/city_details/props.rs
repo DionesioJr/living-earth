@@ -1,5 +1,6 @@
 mod monuments;
 mod sign;
+mod squares;
 
 use std::ops::Range;
 
@@ -40,6 +41,19 @@ pub enum PropKind {
     Flagpole,
     RecifeSign,
     WaterStairs,
+    Gate,
+    WasteBin,
+    Gazebo,
+    Bandstand,
+    Playground,
+    Gym,
+    Sculpture,
+    Goal,
+    GoalLarge,
+    Hoop,
+    Net,
+    Baobab,
+    IronFountain,
 }
 
 pub struct PropModel {
@@ -51,7 +65,7 @@ pub struct PropModel {
 }
 
 impl PropKind {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 33] = [
         Self::Lamp,
         Self::Arm,
         Self::Lantern,
@@ -72,6 +86,19 @@ impl PropKind {
         Self::Flagpole,
         Self::RecifeSign,
         Self::WaterStairs,
+        Self::Gate,
+        Self::WasteBin,
+        Self::Gazebo,
+        Self::Bandstand,
+        Self::Playground,
+        Self::Gym,
+        Self::Sculpture,
+        Self::Goal,
+        Self::GoalLarge,
+        Self::Hoop,
+        Self::Net,
+        Self::Baobab,
+        Self::IronFountain,
     ];
 
     pub fn reach_m(self) -> f64 {
@@ -81,6 +108,22 @@ impl PropKind {
             Self::Statue | Self::Bust | Self::Monument | Self::Crab | Self::WaterStairs => 900.0,
             Self::RioBranco | Self::Flagpole | Self::Floodlight | Self::RecifeSign => 1_200.0,
             Self::Obelisk | Self::CrystalColumn => 4_000.0,
+            Self::WasteBin => 200.0,
+            Self::Gate | Self::Playground | Self::Gym | Self::Net => 420.0,
+            Self::Goal | Self::GoalLarge | Self::Hoop | Self::Sculpture | Self::Gazebo => 700.0,
+            Self::Bandstand => 1_200.0,
+            Self::Baobab => 4_000.0,
+            Self::IronFountain => 900.0,
+        }
+    }
+
+    pub fn model_length_m(self) -> Option<f32> {
+        match self {
+            Self::RecifeSign => Some(11.4),
+            Self::Bandstand => Some(8.0),
+            Self::Net => Some(9.0),
+            Self::IronFountain => Some(14.0),
+            _ => None,
         }
     }
 
@@ -287,6 +330,7 @@ pub fn models() -> PropModel {
             add(&mut builder, &|builder| {
                 street_furniture(builder, *kind);
                 monuments::draw(builder, *kind);
+                squares::draw(builder, *kind);
                 if *kind == PropKind::RecifeSign {
                     sign::draw(builder);
                 }

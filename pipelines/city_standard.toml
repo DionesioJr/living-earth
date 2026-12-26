@@ -79,7 +79,7 @@ steps = ["landmarks/download.py", "landmarks/build.py", "landmarks/verify.py"]
 
 [[subject]]
 folder = "city_details"
-name = "Centro em detalhe: praças, calçamento, pontes, cais, mobiliário e monumentos"
+name = "Centro e praças em detalhe: pisos, meios-fios, calçamento, pontes, cais, quadras, mobiliário e monumentos"
 applies_to = "every city"
 steps = ["city_details/download.py", "city_details/build.py", "city_details/verify.py"]
 metadata_has = ["counts"]

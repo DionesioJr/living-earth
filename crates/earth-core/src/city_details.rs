@@ -1,5 +1,6 @@
 mod bridges;
 mod builder;
+mod edges;
 mod floors;
 mod mesh;
 mod props;
@@ -28,6 +29,22 @@ pub enum FloorKind {
     MarcoZero,
     Paver,
     Sett,
+    Lawn,
+    Bed,
+    Earth,
+    Sand,
+    Rubber,
+    Water,
+    Deck,
+    Court,
+    CourtSand,
+    CourtGrass,
+    Paint,
+    WalkConcrete,
+    WalkAsphalt,
+    WalkPavers,
+    WalkStone,
+    WalkGravel,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -36,6 +53,21 @@ pub struct Floor {
     #[serde(default)]
     pub order: u8,
     pub rings: Vec<Vec<LongitudeLatitude>>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum EdgeKind {
+    Kerb,
+    Rim,
+    Fence,
+    Wall,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Edge {
+    pub kind: EdgeKind,
+    pub line: [LongitudeLatitude; 2],
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -87,6 +119,8 @@ pub struct DetailTile {
     pub roses: Vec<Rose>,
     pub bridges: Vec<Bridge>,
     pub objects: Vec<DetailObject>,
+    #[serde(default)]
+    pub edges: Vec<Edge>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -147,6 +181,7 @@ impl CityDetailsStore {
                 merged.roses.extend(found.roses);
                 merged.bridges.extend(found.bridges);
                 merged.objects.extend(found.objects);
+                merged.edges.extend(found.edges);
             }
         }
         Ok(merged)

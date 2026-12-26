@@ -5,7 +5,6 @@ use glam::{DVec3, Vec3, Vec4};
 use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_layout};
 use crate::renderer::Gpu;
 
-const SIGN_LENGTH_M: f32 = 11.4;
 const POOL_REACH_M: f64 = 380.0;
 const POOL_HEIGHT_M: f32 = 0.06;
 
@@ -183,12 +182,19 @@ impl CityDetailsLayer {
         let instance = |placement: &DetailPlacement| {
             let [x, y, z] = placement.position;
             let place = Vec4::new(x, y, z, placement.ground);
-            let stretch = if placement.kind == PropKind::RecifeSign && placement.stretch > 0.0 {
-                placement.stretch / SIGN_LENGTH_M
-            } else {
-                1.0
-            };
-            block.instance(eye, place, placement.heading, Vec3::new(stretch, 1.0, 0.0))
+            let stretch = placement
+                .kind
+                .model_length_m()
+                .filter(|_| placement.stretch > 0.0)
+                .map_or(1.0, |length| placement.stretch / length);
+            let is_round = matches!(placement.kind, PropKind::Bandstand | PropKind::IronFountain);
+            let depth = if is_round { stretch } else { 1.0 };
+            block.instance(
+                eye,
+                place,
+                placement.heading,
+                Vec3::new(stretch, depth, 0.0),
+            )
         };
         for (kind, range) in PropKind::ALL.iter().zip(&self.ranges) {
             batches.add(
