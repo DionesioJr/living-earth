@@ -12,11 +12,41 @@ pub(super) const PORCH: u8 = 9;
 pub(super) const BARS: u8 = 10;
 pub(super) const GLASS: u8 = 11;
 pub(super) const JOINERY: u8 = 12;
+pub(super) const AIR_UNIT: u8 = 13;
+pub(super) const FOLIAGE: u8 = 14;
+pub(super) const CLOTH: u8 = 15;
+pub(super) const LAMP: u8 = 16;
+pub(super) const MEMBRANE: u8 = 17;
+pub(super) const SOLAR: u8 = 18;
+pub(super) const SMOOTH: u8 = 19;
+pub(super) const TILES: u8 = 20;
+
+pub(super) fn linear(channels: [u8; 3]) -> [f32; 3] {
+    channels.map(|channel| {
+        let value = f32::from(channel) / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    })
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Paint {
     Linear([f32; 3]),
     Wall(f32),
+}
+
+impl Paint {
+    pub(super) fn scaled(self, share: f32) -> Self {
+        match self {
+            Self::Linear(color) => Self::Linear(
+                color.map(|channel| (channel * share + 0.012 * (share - 1.0).max(0.0)).min(1.0)),
+            ),
+            Self::Wall(wall) => Self::Wall((wall * share).min(1.0)),
+        }
+    }
 }
 
 pub(super) const WHITE: Paint = Paint::Linear([0.78, 0.77, 0.72]);
@@ -72,6 +102,7 @@ pub(super) struct Solid {
 pub(super) struct Plan {
     pub openings: Vec<Opening>,
     pub solids: Vec<Solid>,
+    pub is_close: bool,
     area: [f32; 4],
 }
 
@@ -197,19 +228,35 @@ impl Plan {
             hole: Some([opening.u[0], opening.u[1], opening.v[0], opening.v[1]]),
         };
         self.solid(raised([middle - 0.02, middle + 0.02], [v0, top], 0.04));
+        let lighter = paint.scaled(1.45);
         for [left, right] in [[u0, middle], [middle, u1]] {
             let u = [left + 0.09, right - 0.09];
             if is_slatted {
                 let mut at = v0 + 0.12;
                 while at + 0.07 < top - 0.08 {
-                    self.solid(raised(u, [at, at + 0.065], 0.022));
+                    self.solid(Solid {
+                        paint: lighter,
+                        ..raised(u, [at, at + 0.065], 0.03)
+                    });
                     at += 0.12;
                 }
                 continue;
             }
             for [low, high] in [[0.08, 0.34], [0.4, 0.94]] {
                 let height = top - v0;
-                self.solid(raised(u, [v0 + height * low, v0 + height * high], 0.028));
+                let v = [v0 + height * low, v0 + height * high];
+                self.solid(Solid {
+                    paint: paint.scaled(0.4),
+                    ..raised(u, v, 0.012)
+                });
+                self.solid(Solid {
+                    paint: lighter,
+                    ..raised(
+                        [u[0] + 0.035, u[1] - 0.035],
+                        [v[0] + 0.035, v[1] - 0.035],
+                        0.04,
+                    )
+                });
             }
         }
     }
@@ -218,7 +265,7 @@ impl Plan {
         let ([u0, u1], [v0, v1]) = (opening.u, opening.v);
         let height = v1 - v0;
         let draw = chance(key, 201);
-        if draw < 0.18 {
+        if draw < 0.3 {
             let drop = height * (0.15 + 0.7 * chance(key, 202));
             self.solid(Solid {
                 u: [u0 - 0.02, u1 + 0.02],

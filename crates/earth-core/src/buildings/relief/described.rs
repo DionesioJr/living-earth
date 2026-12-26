@@ -1,6 +1,6 @@
 use super::super::style::{Balcony, Fill, Opening as Kind, WindowCrown};
 use super::super::{FacadeStyle, StyleBook};
-use super::plan::{Head, JOINERY, Opening, Paint, Plan, STONE, TRIM};
+use super::plan::{Head, JOINERY, Opening, Paint, Plan, STONE, TRIM, linear};
 use super::walls::ReliefWall;
 
 pub(super) fn lay_out(plan: &mut Plan, wall: &ReliefWall, styles: &StyleBook) {
@@ -187,12 +187,5 @@ fn plinth(plan: &mut Plan, style: &FacadeStyle, wall: &ReliefWall) {
 }
 
 fn paint(channels: [u8; 3]) -> Paint {
-    Paint::Linear(channels.map(|channel| {
-        let value = f32::from(channel) / 255.0;
-        if value <= 0.04045 {
-            value / 12.92
-        } else {
-            ((value + 0.055) / 1.055).powf(2.4)
-        }
-    }))
+    Paint::Linear(linear(channels))
 }

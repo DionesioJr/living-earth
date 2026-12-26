@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use glam::{DVec3, Vec3};
 
+use super::plan::{AIR_UNIT, SOLAR, TILES};
+use super::surfaces::Covering;
 use super::walls::chance;
 use super::*;
 use crate::buildings::{Building, BuildingDetail, BuildingMesh, StyleBook};
@@ -155,4 +157,67 @@ fn the_same_buildings_always_give_the_same_depth() {
     assert_eq!(first.indices, second.indices);
     assert_eq!(first.vertices.len(), second.vertices.len());
     assert!((0.0..=1.0).contains(&chance(7, 9)));
+}
+
+#[test]
+fn flat_roofs_are_found_with_their_building_and_get_equipment() {
+    let (_, set) = walls();
+    assert!(set.roofs.iter().any(|roof| roof.covering == Covering::Flat));
+    let tower = set
+        .roofs
+        .iter()
+        .filter_map(|roof| roof.owner)
+        .any(|owner| owner.height_m > 40.0);
+    assert!(tower);
+    let limits = wide();
+    let top = ReliefMesh::rooftops(&[walls().1], street(), limits);
+    assert!(top.walls > 0 && !top.indices.is_empty());
+    assert!(
+        top.vertices
+            .iter()
+            .any(|vertex| vertex.normal[3] == SOLAR as i8 || vertex.normal[3] == AIR_UNIT as i8)
+    );
+    let again = ReliefMesh::rooftops(&[walls().1], street(), limits);
+    assert_eq!(top.vertices.len(), again.vertices.len());
+    let tight = ReliefMesh::rooftops(
+        &[walls().1],
+        street(),
+        ReliefLimits {
+            triangles: 300,
+            ..limits
+        },
+    );
+    assert!(tight.triangles() <= 300);
+}
+
+#[test]
+fn the_probe_holds_the_neighbours_around_the_camera() {
+    let probe = Probe::around(&[walls().1], street());
+    assert_eq!(probe.texels.len(), PROBE_CELLS * PROBE_CELLS);
+    let filled = probe.texels.iter().filter(|texel| texel[3] > 0).count();
+    assert!(filled > 100, "{filled}");
+    assert!(probe.east.dot(probe.north).abs() < 1.0e-5);
+}
+
+#[test]
+fn pitched_clay_roofs_get_an_eave_and_a_gutter() {
+    let houses: Vec<Building> = (0..30)
+        .map(|index| block(index, "house", 3.6, f64::from(index) * 20.0))
+        .collect();
+    let mesh = BuildingMesh::build(
+        TileId::containing(14, LATITUDE, LONGITUDE),
+        &houses,
+        BuildingDetail::FULL,
+        &StyleBook::default(),
+        |_, _| 0.0,
+    );
+    let set = Arc::new(WallSet::of(&mesh));
+    assert!(set.roofs.iter().any(|roof| roof.covering == Covering::Clay));
+    let built = ReliefMesh::build(&[set], &StyleBook::default(), street(), wide());
+    let tiles = built
+        .vertices
+        .iter()
+        .filter(|vertex| vertex.normal[3] == TILES as i8)
+        .count();
+    assert!(tiles > 0);
 }

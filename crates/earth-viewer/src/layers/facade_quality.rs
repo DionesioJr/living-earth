@@ -2,8 +2,11 @@ use earth_core::buildings::ReliefLimits;
 
 const RELIEF_M: f64 = 450.0;
 const GEOMETRY_M: f64 = 110.0;
-const TRIANGLES: f64 = 400_000.0;
-const MOST_TRIANGLES: usize = 750_000;
+const TRIANGLES: f64 = 640_000.0;
+const MOST_TRIANGLES: usize = 1_000_000;
+const ROOF_M: f64 = 420.0;
+const ROOF_TRIANGLES: f64 = 220_000.0;
+const MOST_ROOF_TRIANGLES: usize = 360_000;
 const SIMPLEST_REACH: f64 = 0.5;
 const BALANCED_REACH: f64 = 1.0;
 
@@ -55,6 +58,13 @@ impl FacadeQuality {
             FacadeLevel::Complete
         };
         Self::of(level, reach)
+    }
+
+    pub fn roof_limits(&self, reach: f64) -> Option<ReliefLimits> {
+        (self.level != FacadeLevel::Simple).then_some(ReliefLimits {
+            reach_m: ROOF_M * reach,
+            triangles: ((ROOF_TRIANGLES * reach) as usize).min(MOST_ROOF_TRIANGLES),
+        })
     }
 
     pub fn geometry_limits(&self) -> Option<ReliefLimits> {

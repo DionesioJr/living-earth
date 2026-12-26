@@ -1,6 +1,7 @@
+use super::balcony::air_unit;
 use super::plan::{
-    ALUMINIUM, BARS, CONCRETE, DARK, JOINERY, METAL, Opening, PAINTED, Paint, Plan, STONE, Solid,
-    TIMBER, WHITE, WOOD,
+    ALUMINIUM, BARS, CONCRETE, DARK, JOINERY, LAMP, METAL, Opening, PAINTED, Paint, Plan, STONE,
+    Solid, TIMBER, WHITE, WOOD,
 };
 use super::walls::{ReliefWall, chance, hashed};
 
@@ -105,9 +106,21 @@ fn front(plan: &mut Plan, house: &House, is_shop: bool) {
                 && column == (door_column + 1) % columns
                 && chance(id, 52) > 0.45;
             if is_door {
-                door(plan, [middle - 0.46, middle + 0.46], 2.15, trim);
+                door(
+                    plan,
+                    [middle - 0.46, middle + 0.46],
+                    2.15,
+                    trim,
+                    door_paint(id),
+                );
             } else if is_garage {
-                door(plan, [left + 0.1, left + cell - 0.1], 2.3, trim);
+                door(
+                    plan,
+                    [left + 0.1, left + cell - 0.1],
+                    2.3,
+                    trim,
+                    door_paint(id),
+                );
             } else if house.length > 1.9 {
                 let half = (cell * 0.33).min(0.62);
                 let top = base + 2.2_f32.min(storey - 0.35);
@@ -138,6 +151,9 @@ fn front(plan: &mut Plan, house: &House, is_shop: bool) {
                 } else {
                     let key = hashed(id ^ hashed(column * 977 + level + 3));
                     plan.dress(&window, key, trim);
+                    if plan.is_close && !is_ground && chance(key, 244) < 0.25 {
+                        air_unit(plan, middle - 0.4, base + 0.3, 0.0);
+                    }
                 }
             }
         }
@@ -169,14 +185,39 @@ fn front(plan: &mut Plan, house: &House, is_shop: bool) {
     }
 }
 
-fn door(plan: &mut Plan, u: [f32; 2], top: f32, trim: Paint) {
+fn door_paint(id: u32) -> Paint {
+    const PAINTS: [[f32; 3]; 4] = [
+        [0.05, 0.12, 0.2],
+        [0.2, 0.06, 0.03],
+        [0.06, 0.16, 0.09],
+        [0.36, 0.35, 0.32],
+    ];
+    if chance(id, 55) > 0.5 {
+        TIMBER
+    } else {
+        Paint::Linear(PAINTS[(chance(id, 54) * 3.99) as usize])
+    }
+}
+
+fn door(plan: &mut Plan, u: [f32; 2], top: f32, trim: Paint, door_paint: Paint) {
     let mut leaf = Opening::new(u, [0.02, top], 0.14);
     leaf.reveal = trim;
     leaf.back = JOINERY;
+    leaf.paint = door_paint;
     if !plan.open(leaf) {
         return;
     }
     plan.frame(&leaf, 0.05, trim);
+    plan.leaves(&leaf, top - 0.08, false, door_paint);
+    plan.solid(Solid {
+        u: [u[1] + 0.16, u[1] + 0.28],
+        v: [top - 0.2, top + 0.02],
+        out: [0.0, 0.1],
+        element: LAMP,
+        paint: WHITE,
+        casts: false,
+        hole: None,
+    });
     plan.ledge([u[0] - 0.1, u[1] + 0.1], [-0.2, 0.02], 0.3, CONCRETE);
     plan.ledge(
         [u[0] - 0.2, u[1] + 0.2],
@@ -302,6 +343,9 @@ fn openings(plan: &mut Plan, house: &House, share: f32) {
                 0.07,
                 CONCRETE,
             );
+            if plan.is_close && chance(house.wall.id, (column + 64) * 37 + level + 245) < 0.18 {
+                air_unit(plan, middle - 0.4, base + 0.55, 0.0);
+            }
         }
     }
 }

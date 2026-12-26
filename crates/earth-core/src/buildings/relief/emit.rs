@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
 
-use super::plan::{Head, Opening, Paint, Plan, Solid};
+use super::plan::{Head, Opening, Paint, Plan, Solid, TILES};
 use super::walls::ReliefWall;
 
 const WALL: u8 = 0;
@@ -28,6 +28,7 @@ pub(super) struct Emitter {
     pub vertices: Vec<ReliefVertex>,
     pub indices: Vec<u32>,
     pub casting: Vec<u32>,
+    pub smallest_m: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -36,6 +37,49 @@ struct Surface {
     paint: Paint,
     hole: [f32; 4],
     casts: bool,
+    thickness_m: f32,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Look {
+    element: u8,
+    paint: Paint,
+    casts: bool,
+    thickness_m: f32,
+    frame: [f32; 2],
+}
+
+impl Look {
+    pub(super) fn new(element: u8, paint: Paint) -> Self {
+        Self {
+            element,
+            paint,
+            casts: false,
+            thickness_m: 0.0,
+            frame: [0.0; 2],
+        }
+    }
+
+    pub(super) fn casting(self) -> Self {
+        Self {
+            casts: true,
+            ..self
+        }
+    }
+
+    pub(super) fn sized(self, thickness_m: f32) -> Self {
+        Self {
+            thickness_m,
+            ..self
+        }
+    }
+
+    pub(super) fn framed(self, width: f32, height: f32) -> Self {
+        Self {
+            frame: [width, height],
+            ..self
+        }
+    }
 }
 
 struct Frame<'a> {
@@ -67,6 +111,10 @@ fn packed_paint(paint: Paint) -> [u8; 4] {
 fn packed_normal(normal: Vec3, extra: u8) -> [i8; 4] {
     let [x, y, z] = normal.to_array().map(|value| (value * 127.0).round() as i8);
     [x, y, z, extra as i8]
+}
+
+fn thickness_byte(metres: f32) -> u8 {
+    (metres * 100.0).round().clamp(0.0, 127.0) as u8
 }
 
 fn head_points(opening: &Opening) -> Vec<Vec2> {
@@ -122,6 +170,10 @@ impl Emitter {
             wall.id,
         ];
         let mut corners = [Vec3::ZERO; 3];
+        let plane = [packed_normal(
+            wall.normal,
+            thickness_byte(surface.thickness_m),
+        )];
         for (index, spot) in spots.iter().enumerate() {
             let position = wall.point(spot.at.x, spot.at.y, spot.depth) + frame.offset;
             if index < 3 {
@@ -130,7 +182,7 @@ impl Emitter {
             self.vertices.push(ReliefVertex {
                 position: position.to_array(),
                 normal: packed_normal(outward, surface.element),
-                plane: packed_normal(wall.normal, 0),
+                plane: plane[0],
                 at: spot.at.to_array(),
                 depth: spot.depth,
                 hole: surface.hole,
@@ -139,20 +191,86 @@ impl Emitter {
                 paint: packed_paint(surface.paint),
             });
         }
+        self.stitch(first, spots.len() as u32, corners, outward, surface.casts);
+    }
+
+    fn stitch(&mut self, first: u32, count: u32, corners: [Vec3; 3], outward: Vec3, casts: bool) {
         let turn = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
         let is_reversed = turn.dot(outward) < 0.0;
-        let indices = if surface.casts {
+        let indices = if casts {
             &mut self.casting
         } else {
             &mut self.indices
         };
-        for index in 1..spots.len() as u32 - 1 {
+        for index in 1..count - 1 {
             let order = if is_reversed {
                 [0, index + 1, index]
             } else {
                 [0, index, index + 1]
             };
             indices.extend(order.map(|corner| first + corner));
+        }
+    }
+
+    fn loose(&mut self, points: &[Vec3], at: &[Vec2], outward: Vec3, look: &Look) {
+        let first = self.vertices.len() as u32;
+        let [width, height] = look.frame;
+        for (position, at) in points.iter().zip(at) {
+            self.vertices.push(ReliefVertex {
+                position: position.to_array(),
+                normal: packed_normal(outward, look.element),
+                plane: packed_normal(outward, thickness_byte(look.thickness_m)),
+                at: at.to_array(),
+                depth: 0.0,
+                hole: [0.0, width, 0.0, height],
+                facade: [0, 30, 0, 0],
+                color: [0; 4],
+                paint: packed_paint(look.paint),
+            });
+        }
+        let corners = [points[0], points[1], points[2]];
+        self.stitch(first, points.len() as u32, corners, outward, look.casts);
+    }
+
+    pub(super) fn triangle(
+        &mut self,
+        points: [Vec3; 3],
+        at: [Vec2; 3],
+        outward: Vec3,
+        look: &Look,
+    ) {
+        self.loose(&points, &at, outward, look);
+    }
+
+    pub(super) fn quad(&mut self, points: [Vec3; 4], outward: Vec3, look: &Look) {
+        let width = points[0].distance(points[1]);
+        let height = points[1].distance(points[2]);
+        let at = if look.element == TILES || look.frame[0] <= 0.0 {
+            [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]]
+        } else {
+            let [wide, high] = look.frame;
+            [[0.0, 0.0], [wide, 0.0], [wide, high], [0.0, high]]
+        };
+        self.loose(&points, &at.map(Vec2::from_array), outward, look);
+    }
+
+    pub(super) fn block(&mut self, centre: Vec3, [a, b, c]: [Vec3; 3], look: &Look) {
+        for (normal, side, rise) in [
+            (a, b, c),
+            (-a, -b, c),
+            (b, -a, c),
+            (-b, a, c),
+            (c, a, b),
+            (-c, -a, b),
+        ] {
+            let face = centre + normal;
+            let points = [
+                face - side - rise,
+                face + side - rise,
+                face + side + rise,
+                face - side + rise,
+            ];
+            self.quad(points, normal.normalize_or_zero(), look);
         }
     }
 
@@ -176,6 +294,7 @@ impl Emitter {
             paint: Paint::Wall(1.0),
             hole: NO_HOLE,
             casts: false,
+            thickness_m: 0.0,
         };
         if wall.is_gable {
             let [apex_along, apex] = wall.tops;
@@ -191,7 +310,12 @@ impl Emitter {
         for opening in &plan.openings {
             self.opening(&frame, opening);
         }
-        for solid in &plan.solids {
+        let smallest = self.smallest_m;
+        for solid in plan
+            .solids
+            .iter()
+            .filter(|solid| (solid.u[1] - solid.u[0]).min(solid.v[1] - solid.v[0]) >= smallest)
+        {
             self.solid(&frame, solid);
         }
     }
@@ -251,6 +375,7 @@ impl Emitter {
             paint: opening.paint,
             hole,
             casts: false,
+            thickness_m: 0.0,
         };
         let spots: Vec<Spot> = outline
             .iter()
@@ -262,6 +387,7 @@ impl Emitter {
             paint: opening.reveal,
             hole,
             casts: false,
+            thickness_m: 0.0,
         };
         let centre = Vec2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
         for index in 0..outline.len() {
@@ -286,6 +412,7 @@ impl Emitter {
                 paint: Paint::Wall(1.0),
                 hole: NO_HOLE,
                 casts: false,
+                thickness_m: 0.0,
             };
             let half = head.len() / 2;
             for index in 0..head.len() - 1 {
@@ -316,6 +443,7 @@ impl Emitter {
             paint: solid.paint,
             hole: solid.hole.unwrap_or(NO_HOLE),
             casts: solid.casts,
+            thickness_m: (u1 - u0).min(v1 - v0),
         };
         let along = frame.wall.along_axis;
         let up = frame.wall.up;

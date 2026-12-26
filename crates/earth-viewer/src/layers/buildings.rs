@@ -95,11 +95,32 @@ impl BuildingLayer {
         } else {
             concat!(
                 include_str!("../shaders/facades.wgsl"),
+                include_str!("../shaders/facade_dressing.wgsl"),
                 include_str!("../shaders/facades_historic.wgsl"),
                 include_str!("../shaders/facades_house.wgsl"),
                 include_str!("../shaders/facade_surface.wgsl"),
+                include_str!("../shaders/facade_glass.wgsl"),
+                include_str!("../shaders/facade_details.wgsl"),
                 include_str!("../shaders/facade_relief.wgsl")
             )
+        };
+        macro_rules! painted {
+            ($glass:literal) => {
+                concat!(
+                    include_str!("../shaders/facades.wgsl"),
+                    include_str!("../shaders/facade_dressing.wgsl"),
+                    include_str!("../shaders/facades_historic.wgsl"),
+                    include_str!("../shaders/facades_house.wgsl"),
+                    include_str!("../shaders/facade_surface.wgsl"),
+                    include_str!($glass),
+                    include_str!("../shaders/buildings.wgsl")
+                )
+            };
+        }
+        let painted_source = if factory.casts {
+            painted!("../shaders/facade_glass_shadow.wgsl")
+        } else {
+            painted!("../shaders/facade_glass.wgsl")
         };
         let near_pipeline = factory.build_with(
             PipelineSpec {
@@ -124,13 +145,7 @@ impl BuildingLayer {
             casts: factory.casts,
             pipeline: factory.build_with(
                 PipelineSpec {
-                    source: concat!(
-                        include_str!("../shaders/facades.wgsl"),
-                        include_str!("../shaders/facades_historic.wgsl"),
-                        include_str!("../shaders/facades_house.wgsl"),
-                        include_str!("../shaders/facade_surface.wgsl"),
-                        include_str!("../shaders/buildings.wgsl")
-                    ),
+                    source: painted_source,
                     uses_tiles: false,
                     buffers: &[
                         Some(vertex_layout::<BuildingVertex>(&vertex_attributes)),
@@ -172,7 +187,7 @@ impl BuildingLayer {
             })
             .collect();
         let near = view.near;
-        self.facades.prepare(gpu, view);
+        self.facades.prepare(gpu, eye, view);
         pass.set_bind_group(1, &self.facades.group, &[]);
         if let Some(near) = near {
             self.draw_near(gpu, pass, eye, near);
@@ -191,21 +206,27 @@ impl BuildingLayer {
     }
 
     fn draw_near(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass, eye: DVec3, near: NearView<'_>) {
-        let Some(vertices) = &near.mesh.vertices else {
-            return;
-        };
-        let instance = NearInstance {
-            offset: (near.mesh.origin - eye).as_vec3(),
-            up: near.mesh.origin.normalize().as_vec3(),
-            reach: near.reach_m,
-        };
         pass.set_pipeline(&self.near_pipeline);
-        pass.set_vertex_buffer(0, vertices.slice(..));
-        pass.set_vertex_buffer(1, gpu.vertex_buffer(&[instance]).slice(..));
-        let inner = near.mesh.indices.as_ref().filter(|_| !self.casts);
-        for (indices, count) in inner.into_iter().chain(&near.mesh.casting) {
-            pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..*count, 0, 0..1);
+        let parts = [
+            (&near.mesh.relief, near.reach_m),
+            (&near.mesh.roofs, near.roof_reach_m),
+        ];
+        for (geometry, reach) in parts {
+            let Some(geometry) = geometry.as_ref().filter(|_| reach > 0.0) else {
+                continue;
+            };
+            let instance = NearInstance {
+                offset: (near.mesh.origin - eye).as_vec3(),
+                up: near.mesh.origin.normalize().as_vec3(),
+                reach,
+            };
+            pass.set_vertex_buffer(0, geometry.vertices.slice(..));
+            pass.set_vertex_buffer(1, gpu.vertex_buffer(&[instance]).slice(..));
+            let inner = geometry.indices.as_ref().filter(|_| !self.casts);
+            for (indices, count) in inner.into_iter().chain(&geometry.casting) {
+                pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..*count, 0, 0..1);
+            }
         }
     }
 }

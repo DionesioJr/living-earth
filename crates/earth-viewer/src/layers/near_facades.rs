@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
-use earth_core::buildings::{ReliefLimits, ReliefMesh, StyleBook, WallSet};
+use earth_core::buildings::{Probe, ReliefLimits, ReliefMesh, StyleBook, WallSet};
 use glam::DVec3;
 
 use super::buildings::BuildingBlock;
@@ -13,12 +13,18 @@ use crate::tile_stream::casters::Casters;
 pub const MARGIN_M: f64 = 30.0;
 const SHORTEST_REACH_M: f64 = 8.0;
 
-pub struct NearMesh {
-    pub vertices: Option<wgpu::Buffer>,
+pub struct Geometry {
+    pub vertices: wgpu::Buffer,
     pub indices: Option<(wgpu::Buffer, u32)>,
     pub casting: Option<(wgpu::Buffer, u32)>,
-    pub origin: DVec3,
     reach_m: f64,
+}
+
+pub struct NearMesh {
+    pub relief: Option<Geometry>,
+    pub roofs: Option<Geometry>,
+    pub probe: Probe,
+    pub origin: DVec3,
     pub blocks: BTreeSet<u64>,
     pub generation: u64,
 }
@@ -27,6 +33,27 @@ pub struct NearMesh {
 pub struct NearView<'a> {
     pub mesh: &'a NearMesh,
     pub reach_m: f32,
+    pub roof_reach_m: f32,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct NearLimits {
+    pub relief: Option<(f64, usize)>,
+    pub roofs: Option<(f64, usize)>,
+}
+
+impl NearLimits {
+    pub fn new(relief: Option<ReliefLimits>, roofs: Option<ReliefLimits>) -> Self {
+        let pair = |limits: ReliefLimits| (limits.reach_m, limits.triangles);
+        Self {
+            relief: relief.map(pair),
+            roofs: roofs.map(pair),
+        }
+    }
+
+    fn any(self) -> bool {
+        self.relief.is_some() || self.roofs.is_some()
+    }
 }
 
 struct Job {
@@ -34,38 +61,52 @@ struct Job {
     sets: Vec<Arc<WallSet>>,
     blocks: BTreeSet<u64>,
     eye: DVec3,
-    limits: ReliefLimits,
+    limits: NearLimits,
     generation: u64,
 }
 
 pub struct NearFacades {
     jobs: Sender<Job>,
-    built: Receiver<(NearMesh, ReliefLimits)>,
-    current: Option<(NearMesh, ReliefLimits)>,
-    limits: Option<ReliefLimits>,
+    built: Receiver<(NearMesh, NearLimits)>,
+    current: Option<(NearMesh, NearLimits)>,
+    limits: NearLimits,
     is_busy: bool,
     is_stale: bool,
     generation: u64,
 }
 
-fn same(a: ReliefLimits, b: ReliefLimits) -> bool {
-    a.reach_m == b.reach_m && a.triangles == b.triangles
-}
-
-fn build(job: Job, styles: &StyleBook) -> (NearMesh, ReliefLimits) {
-    let limits = ReliefLimits {
-        reach_m: job.limits.reach_m + MARGIN_M,
-        ..job.limits
-    };
-    let mesh = ReliefMesh::build(&job.sets, styles, job.eye, limits);
+fn upload(gpu: &Gpu, mesh: &ReliefMesh) -> Option<Geometry> {
     let indices =
-        |list: &[u32]| (!list.is_empty()).then(|| (job.gpu.index_buffer(list), list.len() as u32));
-    let near = NearMesh {
-        vertices: (!mesh.vertices.is_empty()).then(|| job.gpu.vertex_buffer(&mesh.vertices)),
+        |list: &[u32]| (!list.is_empty()).then(|| (gpu.index_buffer(list), list.len() as u32));
+    (!mesh.vertices.is_empty()).then(|| Geometry {
+        vertices: gpu.vertex_buffer(&mesh.vertices),
         indices: indices(&mesh.indices),
         casting: indices(&mesh.casting_indices),
-        origin: mesh.origin,
         reach_m: mesh.reach_m,
+    })
+}
+
+fn build(job: Job, styles: &StyleBook) -> (NearMesh, NearLimits) {
+    let widened = |(reach_m, triangles): (f64, usize)| ReliefLimits {
+        reach_m: reach_m + MARGIN_M,
+        triangles,
+    };
+    let relief = job.limits.relief.map(widened).and_then(|limits| {
+        upload(
+            &job.gpu,
+            &ReliefMesh::build(&job.sets, styles, job.eye, limits),
+        )
+    });
+    let roofs = job
+        .limits
+        .roofs
+        .map(widened)
+        .and_then(|limits| upload(&job.gpu, &ReliefMesh::rooftops(&job.sets, job.eye, limits)));
+    let near = NearMesh {
+        relief,
+        roofs,
+        probe: Probe::around(&job.sets, job.eye),
+        origin: job.eye,
         blocks: job.blocks,
         generation: job.generation,
     };
@@ -87,7 +128,7 @@ impl NearFacades {
             jobs,
             built,
             current: None,
-            limits: None,
+            limits: NearLimits::default(),
             is_busy: false,
             is_stale: false,
             generation: 0,
@@ -99,18 +140,18 @@ impl NearFacades {
         gpu: &Gpu,
         eye: DVec3,
         nearby: Casters<'_, BuildingBlock>,
-        limits: Option<ReliefLimits>,
+        limits: NearLimits,
     ) {
         if let Ok(built) = self.built.try_recv() {
             self.current = Some(built);
             self.is_busy = false;
         }
         self.limits = limits;
-        let Some(limits) = limits else {
+        if !limits.any() {
             self.current = None;
             self.is_stale = false;
             return;
-        };
+        }
         let found: Vec<(u64, Arc<WallSet>)> = nearby
             .blocks
             .iter()
@@ -119,7 +160,7 @@ impl NearFacades {
         let blocks: BTreeSet<u64> = found.iter().map(|(id, _)| *id).collect();
         self.is_stale = self.current.as_ref().is_none_or(|(mesh, built_with)| {
             mesh.blocks != blocks
-                || !same(*built_with, limits)
+                || *built_with != limits
                 || eye.distance(mesh.origin) > MARGIN_M / 2.0
         });
         if !self.is_stale || self.is_busy {
@@ -138,16 +179,29 @@ impl NearFacades {
     }
 
     pub fn pending(&self) -> usize {
-        usize::from(self.limits.is_some() && (self.is_busy || self.is_stale))
+        usize::from(self.limits.any() && (self.is_busy || self.is_stale))
     }
 
     pub fn view(&self, eye: DVec3) -> Option<NearView<'_>> {
-        let limits = self.limits?;
         let (mesh, _) = self.current.as_ref()?;
-        let reach = (mesh.reach_m - eye.distance(mesh.origin)).min(limits.reach_m);
-        (reach >= SHORTEST_REACH_M).then_some(NearView {
+        let moved = eye.distance(mesh.origin);
+        let reach = |geometry: &Option<Geometry>, limit: Option<(f64, usize)>| {
+            let reach = geometry
+                .as_ref()
+                .zip(limit)
+                .map_or(0.0, |(geometry, (most, _))| {
+                    (geometry.reach_m - moved).min(most)
+                });
+            if reach >= SHORTEST_REACH_M {
+                reach as f32
+            } else {
+                0.0
+            }
+        };
+        self.limits.any().then(|| NearView {
             mesh,
-            reach_m: reach as f32,
+            reach_m: reach(&mesh.relief, self.limits.relief),
+            roof_reach_m: reach(&mesh.roofs, self.limits.roofs),
         })
     }
 }

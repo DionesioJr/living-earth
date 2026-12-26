@@ -40,6 +40,7 @@ struct ReliefOutput {
     @location(9) @interpolate(flat) paint: vec4<f32>,
     @location(10) @interpolate(flat) element: u32,
     @location(11) @interpolate(flat) reach: f32,
+    @location(12) @interpolate(flat) thickness: f32,
 }
 
 fn decoded(encoded: vec3<f32>) -> vec3<f32> {
@@ -65,6 +66,7 @@ fn vertex_main(input: ReliefInput) -> ReliefOutput {
     output.paint = input.paint;
     output.element = u32(round(input.normal.w * 127.0));
     output.reach = input.reach;
+    output.thickness = input.plane.w * 127.0;
     return output;
 }
 
@@ -119,11 +121,19 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     var surface = painted_surface(wall);
     var shaded = wall;
     var is_solid = false;
+    if element >= AIR_UNIT_ELEMENT {
+        let detail = Detail(element, input.at, input.hole, paint, normal, up, view, input.view_position, surface_footprint);
+        let found = detail_color(detail);
+        if beyond {
+            discard;
+        }
+        return vec4<f32>(with_haze(found.rgb, distance), found.a * thin_coverage(input.thickness, distance));
+    }
     switch element {
         case PLAIN_ELEMENT, PAINTED_ELEMENT: {
             is_solid = true;
             if element == PAINTED_ELEMENT && input.depth > 0.001 {
-                surface.reflectivity = max(surface.reflectivity, 0.28);
+                surface.reflectivity = max(surface.reflectivity, 0.36);
             }
         }
         case JOINERY_ELEMENT: {
@@ -133,7 +143,7 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
             shaded.kind = GLASS_OFFICE;
         }
         case GLASS_ELEMENT: {
-            surface.reflectivity = max(surface.reflectivity, 0.26);
+            surface.reflectivity = max(surface.reflectivity, 0.38);
             let sky = sky_at(normal, up);
             let light = (sky.ambient * (1.0 - shut) + sky.sunny * (1.0 - blocked)) * cast_shadow(shadow_at, normal);
             color = glazed(surface, lit, light, sky);
@@ -141,10 +151,10 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
         case RAIL_GLASS_ELEMENT: {
             let sky = sky_at(normal, up);
             let cosine = clamp(abs(dot(view, normal)), 0.0, 1.0);
-            let fresnel = 0.12 + 0.88 * pow(1.0 - cosine, 4.0);
-            let seen = reflected_sky(reflect(view, normal), up, sky.day);
+            let fresnel = 0.10 + 0.90 * pow(1.0 - cosine, 5.0);
+            let seen = reflected_scene(input.view_position, reflect(view, normal), up, sky.day);
             let body = paint * (sky.ambient + sky.sunny) * cast_shadow(input.view_position, plane);
-            color = mix(body, seen, max(fresnel, 0.35));
+            color = mix(body, seen, max(fresnel, 0.65));
             coverage = select(0.5, 0.75, fresnel > 0.45);
         }
         case BARS_ELEMENT: {
@@ -171,7 +181,7 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
                 material = surface.material;
                 material_m = surface.material_m;
             }
-            surface = Surface(paint, material, material_m, 0.0, 0.2, vec3<f32>(1.0), vec3<f32>(0.0), vec3<f32>(0.0));
+            surface = Surface(paint, material, material_m, 0.0, 0.2, vec3<f32>(1.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
             shaded.kind = GLASS_OFFICE;
             shaded.seed = 0u;
             shaded.at = input.at + vec2<f32>(input.depth * abs(dot(normal, along)), input.depth * abs(dot(normal, up)));
@@ -183,5 +193,5 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     if beyond {
         discard;
     }
-    return vec4<f32>(with_haze(color, distance), coverage);
+    return vec4<f32>(with_haze(color, distance), coverage * thin_coverage(input.thickness, distance));
 }

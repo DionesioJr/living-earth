@@ -104,6 +104,8 @@ fn house_front(surface: ptr<function, Surface>, wall: Wall, floors: f32, is_shop
         if is_ground && chance(wall.seed, 53u) > 0.25 {
             barred(surface, wall, dark);
         } else {
+            let key = hashed(wall.id ^ hashed(u32(max(column, 0.0)) * 977u + u32(max(level, 0.0)) + 3u));
+            lowered_shutter(surface, wall, low, high, cell, key, trim, plain_window);
             let mullion = repeated(wall.at.x, cell.x * 0.5 - 0.025, 0.05, cell.x, footprint.x) * (*surface).glass;
             (*surface).albedo = mix((*surface).albedo, trim, mullion);
             (*surface).glass -= mullion;
@@ -116,6 +118,14 @@ fn house_front(surface: ptr<function, Surface>, wall: Wall, floors: f32, is_shop
             (*surface).albedo = mix((*surface).albedo, trim, edge);
             (*surface).albedo = mix((*surface).albedo, paint * (1.0 - 0.25 * repeated(local.y, 0.2, 0.05, 0.5, footprint.y)), leaf);
             (*surface).glass *= 1.0 - edge;
+            let inset = vec2<f32>(abs(abs(local.x) - 0.23), min(abs(local.y - 0.55), abs(local.y - 1.55)));
+            let panel = covered(inset.x, -1.0, 0.14, footprint.x) * covered(inset.y, -1.0, 0.34, footprint.y) * leaf;
+            let core = covered(inset.x, -1.0, 0.105, footprint.x) * covered(inset.y, -1.0, 0.305, footprint.y) * leaf;
+            (*surface).albedo = mix((*surface).albedo, paint * 0.45, panel - core);
+            (*surface).albedo = mix((*surface).albedo, paint * 1.4 + 0.012, core);
+            let lamp = covered(local.x, 0.62, 0.74, footprint.x) * covered(local.y, 1.95, 2.17, footprint.y) * near;
+            (*surface).albedo = mix((*surface).albedo, white, lamp);
+            (*surface).lamp = vec3<f32>(2.2, 1.35, 0.55) * lamp;
         }
         if is_garage {
             let leaf = covered(local.x, -cell.x * 0.5 + 0.1, cell.x * 0.5 - 0.1, footprint.x)
@@ -162,6 +172,16 @@ fn colonial_front(surface: ptr<function, Surface>, wall: Wall, floors: f32) {
     let fanlight = covered(local.y, top - 0.45, top, footprint.y);
     (*surface).albedo = mix((*surface).albedo, white, surround);
     (*surface).albedo = mix((*surface).albedo, leaf * (1.0 - 0.3 * slats) * (1.0 - 0.5 * split), opening * (1.0 - fanlight));
+    let tall = top - 0.49 - sill;
+    let rise = (local.y - sill) / max(tall, 0.1);
+    let row = min(abs(rise - 0.21) - 0.13, abs(rise - 0.67) - 0.27) * tall;
+    let beside = abs(abs(local.x) - half * 0.5) - (half * 0.5 - 0.09);
+    let edge = max(row, beside);
+    let blur = max(footprint.x, 0.004);
+    let panel = (1.0 - smoothstep(-blur, blur, edge)) * opening * (1.0 - fanlight);
+    let core = (1.0 - smoothstep(-blur, blur, edge + 0.035)) * opening * (1.0 - fanlight);
+    (*surface).albedo = mix((*surface).albedo, leaf * 0.4, panel - core);
+    (*surface).albedo = mix((*surface).albedo, leaf * 1.45 + 0.012, core);
     let bars = repeated(local.x, 0.0, 0.02, 0.11, footprint.x);
     (*surface).albedo = mix((*surface).albedo, mix(vec3<f32>(0.06), white, bars), opening * fanlight);
     (*surface).glass = opening * fanlight * (1.0 - bars) * 0.6;

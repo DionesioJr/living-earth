@@ -1,8 +1,8 @@
 use super::super::FacadeKind;
+use super::balcony::{self, Balcony};
 use super::ground::{ground_floor, warehouse};
 use super::plan::{
-    ALUMINIUM, BARS, CONCRETE, DARK, GLASS, METAL, Opening, PORCH, Paint, Plan, RAIL_GLASS, STONE,
-    Solid, TIMBER, WHITE, WOOD, bays,
+    ALUMINIUM, CONCRETE, DARK, METAL, Opening, Paint, Plan, STONE, Solid, TIMBER, WHITE, WOOD, bays,
 };
 use super::walls::{ReliefWall, chance, hashed};
 
@@ -98,14 +98,15 @@ fn balcony_tower(plan: &mut Plan, building: &Building) {
             let left = column as f32 * cell;
             let key = building.key(column, level);
             if is_balcony {
-                balcony(
-                    plan,
-                    building,
-                    [left, left + cell],
+                let placed = Balcony {
+                    span: [left, left + cell],
                     base,
-                    [trim, frame],
+                    key,
+                    trim,
+                    frame,
                     has_glass_rail,
-                );
+                };
+                balcony::lay_out(plan, building, placed);
                 continue;
             }
             let mut window = Opening::new(
@@ -136,103 +137,10 @@ fn balcony_tower(plan: &mut Plan, building: &Building) {
             } else {
                 plan.dress(&window, key, frame);
             }
+            if plan.is_close && window.u[1] - window.u[0] > 1.2 && chance(key, 243) < 0.2 {
+                balcony::air_unit(plan, window.u[0] + 0.1, base + 0.2, 0.0);
+            }
         }
-    }
-}
-
-fn balcony(
-    plan: &mut Plan,
-    building: &Building,
-    [left, right]: [f32; 2],
-    base: f32,
-    [trim, frame]: [Paint; 2],
-    has_glass_rail: bool,
-) {
-    let floor = building.floor;
-    let mut porch = Opening::new(
-        [left + 0.18, right - 0.18],
-        [base + 0.14, base + floor - 0.22],
-        0.95,
-    );
-    porch.back = PORCH;
-    porch.paint = Paint::Wall(0.7);
-    porch.reveal = Paint::Wall(0.6);
-    if !plan.open(porch) {
-        return;
-    }
-    let door = Opening {
-        u: [left + 0.55, right - 0.55],
-        v: [base + 0.14, base + floor - 0.6],
-        ..porch
-    };
-    if door.u[1] - door.u[0] > 0.5 {
-        plan.solid(Solid {
-            u: door.u,
-            v: door.v,
-            out: [-porch.depth, -porch.depth + 0.012],
-            element: GLASS,
-            paint: frame,
-            casts: false,
-            hole: Some([porch.u[0], porch.u[1], porch.v[0], porch.v[1]]),
-        });
-        plan.frame(&door, 0.07, frame);
-        plan.mullion(&door, (door.u[0] + door.u[1]) / 2.0, 0.06, frame);
-    }
-    plan.ledge(
-        [left + 0.03, right - 0.03],
-        [base - 0.06, base + 0.14],
-        0.6,
-        trim,
-    );
-    let rail = [base + 0.14, base + 1.06];
-    let panel = |u: [f32; 2], out: [f32; 2], element: u8, paint: Paint| Solid {
-        u,
-        v: rail,
-        out,
-        element,
-        paint,
-        casts: false,
-        hole: None,
-    };
-    let (element, paint) = if has_glass_rail {
-        (RAIL_GLASS, Paint::Linear([0.16, 0.30, 0.32]))
-    } else {
-        (BARS, frame)
-    };
-    plan.solid(panel(
-        [left + 0.09, right - 0.09],
-        [0.55, 0.565],
-        element,
-        paint,
-    ));
-    for side in [left + 0.07, right - 0.085] {
-        plan.solid(panel([side, side + 0.015], [0.0, 0.55], element, paint));
-    }
-    for (u, out) in [
-        ([left + 0.06, right - 0.06], [0.53, 0.59]),
-        ([left + 0.06, left + 0.1], [0.0, 0.59]),
-        ([right - 0.1, right - 0.06], [0.0, 0.59]),
-    ] {
-        plan.solid(Solid {
-            u,
-            v: [rail[1], rail[1] + 0.05],
-            out,
-            element: METAL,
-            paint: frame,
-            casts: true,
-            hole: None,
-        });
-    }
-    for side in [left, right - 0.07] {
-        plan.solid(Solid {
-            u: [side, side + 0.07],
-            v: [base + 0.14, base + floor - 0.06],
-            out: [0.0, 0.45],
-            element: STONE,
-            paint: trim,
-            casts: true,
-            hole: None,
-        });
     }
 }
 
@@ -326,6 +234,9 @@ fn old_low_rise(plan: &mut Plan, building: &Building) {
             } else {
                 plan.dress(&window, key, trim);
             }
+            if plan.is_close && chance(key, 246) < 0.12 {
+                balcony::air_unit(plan, left + 0.1, base + 0.1, 0.0);
+            }
         }
         plan.band([base - 0.08, base + 0.08], 0.07, STONE, trim);
     }
@@ -359,15 +270,7 @@ fn ribbon_tower(plan: &mut Plan, building: &Building) {
             let left = column as f32 * cell + cell * 0.62;
             let placed = chance(building.wall.id, (column + 64) * 131 + level + 64) > 0.6;
             if placed && left > span[0] && left + 0.75 < span[1] {
-                plan.solid(Solid {
-                    u: [left, left + 0.75],
-                    v: [base + 0.38, base + 0.86],
-                    out: [0.0, 0.3],
-                    element: METAL,
-                    paint: Paint::Linear([0.55, 0.56, 0.55]),
-                    casts: true,
-                    hole: None,
-                });
+                balcony::air_unit(plan, left, base + 0.32, 0.0);
             }
         }
     }

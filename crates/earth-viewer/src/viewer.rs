@@ -48,7 +48,7 @@ use crate::layers::buildings::BuildingBlock;
 use crate::layers::clouds::CloudData;
 use crate::layers::facades::FacadeView;
 use crate::layers::ground_plants::{FARTHEST_PLANT_M, Meadow, MeadowFolders, PlantView};
-use crate::layers::near_facades::{MARGIN_M, NearFacades};
+use crate::layers::near_facades::{MARGIN_M, NearFacades, NearLimits};
 use crate::layers::orbits::LineVertex;
 use crate::layers::shadows::{self, ShadowScene};
 use crate::layers::snow::SnowData;
@@ -801,16 +801,21 @@ impl Viewer {
             self.shows_buildings && on_earth,
         );
         let facade_quality = self.facade_quality(reach);
-        let relief_limits = facade_quality
-            .geometry_limits()
-            .filter(|_| self.facade_detail().0 && self.shows_buildings && on_earth)
-            .filter(|_| self.exaggeration == 1.0);
-        let relief_range = facade_quality.geometry_m + MARGIN_M;
+        let has_relief =
+            self.facade_detail().0 && self.shows_buildings && on_earth && self.exaggeration == 1.0;
+        let near_limits = NearLimits::new(
+            facade_quality.geometry_limits().filter(|_| has_relief),
+            facade_quality.roof_limits(reach).filter(|_| has_relief),
+        );
+        let relief_range = near_limits
+            .roofs
+            .map_or(facade_quality.geometry_m, |(range, _)| range)
+            + MARGIN_M;
         self.near_facades.update(
             gpu,
             pose.eye,
             self.buildings.casters(pose.eye, relief_range),
-            relief_limits,
+            near_limits,
         );
         self.city_details.update(
             gpu,

@@ -3,6 +3,9 @@ struct FacadeSettings {
     detail: f32,
     level: f32,
     relief_m: f32,
+    probe_east: vec4<f32>,
+    probe_north: vec4<f32>,
+    probe_offset: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> facade_settings: FacadeSettings;
@@ -49,6 +52,7 @@ struct Surface {
     glass_tint: vec3<f32>,
     inside: vec3<f32>,
     glow: vec3<f32>,
+    lamp: vec3<f32>,
 }
 
 fn hashed(value: u32) -> u32 {
@@ -155,8 +159,8 @@ fn room_interior(point: vec2<f32>, ray: vec3<f32>, size: vec2<f32>, key: u32, li
 
     let curtain_at = 0.06 / max(ray.z, 0.001);
     let across = (origin.x + ray.x * curtain_at) / size.x + 0.5;
-    let left = smoothstep(0.3, 1.0, seed);
-    let right = smoothstep(0.3, 1.0, chance(key, 3u));
+    let left = smoothstep(0.12, 0.85, seed);
+    let right = smoothstep(0.12, 0.85, chance(key, 3u));
     if across > 0.0 && across < 1.0 && (across < 0.5 * left * left || across > 1.0 - 0.5 * right * right) {
         let fabric = mix(vec3<f32>(0.58, 0.50, 0.38), palette(HOUSE, chance(key, 4u)), 0.4);
         shade = fabric * mix(0.6, 1.0, fract(across * size.x * 2.5));
@@ -167,7 +171,7 @@ fn room_interior(point: vec2<f32>, ray: vec3<f32>, size: vec2<f32>, key: u32, li
 fn average_interior(key: u32) -> vec3<f32> {
     let seed = chance(key, 1u);
     let plaster = mix(mix(vec3<f32>(0.32, 0.26, 0.17), vec3<f32>(0.16, 0.19, 0.22), seed), vec3<f32>(0.49, 0.43, 0.31), chance(key, 2u) * 0.6);
-    return plaster * 0.55;
+    return plaster * 0.85;
 }
 
 fn room_light(key: u32) -> vec3<f32> {
@@ -198,7 +202,7 @@ fn fill_room(surface: ptr<function, Surface>, wall: Wall, cell: vec2<f32>, origi
     let sharp = 1.0 - smoothstep(0.25, 0.6, cells);
     let lit = mix(share, step(1.0 - share, chance(key, 8u)), sharp);
     let light = mix(vec3<f32>(0.95, 0.70, 0.38), room_light(key), sharp);
-    var shade = average_interior(key);
+    var shade = average_interior(key) * (0.75 + 0.7 * chance(key, 2u));
     let close = 1.0 - smoothstep(0.05, 0.10, max(wall.footprint.x, wall.footprint.y) / facade_settings.detail);
     if close > 0.0 {
         var room_shade = room_interior(point, wall.ray, size, key, lit * wall.lights);
@@ -226,6 +230,11 @@ fn framed(surface: ptr<function, Surface>, wall: Wall, low: vec2<f32>, high: vec
     (*surface).albedo = mix((*surface).albedo, frame, outer - inner);
     (*surface).albedo = mix((*surface).albedo, frame * 0.45, inner - pane);
     (*surface).glass = max((*surface).glass, pane);
+    let local = wall.at - floor(wall.at / cell) * cell;
+    let fall = covered(local.y, low.y - 0.6, low.y, wall.footprint.y) * clamp(1.0 - (low.y - local.y) / 0.6, 0.0, 1.0);
+    let ends = covered(local.x, low.x - 0.03, low.x + 0.07, wall.footprint.x) + covered(local.x, high.x - 0.07, high.x + 0.03, wall.footprint.x);
+    let near = 1.0 - smoothstep(0.05, 0.25, wall.footprint.x);
+    (*surface).albedo *= 1.0 - 0.16 * fall * ends * near * mask * (0.4 + 0.6 * chance(wall.seed, 97u));
 }
 
 fn balcony_tower(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
@@ -243,7 +252,16 @@ fn balcony_tower(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
     let frame = mix(vec3<f32>(0.75), vec3<f32>(0.06), step(0.6, chance(wall.seed, 23u)));
 
     var sash = *surface;
-    framed(&sash, wall, vec2<f32>(cell.x * 0.2, 0.95), vec2<f32>(cell.x * 0.8, wall.floor_m - 0.45), cell, 0.06, frame, upper);
+    let low = vec2<f32>(cell.x * 0.2, 0.95);
+    let high = vec2<f32>(cell.x * 0.8, wall.floor_m - 0.45);
+    framed(&sash, wall, low, high, cell, 0.06, frame, upper);
+    let place = floor(wall.at / cell);
+    let key = window_key(wall.id, place);
+    if chance(wall.seed, 25u) > 0.55 && chance(key, 204u) > 0.45 {
+        louvre_panel(&sash, wall, low, high, cell, key, upper);
+    } else {
+        lowered_shutter(&sash, wall, low, high, cell, key, frame, upper);
+    }
 
     var porch = *surface;
     let recess = wall.ray.xy / max(wall.ray.z, 0.2) * 1.1;
@@ -257,8 +275,8 @@ fn balcony_tower(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
     let rail_band = repeated(wall.at.y, 0.12, 0.95, wall.floor_m, wall.footprint.y) * opening;
     let glass_rail = chance(wall.seed, 24u) > 0.45;
     if glass_rail {
-        porch.albedo = mix(porch.albedo, vec3<f32>(0.16, 0.30, 0.32), rail_band * 0.6);
-        porch.glass *= 1.0 - rail_band * 0.45;
+        porch.albedo = mix(porch.albedo, vec3<f32>(0.40, 0.52, 0.55), rail_band * 0.35);
+        porch.glass = mix(porch.glass, 0.7, rail_band * 0.35);
     } else {
         let bars = repeated(wall.at.x, 0.0, 0.035, 0.14, wall.footprint.x);
         porch.albedo = mix(porch.albedo, frame, rail_band * bars);
@@ -270,6 +288,7 @@ fn balcony_tower(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
     porch.albedo = mix(porch.albedo, trim, slab);
     porch.glass *= (1.0 - handrail) * (1.0 - slab);
 
+    balcony_things(&porch, wall, cell, key, upper);
     (*surface).albedo = mix(sash.albedo, porch.albedo, balcony);
     (*surface).glass = mix(sash.glass, porch.glass, balcony);
     fill_room(surface, wall, cell, vec2<f32>(0.0));
@@ -286,7 +305,7 @@ fn glass_office(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
     (*surface).albedo = mix((*surface).albedo, frame, upper);
     let spandrel = repeated(wall.at.y, 0.0, 0.75, wall.floor_m, wall.footprint.y) * upper;
     let pane = window(wall.at, vec2<f32>(0.04, 0.8), vec2<f32>(cell.x - 0.04, wall.floor_m - 0.04), cell, wall.footprint) * upper;
-    (*surface).albedo = mix((*surface).albedo, tints[tint] * 0.10, spandrel);
+    (*surface).albedo = mix((*surface).albedo, tints[tint] * 0.24, spandrel);
     (*surface).glass = max(pane, spandrel * 0.6);
     (*surface).glass_tint = tints[tint];
     (*surface).reflectivity = 0.32;
@@ -305,6 +324,16 @@ fn old_low_rise(surface: ptr<function, Surface>, wall: Wall, upper: f32) {
     let low = vec2<f32>(left, 0.75);
     let high = vec2<f32>(left + width, wall.floor_m - 0.45);
     framed(surface, wall, low, high, cell, 0.11, trim, upper);
+    let place = floor(wall.at / cell);
+    let key = window_key(wall.id, place);
+    if chance(wall.seed, 42u) > 0.65 && chance(key, 206u) > 0.5 {
+        let leaves = window(wall.at, vec2<f32>(left - 0.34, low.y), vec2<f32>(left - 0.03, high.y), cell, wall.footprint)
+            + window(wall.at, vec2<f32>(high.x + 0.03, low.y), vec2<f32>(high.x + 0.34, high.y), cell, wall.footprint);
+        let slats = repeated(wall.at.y, 0.0, 0.03, 0.12, wall.footprint.y);
+        cover(surface, WOOD_PAINT * (1.15 - 0.4 * slats), leaves * upper);
+    } else {
+        lowered_shutter(surface, wall, low, high, cell, key, trim, upper);
+    }
     let bar = window(wall.at, vec2<f32>(cell.x * 0.5 - 0.03, low.y), vec2<f32>(cell.x * 0.5 + 0.03, high.y), cell, wall.footprint) * upper;
     let cornice = repeated(wall.at.y, -0.08, 0.16, wall.floor_m, wall.footprint.y) * upper;
     let sill = window(wall.at, vec2<f32>(left - 0.1, 0.66), vec2<f32>(left + width + 0.1, 0.76), cell, wall.footprint) * upper;
@@ -381,11 +410,20 @@ fn ground_floor(surface: ptr<function, Surface>, wall: Wall, mask: f32) {
         let mullion = repeated(wall.at.x, 0.0, 0.07, 1.4, wall.footprint.x);
         front.albedo = mix(front.albedo, wall.base * 0.3, opening * mullion);
         front.glass = opening * (1.0 - mullion);
+        let entrance = f32(wall.id % u32(max(floor(wall.length_m / cell.x + 0.5), 1.0)));
+        if column == entrance {
+            let across = abs(wall.at.x - (column + 0.5) * cell.x);
+            let lamp = covered(across, 0.93, 1.05, wall.footprint.x) * covered(wall.at.y, 2.05, 2.35, wall.footprint.y);
+            front.albedo = mix(front.albedo, vec3<f32>(0.75), lamp);
+            front.glass *= 1.0 - lamp;
+            front.lamp = vec3<f32>(2.2, 1.35, 0.55) * lamp;
+        }
     }
     var inside = front;
     fill_room(&inside, wall, cell, vec2<f32>(0.0));
     (*surface).albedo = mix((*surface).albedo, front.albedo, mask);
     (*surface).glass = mix((*surface).glass, front.glass, mask);
+    (*surface).lamp = front.lamp * mask;
     if mask > 0.5 {
         (*surface).inside = inside.inside;
         (*surface).glow = inside.glow * 0.7;
@@ -395,7 +433,7 @@ fn ground_floor(surface: ptr<function, Surface>, wall: Wall, mask: f32) {
 }
 
 fn facade(wall: Wall) -> Surface {
-    var surface = Surface(wall.base, PLASTER, 2.5, 0.0, 0.20, vec3<f32>(0.75, 0.85, 0.95), vec3<f32>(0.0), vec3<f32>(0.0));
+    var surface = Surface(wall.base, PLASTER, 2.5, 0.0, 0.20, vec3<f32>(0.75, 0.85, 0.95), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
     if wall.kind == HOUSE {
         return house_wall(surface, wall, wall.data);
     }
@@ -431,15 +469,4 @@ fn facade(wall: Wall) -> Surface {
     surface.albedo = mix(surface.albedo, wall.base * 0.8, parapet);
     surface.glass *= 1.0 - parapet;
     return surface;
-}
-
-fn reflected_sky(direction: vec3<f32>, up: vec3<f32>, daylight: f32) -> vec3<f32> {
-    let height = dot(direction, up);
-    let sky = mix(globals.haze_color, vec3<f32>(0.14, 0.31, 0.62), smoothstep(0.0, 0.55, height));
-    let side = direction - up * height;
-    let turn = atan2(side.x + side.z, side.y) * 9.0;
-    let skyline = 0.10 + 0.09 * sin(turn) * sin(turn * 2.7 + 1.3);
-    let city = vec3<f32>(0.11, 0.11, 0.10);
-    let seen = mix(city, sky, smoothstep(skyline - 0.05, skyline + 0.05, height));
-    return seen * mix(0.04, 1.0, daylight);
 }

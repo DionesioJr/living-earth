@@ -1,5 +1,8 @@
+use std::cell::Cell;
+
 use bytemuck::{Pod, Zeroable};
-use earth_core::buildings::{MOST_STYLES, StyleRecord};
+use earth_core::buildings::{MOST_STYLES, PROBE_CELLS, StyleRecord};
+use glam::{DVec3, Vec4};
 
 use super::facade_materials;
 use super::facade_quality::FacadeQuality;
@@ -17,6 +20,9 @@ struct Settings {
     detail: f32,
     level: f32,
     relief_m: f32,
+    probe_east: Vec4,
+    probe_north: Vec4,
+    probe_offset: Vec4,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -33,6 +39,8 @@ pub struct Facades {
     pub group: wgpu::BindGroup,
     settings: wgpu::Buffer,
     styles: wgpu::Buffer,
+    probe: wgpu::Texture,
+    probed: Cell<u64>,
 }
 
 impl Facades {
@@ -89,8 +97,11 @@ impl Facades {
                 ),
                 entry(4, material_array()),
                 entry(5, material_array()),
+                entry(6, probe_binding()),
             ],
         });
+        let probe = probe_texture(device);
+        let probe_view = probe.create_view(&Default::default());
         let materials = upload_materials(gpu);
         let albedo = facade_materials::albedo(gpu);
         let surface = facade_materials::surface(gpu);
@@ -132,6 +143,10 @@ impl Facades {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(&surface),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(&probe_view),
+                },
             ],
         });
         Self {
@@ -139,15 +154,41 @@ impl Facades {
             group,
             settings,
             styles,
+            probe,
+            probed: Cell::new(0),
         }
     }
 
-    pub fn prepare(&self, gpu: &Gpu, view: FacadeView) {
+    pub fn prepare(&self, gpu: &Gpu, eye: DVec3, view: FacadeView) {
+        let mut probe = [Vec4::ZERO; 3];
+        if let Some(near) = view.near {
+            let found = &near.mesh.probe;
+            if self.probed.replace(near.mesh.generation) != near.mesh.generation {
+                gpu.queue.write_texture(
+                    self.probe.as_image_copy(),
+                    bytemuck::cast_slice(&found.texels),
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(PROBE_CELLS as u32 * 4),
+                        rows_per_image: Some(PROBE_CELLS as u32),
+                    },
+                    self.probe.size(),
+                );
+            }
+            probe = [
+                found.east.extend(0.0),
+                found.north.extend(0.0),
+                (found.origin - eye).as_vec3().extend(1.0),
+            ];
+        }
         let settings = Settings {
             shown: f32::from(u8::from(view.shown)),
             detail: view.reach as f32,
             level: view.quality.level as u8 as f32,
             relief_m: view.quality.relief_m as f32,
+            probe_east: probe[0],
+            probe_north: probe[1],
+            probe_offset: probe[2],
         };
         gpu.queue
             .write_buffer(&self.settings, 0, bytemuck::bytes_of(&settings));
@@ -155,6 +196,32 @@ impl Facades {
             gpu.queue
                 .write_buffer(&self.styles, 0, bytemuck::cast_slice(view.styles));
         }
+    }
+}
+
+fn probe_texture(device: &wgpu::Device) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("facade probe"),
+        size: wgpu::Extent3d {
+            width: PROBE_CELLS as u32,
+            height: PROBE_CELLS as u32,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        texture_binding_view_dimension: None,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
+fn probe_binding() -> wgpu::BindingType {
+    wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+        view_dimension: wgpu::TextureViewDimension::D2,
+        multisampled: false,
     }
 }
 

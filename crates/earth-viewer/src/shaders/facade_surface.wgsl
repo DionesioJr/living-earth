@@ -82,14 +82,14 @@ fn base_paint(wall: Wall) -> vec3<f32> {
 fn painted_surface(wall: Wall) -> Surface {
     var surface = facade(wall);
     if facade_settings.level > 0.5 {
-        surface.reflectivity = max(surface.reflectivity, 0.36);
+        surface.reflectivity = max(surface.reflectivity, 0.42);
     }
     return surface;
 }
 
 fn material_of(surface: Surface, wall: Wall) -> vec2<f32> {
     let tower = wall.kind == BALCONY_TOWER || wall.kind == RIBBON_TOWER;
-    if tower && surface.material == PLASTER && chance(wall.seed, 95u) > 0.68 {
+    if tower && surface.material == PLASTER && chance(wall.seed, 95u) > 0.86 {
         return vec2<f32>(f32(CONCRETE), 3.0);
     }
     if wall.kind == SHED && surface.material == METAL_SHEET && chance(wall.seed, 96u) > 0.55 {
@@ -142,7 +142,7 @@ fn grain_at(material: i32, at: vec2<f32>, size_m: f32, footprint: vec2<f32>) -> 
             mix(first.occlusion, second.occlusion, share),
         );
     }
-    first.albedo *= 0.90 + 0.2 * value_noise(at * 0.23 + 7.0);
+    first.albedo = mix(vec3<f32>(1.0), first.albedo, 0.75) * (0.95 + 0.1 * value_noise(at * 0.23 + 7.0));
     return first;
 }
 
@@ -162,12 +162,9 @@ fn weathered(albedo: vec3<f32>, material: i32, wall: Wall) -> vec3<f32> {
     let age = 0.35 + 0.65 * chance(wall.seed, 97u);
     let thread = smoothstep(0.42, 0.85, value_noise(vec2<f32>(x * 7.0, y * 0.35)));
     let wide = value_noise(vec2<f32>(x * 1.3, y * 0.2) + 31.0);
-    let storey = max(wall.floor_m, 2.4);
-    let under_sill = smoothstep(0.02, 0.30, fract(y / storey)) * (1.0 - smoothstep(0.30, 0.34, fract(y / storey)));
     let under_roof = smoothstep(wall.height_m - 1.6, wall.height_m - 0.1, y) * step(y, wall.height_m);
-    let splash = 1.0 - smoothstep(0.1, 0.9 + wide, y);
-    let patches = smoothstep(0.55, 0.9, value_noise(vec2<f32>(x * 0.45, y * 0.6) + 11.0));
-    let dirt = (thread * (0.85 * under_roof + 0.62 * under_sill) + 0.3 * wide * under_roof + 0.14 * patches) * soft + 0.32 * splash * wide;
+    let splash = 1.0 - smoothstep(0.05, 0.4 + 0.4 * wide, y);
+    let dirt = (0.6 * thread * under_roof + 0.14 * wide * under_roof) * soft + 0.2 * splash * wide;
     return color * mix(vec3<f32>(1.0), vec3<f32>(0.56, 0.54, 0.50), clamp(dirt * age, 0.0, 0.8));
 }
 
@@ -206,7 +203,7 @@ fn lit_wall(surface: Surface, wall: Wall, lit: Lit) -> vec3<f32> {
         }
         albedo = simple;
     }
-    albedo *= mix(0.78, 1.0, smoothstep(0.0, 2.5, wall.at.y));
+    albedo *= mix(0.9, 1.0, smoothstep(0.0, 1.6, wall.at.y));
     let sky = sky_at(normal, lit.up);
     let open = 1.0 - lit.blocked;
     var light = (sky.ambient * (1.0 - lit.shut) * shade + sky.sunny * open) * cast_shadow(lit.shadow_at, lit.normal);
@@ -220,17 +217,17 @@ fn lit_wall(surface: Surface, wall: Wall, lit: Lit) -> vec3<f32> {
         let pane = glazed(surface, lit, light, sky);
         color = mix(color, pane, surface.glass);
     }
-    return color;
+    return color + surface.lamp * sky.lights;
 }
 
 fn glazed(surface: Surface, lit: Lit, light: vec3<f32>, sky: Sky) -> vec3<f32> {
     let cosine = clamp(-dot(lit.view, lit.normal), 0.0, 1.0);
     let fresnel = surface.reflectivity + (1.0 - surface.reflectivity) * pow(1.0 - cosine, 5.0);
     let mirrored = reflect(lit.view, lit.normal);
-    let seen = reflected_sky(mirrored, lit.up, sky.day) * surface.glass_tint * (1.0 - 0.6 * lit.shut);
+    let seen = reflected_scene(lit.position, mirrored, lit.up, sky.day) * surface.glass_tint * (1.0 - 0.35 * lit.shut);
     let direct = max(dot(lit.normal, globals.sun_direction), 0.0);
     let glint = pow(max(dot(mirrored, globals.sun_direction), 0.0), 300.0) * step(0.001, direct) * globals.uses_real_sun * (1.0 - lit.blocked);
-    let inside = surface.inside * light * 0.35 + surface.glow;
+    let inside = surface.inside * light * 0.55 + surface.glow;
     return mix(inside, seen, fresnel) + vec3<f32>(3.0, 2.7, 2.2) * glint * fresnel;
 }
 
@@ -270,7 +267,7 @@ fn faded_near(position: vec3<f32>, reach: f32, clip: vec2<f32>) -> bool {
     if reach <= 0.0 {
         return false;
     }
-    let weight = 1.0 - smoothstep(reach * 0.82, reach, length(position));
+    let weight = 1.0 - smoothstep(reach * 0.93, reach, length(position));
     let threshold = fract(52.9829189 * fract(dot(floor(clip), vec2<f32>(0.06711056, 0.00583715))));
     return threshold < weight;
 }

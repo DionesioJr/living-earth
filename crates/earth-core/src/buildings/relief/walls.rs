@@ -1,6 +1,7 @@
 use glam::{DVec3, Vec3};
 
 use super::super::{BuildingMesh, BuildingVertex};
+use super::surfaces::Roof;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ReliefWall {
@@ -20,6 +21,7 @@ pub struct ReliefWall {
 pub struct WallSet {
     pub center: DVec3,
     pub walls: Vec<ReliefWall>,
+    pub roofs: Vec<Roof>,
 }
 
 impl ReliefWall {
@@ -71,13 +73,13 @@ pub(super) fn chance(key: u32, salt: u32) -> f32 {
     hashed(key ^ hashed(salt)) as f32 / 4_294_967_295.0
 }
 
-struct Reader<'a> {
-    mesh: &'a BuildingMesh,
-    axes: [Vec3; 3],
+pub(super) struct Reader<'a> {
+    pub mesh: &'a BuildingMesh,
+    pub axes: [Vec3; 3],
 }
 
 impl Reader<'_> {
-    fn position(&self, vertex: &BuildingVertex) -> Vec3 {
+    pub(super) fn position(&self, vertex: &BuildingVertex) -> Vec3 {
         let [x, y, z] = vertex
             .position
             .map(|value| f32::from(value) / f32::from(i16::MAX));
@@ -85,7 +87,7 @@ impl Reader<'_> {
         self.axes[0] * (x * reach.x) + self.axes[1] * (y * reach.y) + self.axes[2] * (z * reach.z)
     }
 
-    fn above(&self, vertex: &BuildingVertex) -> f32 {
+    pub(super) fn above(&self, vertex: &BuildingVertex) -> f32 {
         f32::from(vertex.above_ground) / f32::from(i16::MAX) * self.mesh.reach.z as f32
     }
 
@@ -177,11 +179,13 @@ impl WallSet {
         }
         Self {
             center: mesh.center,
+            roofs: reader.roofs(&walls),
             walls,
         }
     }
 
     pub fn bytes(&self) -> u64 {
         (self.walls.len() * size_of::<ReliefWall>()) as u64
+            + self.roofs.iter().map(Roof::bytes).sum::<u64>()
     }
 }

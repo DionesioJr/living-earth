@@ -16,7 +16,7 @@ pub use heritage::Heritage;
 pub use houses::{HouseBook, HouseType};
 pub use mesh::{BuildingDetail, BuildingMesh, BuildingVertex, Stance};
 pub use notes::{Design, Notes};
-pub use relief::{ReliefLimits, ReliefMesh, ReliefVertex, ReliefWall, WallSet};
+pub use relief::{PROBE_CELLS, Probe, ReliefLimits, ReliefMesh, ReliefVertex, ReliefWall, WallSet};
 pub use store::{
     Building, BuildingMetadata, BuildingStore, BuildingTile, ColorMetadata, SurfaceColor,
 };

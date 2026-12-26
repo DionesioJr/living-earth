@@ -1,6 +1,6 @@
 use super::plan::{
-    ALUMINIUM, CONCRETE, DARK, METAL, Opening, PAINTED, Paint, Plan, STONE, Solid, TIMBER, TRIM,
-    WHITE,
+    ALUMINIUM, CONCRETE, DARK, LAMP, METAL, Opening, PAINTED, Paint, Plan, STONE, Solid, TIMBER,
+    TRIM, WHITE,
 };
 use super::towers::Building;
 use super::walls::{chance, hashed};
@@ -72,6 +72,17 @@ pub(super) fn ground_floor(plan: &mut Plan, building: &Building, is_shop: bool) 
                 0.9,
                 CONCRETE,
             );
+            for side in [middle - 1.05, middle + 0.93] {
+                plan.solid(Solid {
+                    u: [side, side + 0.12],
+                    v: [top - 0.35, top - 0.05],
+                    out: [-front.depth, -front.depth + 0.12],
+                    element: LAMP,
+                    paint: WHITE,
+                    casts: false,
+                    hole: None,
+                });
+            }
         }
     }
     plan.band([floor - 0.08, floor + 0.05], 0.06, STONE, Paint::Wall(0.85));
