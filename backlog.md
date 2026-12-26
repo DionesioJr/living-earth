@@ -79,7 +79,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | Praças e parques: pisos, quadras, parquinhos e monumentos | **Pronto** |  |
 | Postes alinhados, fios, placas, faixas de pedestres e lixeiras | **Pronto** | 46 e 51, falta instalar os dados |
 | Bancos, lixeiras e trilhas que faltam nas praças | Mapeado | 45 |
-| Barcos parados no porto e nas praias (depende de um sim do usuário) | **Novo** | 70 |
+| Barcos parados no porto e nas praias | **Fora por enquanto**, decidido pelo usuário em 26/12/2026 | 70 |
 | Quiosques, barracas e guarda-sóis da orla | Mapeado | 73 |
 
 ### 7. Céu e clima
@@ -121,6 +121,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 |---|---|---|---|---|
 | Estradas suaves (item 81) | Debian | `Earth smooth roads`, Sonnet médio | Iniciado | Medir degraus, perfil suave, terreno ajustado à rua, medir de novo, juntar |
 | Luz natural (item 57) | Debian | `Earth natural light`, Sonnet médio | Iniciado | Uma luz só para tudo, exposição, névoa em camadas, mar no fim da tarde, juntar |
+| Muros, quintais e escadas das casas (itens 66 e 63) | Debian | `Earth yards`, Sonnet médio | Iniciado | Muros e portões por tipo de bairro, terrenos vazios, escada na porta, juntar |
 
 ## Na tela
 
@@ -148,11 +149,11 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | 63 | Prédios, casas e galpões enterrados no relevo. Medido em 1.212.508 prédios da região: 161.410 (13%) têm um lado mais de 1 m abaixo do chão, 25.726 mais de 2 m, e em 3.776 o relevo fura o telhado, quase sempre galpão grande sem altura. Duas causas: o prédio é apoiado na média do chão dos cantos (`buildings/mesh.rs`), e o relevo ainda guarda parte do volume dos galpões. Correção: apoiar pelo lado mais alto, com a base aparente no lado baixo, e aplainar o relevo sob os prédios grandes usando o chão em volta. Repetir a medição depois. Pedido em 26/12/2026. Entregue em 26/12/2026: mais de 1 m enterrado, de 13,3% para 0,5%; mais de 2 m, de 2,1% para 0,1%; relevo no telhado, de 3.776 para 644. Falta: escada na porta do lado baixo (`mesh/house`), textura na base (`mesh/footing.rs`), morros falsos sem chão livre em volta (`false_hills.py`), prédio comprido em degraus | **Parcial** |
 | 64 | Piso real de cada rua (asfalto, paralelepípedo, bloco ou terra), pelo `surface` do OpenStreetMap. Hoje o piso sai só da classe da rua (`earth-core/src/streets.rs`). Entregue em 26/12/2026: asfalto, concreto, paralelepípedo, bloco, terra e cascalho, e ciclofaixas. Só 23% dos quilômetros têm o piso na fonte, e no Desterro quase tudo segue como asfalto. Falta: piso das ruas sem fonte; ligar o nível ao painel. **Instalar os dados** junto com o item 78: `data/staging/streets/regions/recife/streets` (`EARTH_STREETS=data/staging/streets/regions`) | **Parcial** |
 | 65 | Uso e desgaste do asfalto e das calçadas: remendos, manchas, bueiros, emendas e mato nas bordas, como textura ilustrativa. Entregue em 26/12/2026: remendos, trincas, manchas, bueiros, areia e mato na borda, ilustrativos, só no nível completo | **Parcial**, falta o usuário ver |
-| 66 | Lotes: muros entre casas, quintais e terrenos baldios fora do bairro que serve de modelo, para não sobrar chão liso entre os prédios | **Aprovado** em 26/12/2026. É o próximo, com as escadas das portas (63) |
+| 66 | Lotes: muros entre casas, quintais e terrenos baldios fora do bairro que serve de modelo, para não sobrar chão liso entre os prédios | **Em andamento** (Debian), desde 26/12/2026, com as escadas das portas (63) |
 | 67 | Metrô e trens: trilhos, estações e muros da linha. Entregue em 26/12/2026: 83 km de metrô e 77 km de VLT, 37 estações, viadutos e muros, e as estações na busca. Falta: coberturas mais largas (`pipelines/railways/stations.py`); conferir os 54 prédios escondidos junto às estações; nível de detalhe no painel (`earth-viewer/src/railways.rs`); ponto de Cajueiro Seco, 1 km diferente entre a Prefeitura e o OpenStreetMap | **Parcial** |
 | 68 | Letreiros e fachadas de lojas nas ruas de comércio, com nomes que já temos em `data/regions/recife/landmarks`. Sem logotipo | **Aprovado** em 26/12/2026. Pronto para começar |
 | 69 | Chuva e chão molhado, com a precipitação que a previsão da NOAA já traz (`pipelines/weather/update.py`) | **Aprovado** em 26/12/2026. Começa quando liberar uma vaga |
-| 70 | Barcos, navios e jangadas parados no porto e nas praias. Veículos estão fora por decisão do usuário (item 48): só com um sim dele | **Aguardando** o usuário dizer se barco parado pode, porque veículos estão fora (item 48) |
+| 70 | Barcos, navios e jangadas parados no porto e nas praias. Veículos estão fora por decisão do usuário (item 48): só com um sim dele | **Decidido não fazer agora**, pelo usuário em 26/12/2026: nenhum barco nem veículo por enquanto |
 | 71 | Som ambiente: mar, vento, chuva, pássaros, noite e cidade, pelo lugar e pela hora. Entregue em 26/12/2026 (F7, F8 e painel). Falta: ouvir e ajustar os níveis; calar chuva e vento quando a previsão está velha (`sound/sensing.rs`); trocar gravações estrangeiras por brasileiras e a água de lago por uma de porto | **Parcial**, falta o usuário ouvir |
 | 72 | Topo dos prédios: caixa d'água, casa de máquinas, antenas, ar-condicionado e painéis solares, ilustrativos| **Entregue** em 26/12/2026, falta o usuário ver |
 | 73 | Quiosques, barracas e guarda-sóis da orla, em posição com fonte onde existir | **Aprovado** em 26/12/2026. Começa quando liberar uma vaga |
@@ -169,7 +170,7 @@ Pedido pelo usuário em 26/12/2026. **Pronto**: no mapa e no Git, mesmo que aind
 | 84 | Sombras que se mexiam aos trancos nos prédios: a sombra das nuvens era refeita a cada 4 segundos e pulava a distância que o vento andou. Apontado pelo usuário em 26/12/2026| **Corrigido** em 26/12/2026, falta o usuário confirmar |
 | 85 | A janela abre e fica sem responder enquanto prepara a placa de vídeo. Abrir com uma tela de carregamento e preparar em segundo plano. Apontado pelo usuário em 26/12/2026 | **Em andamento** (Windows) |
 | 86 | Limite de 64 estilos de fachada esgotado (`earth-core/src/buildings/style.rs`, 6 bits por parede): o próximo estilo novo impede o programa de abrir. Nota ICE 630 | **Entregue** em 26/12/2026: limite de 128, dos quais 64 em uso. Acima de 157 a lista não cabe na memória garantida da placa. Falta usar os novos nas casas 5 e 6 da Aurora |
-| 87 | Carro com modelo detalhado, no lugar das formas em blocos, e som de motor com licença livre (`earth-viewer/src/car`). Nota ICE 315 | **Pronto para começar** |
+| 87 | Carro com modelo detalhado, no lugar das formas em blocos, e som de motor com licença livre (`earth-viewer/src/car`). Nota ICE 315 | **Parado** por decisão do usuário em 26/12/2026: nada novo de veículos por enquanto. O carro já entregue (item 80) fica como está |
 | 88 | Árvores geradas dentro da pista, que param o carro na faixa da direita (`vegetation`). Nota ICE 432 | **Aguardando** o item 81 |
 | 89 | Carregamento lento: malha do mobiliário das ruas (`city_details/mesh.rs`, nota ICE 294), shaders preparados em série (224) e arquivo de prédios relido a cada nível de detalhe (`buildings.rs`, 210) | **Aguardando** o item 85, que mexe na abertura |
 | 51 | Posição dos postes: o ponto da Prefeitura varia alguns metros (42% na pista desenhada, 5% dentro de prédios, sem desvio geral), e a correção poste a poste os deixou no meio da calçada. Tratar cada rua como um conjunto. Pedido em 25/12/2026. Entregue em 26/12/2026: cerca de 75.700 postes em fileira, por rua. No centro, na pista 3,9% para 0%, na passagem 52% para 1,4%. Falta: 29% andaram mais de 5 m do ponto da Prefeitura; luz cortada pelo asfalto em ladeira (`layers/city_details.rs`); alargar a calçada de 1,2 m para 1,9 m (`streets.rs`) | **Parcial** |
