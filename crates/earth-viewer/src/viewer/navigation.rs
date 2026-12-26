@@ -6,6 +6,7 @@ use super::{TURN_DEGREES_PER_SECOND, Viewer};
 use crate::camera::{Camera, CameraMode, Scene};
 
 const ZOOM_STEP_NOTCHES: f64 = 3.106_283_7;
+const LOOK_DEGREES_PER_PIXEL: f64 = 0.1;
 const PANNED_HEIGHTS_PER_SECOND: f64 = 0.8;
 const PANNED_SCREENS_PER_SECOND: f64 = 0.6;
 
@@ -143,6 +144,23 @@ impl Viewer {
         }
         let anchor = self.point_at(pixel);
         self.change_camera(|camera, scene| camera.zoom_at(pixel, anchor, notches, scene));
+    }
+
+    pub fn can_look_around(&self) -> bool {
+        self.menu.is_none()
+            && self.ui.panel.is_none()
+            && self.camera.body() == Body::Earth
+            && self.camera.mode() != CameraMode::Orbit
+    }
+
+    pub fn look_around(&mut self, right_pixels: f64, down_pixels: f64) {
+        if self.can_look_around() {
+            let up = if self.inverts_mouse { 1.0 } else { -1.0 };
+            self.camera.turn(
+                right_pixels * LOOK_DEGREES_PER_PIXEL,
+                down_pixels * up * LOOK_DEGREES_PER_PIXEL,
+            );
+        }
     }
 
     pub(super) fn steer_with_arrows(&mut self, seconds: f64) {

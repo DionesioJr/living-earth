@@ -464,13 +464,13 @@ impl Viewer {
             CameraMode::Free => &[
                 MAP_MOUSE_HINT,
                 MAP_KEYS_HINT,
-                "W A S D: voar   R e F: subir e descer   Shift: rápido",
+                "Clique ou W A S D: o mouse vira a visão, Esc solta   W A S D: voar   R e F: subir e descer   Shift: rápido",
             ],
             CameraMode::Ground => {
-                &["W A S D: andar   Shift: correr   Arrastar: olhar   Setas: virar"]
+                &["Mouse: olhar (Esc solta)   W A S D: andar   Shift: correr   Setas: virar"]
             }
             CameraMode::Helicopter => &[
-                "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Arrastar: olhar   Setas: virar",
+                "A e D: virar   R e F: altura   Roda: velocidade   Espaço: parar ou seguir   Mouse: olhar (Esc solta)   Setas: virar",
             ],
         };
         let detailed = std::iter::once(

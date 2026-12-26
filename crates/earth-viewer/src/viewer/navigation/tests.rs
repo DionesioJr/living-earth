@@ -133,3 +133,25 @@ fn ground_stays_first_person() {
     assert!((view(&viewer).3 - 351.0).abs() < 1.0e-9);
     assert_eq!((view(&viewer).0, view(&viewer).1), (before.0, before.1));
 }
+
+#[test]
+fn the_mouse_turns_the_view_without_moving_the_eye() {
+    for mode in [CameraMode::Free, CameraMode::Ground] {
+        let mut viewer = viewer(mode);
+        let before = view(&viewer);
+        viewer.look_around(100.0, -50.0);
+        let after = view(&viewer);
+        assert_eq!((before.0, before.1, before.2), (after.0, after.1, after.2));
+        assert!((after.3 - before.3 - 10.0).abs() < 1e-9, "{}", after.3);
+        assert!((after.4 - before.4 - 5.0).abs() < 1e-9, "{}", after.4);
+    }
+}
+
+#[test]
+fn the_mouse_stays_free_in_orbit_and_with_the_menu_open() {
+    assert!(!viewer(CameraMode::Orbit).can_look_around());
+    let mut walking = viewer(CameraMode::Ground);
+    assert!(walking.can_look_around());
+    walking.open_main_menu();
+    assert!(!walking.can_look_around());
+}

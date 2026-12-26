@@ -1,3 +1,4 @@
+mod look;
 mod pacing;
 
 use std::sync::Arc;
@@ -9,7 +10,8 @@ use wgpu::CurrentSurfaceTexture;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{
-    ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
+    DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause,
+    WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
@@ -55,6 +57,7 @@ struct App {
     viewer: Viewer,
     display: Option<Display>,
     dragging: Option<MouseButton>,
+    is_looking: bool,
     drag_distance: f64,
     moved_at: Instant,
     clicked: Option<(Instant, MouseButton, (f64, f64))>,
@@ -74,6 +77,7 @@ pub fn run(mut viewer: Viewer) -> Result<(), String> {
         viewer,
         display: None,
         dragging: None,
+        is_looking: false,
         drag_distance: 0.0,
         moved_at: Instant::now(),
         clicked: None,
@@ -178,6 +182,9 @@ impl App {
     }
 
     fn move_cursor(&mut self, position: PhysicalPosition<f64>) {
+        if self.is_looking {
+            return;
+        }
         let (previous_x, previous_y) = self.viewer.cursor;
         let (dx, dy) = (position.x - previous_x, position.y - previous_y);
         self.viewer.cursor = (position.x, position.y);
@@ -191,6 +198,9 @@ impl App {
     }
 
     fn press_button(&mut self, button: MouseButton) {
+        if self.is_looking {
+            return;
+        }
         if self.viewer.ui.panel.is_some() || self.viewer.start_drag(button) {
             self.dragging = Some(button);
             self.drag_distance = 0.0;
@@ -237,6 +247,7 @@ impl App {
         self.clicked = Some((Instant::now(), button, (x, y)));
         if button == MouseButton::Left {
             self.click();
+            self.take_mouse();
         }
     }
 
@@ -318,6 +329,7 @@ impl App {
         }
         let viewer = &mut self.viewer;
         match event.logical_key.as_ref() {
+            Key::Named(NamedKey::Escape) => self.give_mouse_back(),
             Key::Named(NamedKey::Tab) => viewer.open_main_menu(),
             Key::Named(NamedKey::F9) => viewer.toggle_settings(),
             Key::Named(NamedKey::Space) => viewer.camera.toggle_helicopter_motion(),
@@ -365,32 +377,6 @@ impl App {
             _ => {}
         }
     }
-
-    fn track_movement(&mut self, event: &KeyEvent) {
-        let is_down = event.state.is_pressed()
-            && self.viewer.menu.is_none()
-            && self.viewer.ui.panel.is_none();
-        let keys = &mut self.viewer.keys;
-        match event.physical_key {
-            PhysicalKey::Code(KeyCode::KeyW) => keys.forward = is_down,
-            PhysicalKey::Code(KeyCode::KeyS) => keys.back = is_down,
-            PhysicalKey::Code(KeyCode::KeyA) => keys.left = is_down,
-            PhysicalKey::Code(KeyCode::KeyD) => keys.right = is_down,
-            PhysicalKey::Code(KeyCode::KeyR | KeyCode::PageUp) => keys.up = is_down,
-            PhysicalKey::Code(KeyCode::KeyF | KeyCode::PageDown) => {
-                keys.down = is_down && !keys.control
-            }
-            PhysicalKey::Code(KeyCode::ArrowLeft) => keys.turn_left = is_down,
-            PhysicalKey::Code(KeyCode::ArrowRight) => keys.turn_right = is_down,
-            PhysicalKey::Code(KeyCode::ArrowUp) => keys.turn_up = is_down,
-            PhysicalKey::Code(KeyCode::ArrowDown) => keys.turn_down = is_down,
-            PhysicalKey::Code(KeyCode::ShiftLeft | KeyCode::ShiftRight) => keys.fast = is_down,
-            PhysicalKey::Code(KeyCode::ControlLeft | KeyCode::ControlRight) => {
-                keys.control = is_down;
-            }
-            _ => {}
-        }
-    }
 }
 
 impl ApplicationHandler for App {
@@ -413,6 +399,12 @@ impl ApplicationHandler for App {
     fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
         if let (StartCause::ResumeTimeReached { .. }, Some(display)) = (cause, &self.display) {
             display.window.request_redraw();
+        }
+    }
+
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta } = event {
+            self.look_by(delta);
         }
     }
 
@@ -446,6 +438,7 @@ impl ApplicationHandler for App {
             }),
             WindowEvent::Focused(true) => self.viewer.sound.focus(true),
             WindowEvent::Focused(false) => {
+                self.give_mouse_back();
                 self.viewer.sound.focus(false);
                 self.viewer.keys = Keys::default();
                 self.viewer.end_drag(false);
@@ -456,6 +449,7 @@ impl ApplicationHandler for App {
                 if event.state.is_pressed() {
                     self.press_key(&event);
                 }
+                self.follow_keys(&event);
             }
             WindowEvent::RedrawRequested => {
                 pace(self.last_frame, self.viewer.settings.current.rate_limit);
