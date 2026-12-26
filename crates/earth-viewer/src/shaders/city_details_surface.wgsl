@@ -101,16 +101,16 @@ fn pattern(material: u32, uv: vec2<f32>) -> f32 {
     let broad = 1.0 + (speckle(floor(uv / 7.0)) - 0.5) * 0.04;
     switch material {
         case CONCRETE: {
-            return broad * jointed(uv, vec2<f32>(2.4, 2.4), 0.012, 0.0, 0.10);
+            return broad * jointed(uv, vec2<f32>(1.5, 1.5), 0.008, 0.0, 0.10);
         }
         case SLABS: {
-            return broad * jointed(uv, vec2<f32>(0.9, 0.45), 0.010, 0.5, 0.20);
+            return broad * jointed(uv, vec2<f32>(0.40, 0.20), 0.004, 0.5, 0.20);
         }
         case COBBLES: {
-            return broad * jointed(uv, vec2<f32>(0.24, 0.16), 0.022, 0.5, 0.55);
+            return broad * jointed(uv, vec2<f32>(0.18, 0.12), 0.010, 0.5, 0.55);
         }
         case PAVERS: {
-            return broad * jointed(uv, vec2<f32>(0.42, 0.22), 0.015, 0.5, 0.32);
+            return broad * jointed(uv, vec2<f32>(0.20, 0.10), 0.004, 0.5, 0.32);
         }
         case MASONRY: {
             return jointed(uv, vec2<f32>(0.85, 0.42), 0.022, 0.5, 0.40);

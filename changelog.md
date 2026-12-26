@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Pisos no tamanho de verdade: as peças da praça, os blocos e os paralelepípedos tinham cerca do dobro do tamanho e pareciam enormes na visão da pessoa (`city_details_surface.wgsl`, `street_floor.wgsl`).
 - Água do Recife: reflete prédios, cais, céu e luzes, tem a cor medida por satélite (Sentinel-2), ondas com relevo perto da câmera, porto calmo atrás dos quebra-mares e espuma no arrecife. Reflexo, relevo e espuma só no nível Completo (`layers/water`, `water_reflection.wgsl`, `pipelines/water`).
 - As plantas não nascem mais na faixa que a maré cobre, em frente ao cais (`vegetation/habitat.rs`).
 - Limite de estilos de fachada de 64 para 128 (`buildings/style.rs`).
