@@ -1,0 +1,21 @@
+place = "Foz do Rio Timbó e Pontal de Maria Farinha"
+observed_on = 2026-12-26
+rule = "Só observação escrita e o link do ponto de vista. Nenhuma imagem, textura, medida ou posição do Google entra no programa"
+
+[[view]]
+name = "mouth_from_above"
+link = "https://www.google.com/maps/@-7.8400,-34.8410,1500m/data=!3m1!1e3"
+observed = [
+    "Água contínua do rio até o mar aberto, sem faixa de areia e sem mudança brusca de cor",
+    "Cor verde-acinzentada, turva: não se vê o fundo",
+    "Praia estreita e clara nas duas margens da foz e em volta do Pontal",
+    "Pontal coberto de vegetação, com a ponta arredondada",
+]
+
+[[view]]
+name = "sea_around_the_point"
+link = "https://www.google.com/maps/@-7.8300,-34.8350,4500m/data=!3m1!1e3"
+observed = [
+    "Mar turvo e sem bancos de areia entre o Pontal e a Praia de Mangue Seco",
+    "Banco de areia da Coroa do Avião ao norte, com vegetação no meio e pontas rasas",
+]
