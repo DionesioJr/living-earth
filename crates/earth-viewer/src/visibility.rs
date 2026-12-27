@@ -1,3 +1,5 @@
+pub mod hidden;
+
 use std::ops::Range;
 
 use earth_core::cells::{Cell, runs};
@@ -5,8 +7,11 @@ use glam::{DVec3, Vec3};
 
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::layers::shadows::Cascade;
+use hidden::{HiddenCells, Volume};
 
 pub const TURN_MARGIN_DEG: f64 = 30.0;
+const GROUPED_BEYOND_M: [f64; 2] = [2_000.0, 6_000.0];
+const SORTED_WITHIN_M: f64 = 2_500.0;
 const WIDEST_HALF_DEG: f64 = 89.0;
 const APEX_BACK_SHARE: f64 = 0.15;
 const LOWEST_SUN_SINE: f64 = 0.03;
@@ -110,7 +115,7 @@ impl Sight {
         )
     }
 
-    pub fn shows_cell(&self, origin: DVec3, axes: [Vec3; 3], cell: &Cell, margin_m: f32) -> bool {
+    fn volume(&self, origin: DVec3, axes: [Vec3; 3], cell: &Cell, margin_m: f32) -> Volume {
         let lifted = |height: f32| [height, height * self.exaggeration];
         let [low, low_lifted] = lifted(cell.low.z);
         let [high, high_lifted] = lifted(cell.high.z);
@@ -119,11 +124,66 @@ impl Sight {
         let axes = axes.map(|axis| axis.normalize().as_dvec3());
         let middle = ((low + high) / 2.0).as_dvec3();
         let half = ((high - low) / 2.0).as_dvec3();
-        let center = origin + axes[0] * middle.x + axes[1] * middle.y + axes[2] * middle.z;
-        self.shows_box(
-            center,
-            [axes[0] * half.x, axes[1] * half.y, axes[2] * half.z],
-        )
+        Volume {
+            center: origin + axes[0] * middle.x + axes[1] * middle.y + axes[2] * middle.z,
+            half: [axes[0] * half.x, axes[1] * half.y, axes[2] * half.z],
+        }
+    }
+
+    pub fn shows_cell(&self, origin: DVec3, axes: [Vec3; 3], cell: &Cell, margin_m: f32) -> bool {
+        let volume = self.volume(origin, axes, cell, margin_m);
+        self.shows_box(volume.center, volume.half)
+    }
+
+    pub fn unhidden_runs(
+        &self,
+        (id, origin, axes): (u64, DVec3, [Vec3; 3]),
+        cells: &[Cell],
+        margin_m: f32,
+        hidden: Option<&mut HiddenCells>,
+    ) -> Vec<Range<u32>> {
+        let Some(hidden) = hidden else {
+            return self.runs(origin, axes, cells, margin_m);
+        };
+        let distance = origin.distance(self.eye);
+        let together = GROUPED_BEYOND_M
+            .iter()
+            .filter(|beyond| distance > **beyond)
+            .fold(1, |together, _| together * 4);
+        let mut shown = Vec::with_capacity(cells.len());
+        for (index, group) in (0_u32..).zip(cells.chunks(together)) {
+            let whole = Cell {
+                low: group
+                    .iter()
+                    .fold(Vec3::INFINITY, |low, cell| low.min(cell.low)),
+                high: group
+                    .iter()
+                    .fold(Vec3::NEG_INFINITY, |high, cell| high.max(cell.high)),
+                ..group[0]
+            };
+            let volume = self.volume(origin, axes, &whole, margin_m);
+            let is_seen = self.shows_box(volume.center, volume.half)
+                && !hidden.hides((id, together as u32, index), volume);
+            shown.extend(
+                group
+                    .iter()
+                    .filter(|cell| is_seen && self.shows_cell(origin, axes, cell, margin_m)),
+            );
+        }
+        if distance > SORTED_WITHIN_M {
+            return runs(&shown, |cell| cell.count);
+        }
+        let mut nearest_first: Vec<(f64, Range<u32>)> = shown
+            .iter()
+            .map(|cell| {
+                let volume = self.volume(origin, axes, cell, margin_m);
+                let reach: f64 = volume.half.iter().map(|side| side.length_squared()).sum();
+                let gap = volume.center.distance(self.eye) - reach.sqrt();
+                (gap, cell.first..cell.first + cell.count)
+            })
+            .collect();
+        nearest_first.sort_by(|a, b| a.0.total_cmp(&b.0));
+        nearest_first.into_iter().map(|(_, run)| run).collect()
     }
 
     pub fn runs(

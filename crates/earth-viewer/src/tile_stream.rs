@@ -71,6 +71,7 @@ pub struct TileStream<S: TileSource> {
     finished: Receiver<Finished<S::Block>>,
     versions: HashMap<Job, Version<S::Block>>,
     drawn: Vec<Job>,
+    covered: HashMap<TileId, bool>,
     frame: u64,
     reductions: u32,
     loaded_count: usize,
@@ -100,6 +101,7 @@ impl<S: TileSource> TileStream<S> {
             finished,
             versions: HashMap::new(),
             drawn: Vec::new(),
+            covered: HashMap::new(),
             frame: 0,
             reductions: 0,
             loaded_count: 0,
@@ -145,7 +147,13 @@ impl<S: TileSource> TileStream<S> {
             .map(|reach| reach * reach_scale)
             .collect();
         let nearby = if shows {
-            nearby_tiles(eye, &reaches, |tile| self.source.covers(tile))
+            let source = &self.source;
+            nearby_tiles(eye, &reaches, |tile| {
+                *self
+                    .covered
+                    .entry(tile)
+                    .or_insert_with(|| source.covers(tile))
+            })
         } else {
             Vec::new()
         };
@@ -329,7 +337,7 @@ fn tile_center(tile: TileId) -> DVec3 {
 fn nearby_tiles(
     eye: DVec3,
     reaches_m: &[f64],
-    covers: impl Fn(TileId) -> bool,
+    mut covers: impl FnMut(TileId) -> bool,
 ) -> Vec<(TileId, f64)> {
     let farthest = reaches_m.iter().copied().fold(0.0, f64::max) * KEPT_BEYOND;
     let below = Geodetic::from_ecef(eye);

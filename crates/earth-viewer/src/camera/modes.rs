@@ -44,6 +44,13 @@ impl Camera {
         })
     }
 
+    pub fn raise_eyes(&mut self, pitch: f64) {
+        if let Some(walker) = &mut self.walker {
+            walker.pitch = pitch;
+            walker.target_pitch = Some(pitch);
+        }
+    }
+
     pub fn land(&mut self) {
         if let Some(walker) = &mut self.walker {
             walker.land();

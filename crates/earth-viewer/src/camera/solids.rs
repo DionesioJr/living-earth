@@ -14,7 +14,7 @@ use earth_core::vector_tiles::StreetStore;
 use earth_core::vegetation::{TreeBlock, VegetationDetail, VegetationStore};
 use glam::DVec3;
 
-use crate::buildings::{data_folder, lots_folder, notes_folder};
+use crate::buildings::{data_folder, lots_folder, notes_folder, raised_ground};
 use crate::railways;
 use crate::remarkable::regions_folder;
 use crate::renderer::Gpu;
@@ -66,7 +66,14 @@ impl SolidSource {
         if self.buildings.covers(tile) {
             let mut buildings = self.buildings.load(tile)?.buildings;
             buildings.retain(|building| !self.replaced.contains(&building.id));
-            sheet.add_buildings(tile, &buildings, self.buildings.style_book(), ground_m);
+            let raised = raised_ground(&self.details, tile)?;
+            let floor_m = |latitude: f64, longitude: f64| {
+                let terrain_m = ground_m(latitude, longitude);
+                raised.as_ref().map_or(terrain_m, |raised| {
+                    raised.height_m(latitude, longitude, terrain_m)
+                })
+            };
+            sheet.add_buildings(tile, &buildings, self.buildings.style_book(), floor_m);
         }
         sheet.add_remarkable(tile, &self.remarkable.in_tile(tile), ground_m);
         if self.details.covers(tile) {

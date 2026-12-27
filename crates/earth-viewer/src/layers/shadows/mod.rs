@@ -447,7 +447,7 @@ impl ShadowLayer {
             ..FacadeView::default()
         };
         self.buildings
-            .draw(gpu, &mut pass, sight, &buildings, facades);
+            .draw(gpu, &mut pass, sight, &buildings, facades, None);
         self.city_details
             .draw_casters(gpu, &mut pass, sight, &details);
         self.railways.draw(gpu, &mut pass, sight, &railways);

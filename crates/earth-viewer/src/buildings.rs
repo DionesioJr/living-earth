@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use earth_core::buildings::{BuildingDetail, BuildingMesh, WallSet};
+use earth_core::city_details::{CityDetailsStore, RaisedGround};
 use earth_core::data_file::DataError;
 use earth_core::tile::TileId;
 
@@ -66,6 +67,16 @@ pub fn data_folder(regions: &Path) -> PathBuf {
     )
 }
 
+pub fn raised_ground(
+    details: &CityDetailsStore,
+    tile: TileId,
+) -> Result<Option<RaisedGround>, DataError> {
+    if !details.covers(tile) {
+        return Ok(None);
+    }
+    Ok(Some(RaisedGround::new(tile, &details.load(tile)?)))
+}
+
 impl TileSource for CityBuildings {
     type Block = BuildingBlock;
 
@@ -92,12 +103,18 @@ impl TileSource for CityBuildings {
         content
             .buildings
             .retain(|building| !self.replaced.contains(&building.id));
+        let raised = raised_ground(&self.details, tile)?;
         let mesh = BuildingMesh::build(
             tile,
             &content.buildings,
             DETAILS[detail],
             self.style_book(),
-            ground_m,
+            |latitude, longitude| {
+                let terrain_m = ground_m(latitude, longitude);
+                raised.as_ref().map_or(terrain_m, |raised| {
+                    raised.height_m(latitude, longitude, terrain_m)
+                })
+            },
         );
         let mut block = BuildingBlock::upload(gpu, &mesh);
         if detail < DETAILS_WITH_WALLS

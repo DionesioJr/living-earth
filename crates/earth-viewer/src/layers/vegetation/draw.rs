@@ -1,4 +1,5 @@
 use std::f32::consts::TAU;
+use std::hash::Hash;
 use std::ops::Range;
 
 use bytemuck::Zeroable;
@@ -10,6 +11,7 @@ use glam::DVec3;
 use super::super::ground_plants::PlantView;
 use super::broadleaf::Detail;
 use super::library::MODELS;
+use super::steady::Steady;
 use super::{ClusterInstance, Settings, TreeCluster, VegetationLayer};
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::renderer::Gpu;
@@ -18,6 +20,7 @@ const CLOSE_END_M: f32 = 55.0;
 const NEAR_END_M: f32 = 250.0;
 const MIDDLE_END_M: f32 = 900.0;
 const FADE_SHARE: f32 = 0.12;
+const KEPT_WITHIN_M: f64 = 0.5;
 const ALWAYS: f32 = 1.0e9;
 const CLOSE: usize = 0;
 const NEAR: usize = 1;
@@ -38,6 +41,13 @@ struct Batch {
     band: usize,
     model: usize,
     trees: Range<u32>,
+}
+
+pub struct Chosen {
+    steady: Steady,
+    batches: Vec<Batch>,
+    whole: Vec<(usize, Range<u32>)>,
+    trees: Option<wgpu::Buffer>,
 }
 
 #[derive(Default)]
@@ -196,12 +206,14 @@ impl VegetationLayer {
     fn select(
         &self,
         view: &TreeView,
+        steady: &Steady,
         clusters: &[&TreeCluster],
     ) -> (Batches, Vec<(usize, Range<u32>)>) {
         let eye = view.pose.eye;
-        let close_reach = CLOSE_END_M * (1.0 + FADE_SHARE);
-        let near_reach = NEAR_END_M * (1.0 + FADE_SHARE);
-        let middle_reach = MIDDLE_END_M * (1.0 + FADE_SHARE);
+        let kept = KEPT_WITHIN_M as f32;
+        let close_reach = CLOSE_END_M * (1.0 + FADE_SHARE) + kept;
+        let near_reach = NEAR_END_M * (1.0 + FADE_SHARE) + kept;
+        let middle_reach = MIDDLE_END_M * (1.0 + FADE_SHARE) + kept;
         let mut gathered = Batches::default();
         let mut whole = Vec::new();
         let mut close = vec![Vec::new(); MODELS];
@@ -211,7 +223,8 @@ impl VegetationLayer {
         for (index, cluster) in clusters.iter().enumerate() {
             for group in &cluster.groups {
                 let position = cluster.group_position(group, eye);
-                if !is_in_view(view.pose, view.aspect, position, group.radius_m) {
+                let radius = steady.widened(position, group.radius_m);
+                if !is_in_view(view.pose, view.aspect, position, radius) {
                     continue;
                 }
                 let nearest = (position.length() - group.radius_m) as f32;
@@ -223,7 +236,7 @@ impl VegetationLayer {
                     let foot = cluster.foot(tree, eye, view.exaggeration);
                     let (height, crown) = size_of_tree(tree);
                     let middle_of_tree = foot + view.pose.geodetic.up() * (height / 2.0);
-                    let size = (height / 2.0 + crown) * 1.5;
+                    let size = steady.widened(middle_of_tree, (height / 2.0 + crown) * 1.5);
                     if !is_in_view(view.pose, view.aspect, middle_of_tree, size) {
                         continue;
                     }
@@ -231,13 +244,13 @@ impl VegetationLayer {
                     if distance < close_reach {
                         close[model_of(tree)].push(*tree);
                     }
-                    if distance > CLOSE_END_M && distance < near_reach {
+                    if distance > CLOSE_END_M - kept && distance < near_reach {
                         near[model_of(tree)].push(*tree);
                     }
-                    if distance > NEAR_END_M && distance < middle_reach {
+                    if distance > NEAR_END_M - kept && distance < middle_reach {
                         middle[model_of(tree)].push(*tree);
                     }
-                    if distance > MIDDLE_END_M {
+                    if distance > MIDDLE_END_M - kept {
                         far.push(*tree);
                     }
                 }
@@ -272,8 +285,36 @@ impl VegetationLayer {
         let plants_view = (view.aspect, settings.mip_bias, view.exaggeration as f32);
         self.plants
             .draw(gpu, pass, view.pose, plants_view, &view.plants);
-        let (gathered, whole) = self.select(view, clusters);
-        if gathered.batches.is_empty() && whole.is_empty() {
+        let steady = Steady::new(view.pose, KEPT_WITHIN_M, |hasher| {
+            view.aspect.to_bits().hash(hasher);
+            view.exaggeration.to_bits().hash(hasher);
+            for cluster in clusters {
+                cluster.trees.hash(hasher);
+            }
+        });
+        let mut chosen = self.chosen.borrow_mut();
+        if !chosen
+            .as_ref()
+            .is_some_and(|chosen| chosen.steady.still_serves(&steady))
+        {
+            let (gathered, whole) = self.select(view, &steady, clusters);
+            *chosen = Some(Chosen {
+                steady,
+                trees: (!gathered.trees.is_empty()).then(|| gpu.vertex_buffer(&gathered.trees)),
+                batches: gathered.batches,
+                whole,
+            });
+        }
+        let Some(Chosen {
+            batches,
+            whole,
+            trees,
+            ..
+        }) = chosen.as_ref()
+        else {
+            return;
+        };
+        if batches.is_empty() && whole.is_empty() {
             return;
         }
         let eye = view.pose.eye;
@@ -301,8 +342,7 @@ impl VegetationLayer {
             let at = (cluster * BANDS + band) as u64 * stride;
             instances.slice(at..at + stride)
         };
-        let trees = (!gathered.trees.is_empty()).then(|| gpu.vertex_buffer(&gathered.trees));
-        if let Some(trees) = &trees {
+        if let Some(trees) = trees {
             self.bind(pass);
             pass.set_vertex_buffer(1, trees.slice(..));
             let shadow = self.library.shadow.indices.clone();
@@ -313,7 +353,7 @@ impl VegetationLayer {
                 (&self.trees, Some(Detail::Middle), MIDDLE),
             ] {
                 pass.set_pipeline(pipeline);
-                for batch in gathered.batches.iter().filter(|batch| batch.band == band) {
+                for batch in batches.iter().filter(|batch| batch.band == band) {
                     let indices = detail.map_or(shadow.clone(), |detail| {
                         self.library.part(batch.model, detail).indices.clone()
                     });
@@ -324,17 +364,17 @@ impl VegetationLayer {
         }
         pass.set_pipeline(&self.impostors);
         pass.set_bind_group(1, &self.materials, &[]);
-        if let Some(trees) = &trees {
+        if let Some(trees) = trees {
             pass.set_vertex_buffer(0, trees.slice(..));
-            for batch in gathered.batches.iter().filter(|batch| batch.band == FAR) {
+            for batch in batches.iter().filter(|batch| batch.band == FAR) {
                 pass.set_vertex_buffer(1, placed(batch.cluster, FAR));
                 pass.draw(0..4, batch.trees.clone());
             }
         }
         for (cluster, range) in whole {
-            pass.set_vertex_buffer(0, clusters[cluster].trees.slice(..));
-            pass.set_vertex_buffer(1, placed(cluster, FAR));
-            pass.draw(0..4, range);
+            pass.set_vertex_buffer(0, clusters[*cluster].trees.slice(..));
+            pass.set_vertex_buffer(1, placed(*cluster, FAR));
+            pass.draw(0..4, range.clone());
         }
     }
 }

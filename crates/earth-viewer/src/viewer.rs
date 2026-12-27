@@ -60,6 +60,7 @@ use crate::layers::water::WaterData;
 use crate::loader::{Job, LoadedTile, Loader, LoaderEvent, TerrainFolders};
 use crate::menu::{Action, Menu, MenuKind};
 use crate::names::WorldNames;
+use crate::pass_times;
 use crate::places::Place;
 use crate::quality::{Quality, Wanted};
 use crate::railways;
@@ -290,6 +291,7 @@ impl Viewer {
         let buildings = CityBuildings {
             store: buildings,
             replaced: railways.replaced_with(&remarkable.replaced()),
+            details: CityDetailsStore::open(&details_folder).map_err(|error| error.to_string())?,
         };
         let city_details =
             CityDetailsStore::open(&details_folder).map_err(|error| error.to_string())?;
@@ -627,12 +629,14 @@ impl Viewer {
         target: &wgpu::TextureView,
         seconds: f64,
     ) -> Result<(), String> {
+        pass_times::begin_frame();
         self.frame_number += 1;
         self.receive(gpu);
         self.status_age += seconds;
         self.apply_settings();
         let graphics = self.settings.current.graphics;
 
+        pass_times::lap("receber blocos");
         self.clock.advance(seconds);
         self.water.advance(seconds);
         let instant = self.clock.now();
@@ -668,6 +672,7 @@ impl Viewer {
             self.camera
                 .update(seconds, ground, surface, self.keys.motion());
         }
+        pass_times::lap("câmera");
         if on_earth {
             let shown = Shown {
                 buildings: self.shows_buildings,
@@ -679,6 +684,7 @@ impl Viewer {
                 .world(self.camera.focus(), shown, self.exaggeration);
             self.change_camera(|camera, scene| camera.collide(&world, seconds, scene));
         }
+        pass_times::lap("colisão");
         let pose = self.camera.pose(&system, |latitude, longitude| {
             self.floor_below(latitude, longitude)
         });
@@ -700,6 +706,7 @@ impl Viewer {
         let floor = self.floor_below(eye.latitude_deg, eye.longitude_deg);
         let clearance = (eye.height_m - floor).max(MIN_CLEARANCE_M);
 
+        pass_times::lap("posição");
         let mut environment = self.environment(&system, &pose);
         self.sound.settings = SoundSettings::at(self.settings.current.sound_volume);
         self.sound.hear(Listener {
@@ -714,6 +721,7 @@ impl Viewer {
             is_underwater: environment.is_underwater,
             sun_elevation_deg: eye.up().dot(environment.sun_direction).asin().to_degrees(),
         });
+        pass_times::lap("ambiente e som");
         let pixels_per_radian = renderer.pixels_per_radian();
         let earth_radius_pixels =
             Body::Earth.mean_radius_m() / pose.eye.length() * pixels_per_radian;
@@ -757,9 +765,11 @@ impl Viewer {
             }
         }
 
+        pass_times::lap("escolha do relevo");
         let cursor_point = on_earth
             .then(|| self.pick(&pose, self.cursor, f64::NEG_INFINITY))
             .flatten();
+        pass_times::lap("cursor");
         let mut jobs = Vec::new();
         for (latitude, longitude) in focus
             .into_iter()
@@ -790,6 +800,7 @@ impl Viewer {
                 .map(|tile| Job::Mesh(*tile)),
         );
         self.drawn = selection.draw;
+        pass_times::lap("pedidos de relevo");
         let normals = frustum_normals(&pose, width / height);
         let reach = self.quality.reach();
         let reductions = self.quality.reductions();
@@ -801,6 +812,7 @@ impl Viewer {
             reductions,
             self.shows_buildings && on_earth,
         );
+        pass_times::lap("fluxo dos prédios");
         self.remarkable.update(
             gpu,
             pose.eye,
@@ -809,6 +821,7 @@ impl Viewer {
             reductions,
             self.shows_buildings && on_earth,
         );
+        pass_times::lap("fluxo dos notáveis");
         let facade_quality = self.facade_quality(reach);
         let has_relief =
             self.facade_detail().0 && self.shows_buildings && on_earth && self.exaggeration == 1.0;
@@ -826,6 +839,7 @@ impl Viewer {
             self.buildings.casters(pose.eye, relief_range),
             near_limits,
         );
+        pass_times::lap("fachadas próximas");
         self.city_details.update(
             gpu,
             pose.eye,
@@ -834,6 +848,7 @@ impl Viewer {
             reductions,
             self.shows_streets && on_earth,
         );
+        pass_times::lap("fluxo do piso");
         self.railways.update(
             gpu,
             pose.eye,
@@ -842,7 +857,9 @@ impl Viewer {
             reductions,
             self.shows_streets && on_earth,
         );
+        pass_times::lap("fluxo dos trilhos");
         self.solids.update(gpu, pose.eye, on_earth);
+        pass_times::lap("fluxo dos sólidos");
         self.airports.update(
             gpu,
             pose.eye,
@@ -860,6 +877,7 @@ impl Viewer {
             reductions,
             needs_streets && on_earth,
         );
+        pass_times::lap("fluxo das ruas");
         self.vegetation.update(
             gpu,
             pose.eye,
@@ -868,6 +886,7 @@ impl Viewer {
             reductions,
             graphics.trees && on_earth,
         );
+        pass_times::lap("fluxo das árvores");
         let plants = self.ground_plants();
         self.meadow.update(
             pose.eye,
@@ -878,6 +897,7 @@ impl Viewer {
         if let Some(problem) = self.meadow.problem.take() {
             self.problem = Some(problem);
         }
+        pass_times::lap("fluxo do capim");
         self.world_names.receive();
         self.known_places.receive();
         self.receive_search();
@@ -903,6 +923,7 @@ impl Viewer {
         self.loader.request(jobs);
         self.evict();
 
+        pass_times::lap("pedidos gerais");
         let above_sea = if environment.sea > 0.0 {
             (eye.height_m - environment.sea_level).max(MIN_CLEARANCE_M)
         } else {
@@ -923,6 +944,7 @@ impl Viewer {
             .fold(clearance, f64::min);
         let hud = self.hud(cursor_point, &pose, &system, size);
 
+        pass_times::lap("nomes e textos");
         let (stars, clouds) = if environment.is_underwater {
             (None, None)
         } else {
@@ -964,6 +986,7 @@ impl Viewer {
                     .frame(instant, eye, self.exaggeration, shows_sea_ice)
             })
             .flatten();
+        pass_times::lap("nuvens, luz e neve");
         let occlusion =
             (graphics.occlusion && on_earth && !environment.is_underwater).then_some(reach);
         let range = shadows::casting_range_m(clearance);
@@ -991,6 +1014,7 @@ impl Viewer {
             exaggeration: self.exaggeration,
             reach,
         });
+        pass_times::lap("lista das sombras");
         let (shows_facades, facade_reach) = self.facade_detail();
         let ground = self.ground_rings.frame(eye);
         if let Some(problem) = self.ground_rings.problem.take() {
@@ -1046,6 +1070,7 @@ impl Viewer {
             labels: hud.labels,
             panels: hud.panels,
         };
+        pass_times::lap("montagem do quadro");
         renderer.render(gpu, target, &frame)
     }
 

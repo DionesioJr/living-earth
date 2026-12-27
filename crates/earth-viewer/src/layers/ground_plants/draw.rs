@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::hash::Hash;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -14,12 +15,14 @@ use super::species::{PLANTS, Plant};
 use super::{Anchor, GroundPlantsLayer, Settings};
 use crate::camera::Pose;
 use crate::layers::vegetation::is_in_view;
+use crate::layers::vegetation::steady::Steady;
 use crate::renderer::Gpu;
 
 const CASTING_GROUPS: [u8; 3] = [0, 3, 6];
 const CASTER_DETAIL: usize = 1;
 const SHARE_MARGIN: f64 = 1.12;
 const PER_PLANT_WITHIN_M: f64 = 48.0;
+const KEPT_WITHIN_M: f64 = 0.2;
 const CULLED_RADIUS_M: f64 = 2.6;
 
 #[derive(Clone, Copy)]
@@ -40,6 +43,7 @@ struct Bucket {
 
 #[derive(Default)]
 pub struct Shown {
+    steady: Option<Steady>,
     anchors: Vec<TileId>,
     buckets: Vec<Bucket>,
     instances: Option<wgpu::Buffer>,
@@ -68,6 +72,7 @@ struct Viewpoint<'a> {
     exaggeration: f32,
     scale: f64,
     density: f64,
+    steady: Steady,
 }
 
 impl Viewpoint<'_> {
@@ -91,7 +96,12 @@ impl Viewpoint<'_> {
             let distance = position.length() / self.scale;
             let share = reach.kept(distance) * self.density * SHARE_MARGIN;
             if f64::from(instance.traits[2]) > share * 255.0
-                || !is_in_view(self.pose, self.aspect, position, CULLED_RADIUS_M)
+                || !is_in_view(
+                    self.pose,
+                    self.aspect,
+                    position,
+                    self.steady.widened(position, CULLED_RADIUS_M),
+                )
             {
                 continue;
             }
@@ -104,7 +114,13 @@ impl Viewpoint<'_> {
 }
 
 impl GroundPlantsLayer {
-    fn gather(&self, gpu: &Gpu, seen: (&Pose, f32, f32), view: &PlantView) -> Shown {
+    fn gather(
+        &self,
+        gpu: &Gpu,
+        seen: (&Pose, f32, f32),
+        steady: Steady,
+        view: &PlantView,
+    ) -> Shown {
         let (pose, aspect, exaggeration) = seen;
         let point = Viewpoint {
             pose,
@@ -112,6 +128,7 @@ impl GroundPlantsLayer {
             exaggeration,
             scale: distance_scale(view.reach),
             density: view.density,
+            steady,
         };
         let mut anchors: Vec<TileId> = Vec::new();
         let mut frames: Vec<Anchor> = Vec::new();
@@ -119,7 +136,8 @@ impl GroundPlantsLayer {
         for plants in view.chunks {
             let chunk = &plants.chunk;
             let offset = chunk.center - pose.eye;
-            if !is_in_view(pose, aspect, offset, chunk.radius_m) {
+            let radius = steady.widened(offset, chunk.radius_m);
+            if !is_in_view(pose, aspect, offset, radius) {
                 continue;
             }
             let distance = (offset.length() - chunk.radius_m).max(0.0) / point.scale;
@@ -175,6 +193,7 @@ impl GroundPlantsLayer {
             })
             .collect();
         Shown {
+            steady: Some(steady),
             anchors,
             buckets,
             instances: (!instances.is_empty()).then(|| gpu.vertex_buffer(&instances)),
@@ -235,9 +254,22 @@ impl GroundPlantsLayer {
         view: &PlantView,
     ) {
         self.write_settings(gpu, mip_bias, view);
-        let shown = self.gather(gpu, (pose, aspect, exaggeration), view);
+        let steady = Steady::new(pose, KEPT_WITHIN_M, |hasher| {
+            [aspect, exaggeration].map(f32::to_bits).hash(hasher);
+            [view.reach, view.density].map(f64::to_bits).hash(hasher);
+            for chunk in view.chunks {
+                Arc::as_ptr(chunk).hash(hasher);
+            }
+        });
+        let serves = |shown: &Shown| shown.steady.is_some_and(|kept| kept.still_serves(&steady));
+        if !serves(&self.shown.borrow()) {
+            let shown = self.gather(gpu, (pose, aspect, exaggeration), steady, view);
+            self.shown.replace(shown);
+        }
         pass.set_pipeline(&self.pipeline);
-        self.issue(gpu, pass, pose.eye, &shown, |bucket| Some(bucket.detail));
+        self.issue(gpu, pass, pose.eye, &self.shown.borrow(), |bucket| {
+            Some(bucket.detail)
+        });
         pass.set_bind_group(1, &self.materials, &[]);
         self.carpet.draw(
             gpu,
@@ -246,7 +278,6 @@ impl GroundPlantsLayer {
             view,
             &mut self.carpet_cache.borrow_mut(),
         );
-        self.shown.replace(shown);
     }
 
     pub fn draw_casters(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass, eye: DVec3) {

@@ -6,6 +6,7 @@ mod library;
 mod mesh;
 mod palm;
 mod random;
+pub(in crate::layers) mod steady;
 pub(super) mod textures;
 
 use bytemuck::{Pod, Zeroable};
@@ -68,6 +69,7 @@ pub struct VegetationLayer {
     materials: wgpu::BindGroup,
     settings: wgpu::Buffer,
     plants: GroundPlantsLayer,
+    chosen: std::cell::RefCell<Option<draw::Chosen>>,
 }
 
 impl TreeCluster {
@@ -246,6 +248,7 @@ impl VegetationLayer {
             materials,
             settings,
             plants: GroundPlantsLayer::new(factory, gpu),
+            chosen: Default::default(),
         }
     }
 }

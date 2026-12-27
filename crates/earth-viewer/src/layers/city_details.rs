@@ -10,6 +10,7 @@ use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_
 use crate::renderer::Gpu;
 use crate::stats;
 use crate::visibility::Sight;
+use crate::visibility::hidden::{HiddenCells, new_block_id};
 
 const POOL_REACH_M: f64 = 380.0;
 const POOL_HEIGHT_M: f32 = 0.28;
@@ -30,6 +31,7 @@ struct Instance {
 }
 
 pub struct CityDetailsBlock {
+    id: u64,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     cells: Vec<Cell>,
@@ -90,6 +92,7 @@ impl CityDetailsBlock {
             let placeholder = [DetailVertex::zeroed()];
             let has_mesh = !mesh.indices.is_empty();
             Self {
+                id: new_block_id(),
                 vertices: gpu.vertex_buffer(if has_mesh {
                     &mesh.vertices
                 } else {
@@ -274,12 +277,11 @@ impl CityDetailsLayer {
         sight: &Sight,
         block: &CityDetailsBlock,
         first: u32,
+        hidden: Option<&mut HiddenCells>,
     ) {
-        let runs = cells::runs(&block.cells, |cell| {
-            let shown = cell.first >= first
-                && sight.shows_cell(block.center, block.axes, cell, CELL_MARGIN_M);
-            if shown { cell.count } else { 0 }
-        });
+        let start = block.cells.partition_point(|cell| cell.first < first);
+        let place = (block.id, block.center, block.axes);
+        let runs = sight.unhidden_runs(place, &block.cells[start..], CELL_MARGIN_M, hidden);
         if runs.is_empty() {
             return;
         }
@@ -298,13 +300,14 @@ impl CityDetailsLayer {
         pass: &mut wgpu::RenderPass,
         sight: &Sight,
         blocks: &[&CityDetailsBlock],
+        hidden: &mut HiddenCells,
     ) {
         if blocks.is_empty() {
             return;
         }
         pass.set_pipeline(&self.solid);
         for block in blocks {
-            Self::draw_ground(gpu, pass, sight, block, 0);
+            Self::draw_ground(gpu, pass, sight, block, 0, Some(&mut *hidden));
             let batches = self.batches(sight.eye, block, &|placement, distance| {
                 distance < placement.kind.reach_m()
                     && sight.shows_sphere(block.position(placement), PROP_RADIUS_M)
@@ -376,7 +379,7 @@ impl CityDetailsLayer {
         }
         pass.set_pipeline(&self.solid);
         for block in blocks {
-            Self::draw_ground(gpu, pass, sight, block, block.upright_from);
+            Self::draw_ground(gpu, pass, sight, block, block.upright_from, None);
             let batches = self.batches(sight.eye, block, &|placement, distance| {
                 distance < placement.kind.reach_m()
                     && sight.shows_sphere(block.position(placement), PROP_RADIUS_M)

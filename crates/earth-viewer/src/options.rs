@@ -17,7 +17,8 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --lat <graus>          latitude inicial, de -90 a 90
   --lon <graus>          longitude inicial, de -180 a 180
   --alt <metros>         altitude da câmera acima do nível do mar
-  --tilt <graus>         inclinação da câmera, 0 olha para baixo, máximo 85
+  --tilt <graus>         inclinação da câmera, 0 olha para baixo, máximo 85;
+                         a pessoa caminhando olha para o céu até 170
   --heading <graus>      rumo da câmera, 0 é o norte
   --exaggeration <fator> exagero vertical do relevo, de 1 a 50
   --time <AAAA-MM-DDTHH:MM> data e hora UTC fixas
@@ -145,8 +146,13 @@ impl Options {
             }
         }
         check_destination(options.latitude, options.longitude, Some(options.altitude))?;
-        if !(0.0..=85.0).contains(&options.tilt) {
-            return Err("A inclinação deve ficar entre 0 e 85".to_owned());
+        let highest = if options.mode == CameraMode::Ground {
+            170.0
+        } else {
+            85.0
+        };
+        if !(0.0..=highest).contains(&options.tilt) {
+            return Err(format!("A inclinação deve ficar entre 0 e {highest}"));
         }
         if !(1.0..=50.0).contains(&options.exaggeration) {
             return Err("O exagero vertical deve ficar entre 1 e 50".to_owned());

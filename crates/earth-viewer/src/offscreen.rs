@@ -59,6 +59,9 @@ impl Offscreen {
 
     fn draw(&mut self, viewer: &mut Viewer, seconds: f64) -> Result<(), String> {
         viewer.frame(&self.gpu, &mut self.renderer, &self.view, seconds)?;
+        if let Some(times) = &mut self.renderer.times {
+            times.discard();
+        }
         wait(&self.gpu)
     }
 
@@ -85,6 +88,9 @@ impl Offscreen {
             processor.push(started.elapsed().as_secs_f64() * 1000.0);
             wait(&self.gpu)?;
             total.push(started.elapsed().as_secs_f64() * 1000.0);
+            if let Some(times) = &mut self.renderer.times {
+                times.collect(&self.gpu);
+            }
             thread::sleep(REFRESH_INTERVAL.saturating_sub(started.elapsed()));
             window_frames += 1;
             let elapsed = window_started.elapsed().as_secs_f64();
@@ -95,6 +101,11 @@ impl Offscreen {
         }
         println!("  {name}: {}", percentiles(total));
         println!("    Processador: {}", percentiles(processor));
+        if let Some(times) = &mut self.renderer.times {
+            times.report();
+            let (hidden, asked) = self.renderer.hidden_groups();
+            println!("      grupos de prédios: {asked} conferidos, {hidden} escondidos");
+        }
         println!("    {}", viewer.load_summary());
         Ok(())
     }
@@ -151,6 +162,9 @@ pub fn benchmark(mut viewer: Viewer) -> Result<(), String> {
         println!("Quadros de {width}x{height}");
         let still = BENCHMARK_FRAMES as f64 * REFRESH_INTERVAL.as_secs_f64();
         offscreen.measure(&mut viewer, "Parado", still, |_, _| {})?;
+        if std::env::var_os("EARTH_STILL").is_some() {
+            return Ok(());
+        }
         if (width, height) == BENCHMARK_SIZES[0] && viewer.camera.mode() != CameraMode::Orbit {
             let start = viewer.camera.walker_view();
             for turn in [

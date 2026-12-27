@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytemuck::{Pod, Zeroable};
 use earth_core::buildings::{BuildingMesh, BuildingVertex, ReliefVertex, WallSet};
@@ -12,6 +11,7 @@ use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_
 use crate::renderer::Gpu;
 use crate::stats;
 use crate::visibility::Sight;
+use crate::visibility::hidden::{HiddenCells, new_block_id};
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -33,7 +33,7 @@ struct NearInstance {
 }
 
 const CELL_MARGIN_M: f32 = 2.0;
-static BLOCKS: AtomicU64 = AtomicU64::new(1);
+const NEAR_IDS: u64 = 1 << 63;
 
 pub struct BuildingBlock {
     pub id: u64,
@@ -64,7 +64,7 @@ impl BuildingBlock {
             Vec3::from(position.map(|value| f32::from(value) / f32::from(i16::MAX))) * reach
         });
         (!indices.is_empty()).then(|| Self {
-            id: BLOCKS.fetch_add(1, Ordering::Relaxed),
+            id: new_block_id(),
             walls: None,
             vertices: gpu.vertex_buffer(&mesh.vertices),
             indices: gpu.index_buffer(&indices),
@@ -199,6 +199,7 @@ impl BuildingLayer {
         sight: &Sight,
         blocks: &[&BuildingBlock],
         view: FacadeView<'_>,
+        mut hidden: Option<&mut HiddenCells>,
     ) {
         let relief = self.relief.as_ref();
         let view = FacadeView {
@@ -228,7 +229,7 @@ impl BuildingLayer {
         pass.set_bind_group(1, &self.facades.group, &[]);
         if let (Some(near), Some(relief)) = (near, relief) {
             pass.set_pipeline(relief);
-            self.draw_near(gpu, pass, sight, near);
+            self.draw_near(gpu, pass, sight, near, hidden.as_deref_mut());
         }
         if blocks.is_empty() {
             return;
@@ -237,7 +238,12 @@ impl BuildingLayer {
         pass.set_bind_group(1, &self.facades.group, &[]);
         pass.set_vertex_buffer(1, gpu.vertex_buffer(&instances).slice(..));
         for (index, block) in (0_u32..).zip(blocks) {
-            let runs = sight.runs(block.center, block.axes, &block.cells, CELL_MARGIN_M);
+            let runs = sight.unhidden_runs(
+                (block.id, block.center, block.axes),
+                &block.cells,
+                CELL_MARGIN_M,
+                hidden.as_deref_mut(),
+            );
             if runs.is_empty() {
                 continue;
             }
@@ -249,12 +255,19 @@ impl BuildingLayer {
         }
     }
 
-    fn draw_near(&self, gpu: &Gpu, pass: &mut wgpu::RenderPass, sight: &Sight, near: NearView<'_>) {
+    fn draw_near(
+        &self,
+        gpu: &Gpu,
+        pass: &mut wgpu::RenderPass,
+        sight: &Sight,
+        near: NearView<'_>,
+        mut hidden: Option<&mut HiddenCells>,
+    ) {
         let parts = [
             (&near.mesh.relief, near.reach_m),
             (&near.mesh.roofs, near.roof_reach_m),
         ];
-        for (geometry, reach) in parts {
+        for (part, (geometry, reach)) in (0_u64..).zip(parts) {
             let Some(geometry) = geometry.as_ref().filter(|_| reach > 0.0) else {
                 continue;
             };
@@ -266,10 +279,15 @@ impl BuildingLayer {
             pass.set_vertex_buffer(0, geometry.vertices.slice(..));
             pass.set_vertex_buffer(1, gpu.vertex_buffer(&[instance]).slice(..));
             let inner = geometry.indices.as_ref().filter(|_| !self.casts);
-            for (indices, cells) in inner.into_iter().chain(&geometry.casting) {
+            for (half, (indices, cells)) in
+                (0_u64..).zip(inner.into_iter().chain(&geometry.casting))
+            {
+                let id = NEAR_IDS | (near.mesh.generation << 2) | (part << 1) | half;
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
                 let axes = [Vec3::X, Vec3::Y, Vec3::Z];
-                for run in sight.runs(near.mesh.origin, axes, cells, CELL_MARGIN_M) {
+                let place = (id, near.mesh.origin, axes);
+                let hidden = hidden.as_deref_mut();
+                for run in sight.unhidden_runs(place, cells, CELL_MARGIN_M, hidden) {
                     stats::draw_indexed(pass, run, 0, 0..1);
                 }
             }

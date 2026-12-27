@@ -123,7 +123,6 @@ fn mirrored_scene(origin: vec3<f32>, shaded: Shaded) -> vec3<f32> {
 
 @fragment
 fn reflect_main(input: VertexOutput) -> @location(0) vec4<f32> {
-    let shaded = shade_water(input);
     let pixel = vec2<i32>(input.clip.xy);
     var visible = 0.0;
     for (var index = 0; index < 4; index += 1) {
@@ -131,6 +130,11 @@ fn reflect_main(input: VertexOutput) -> @location(0) vec4<f32> {
             visible += 0.25;
         }
     }
+    if visible <= 0.0 {
+        discard;
+        return vec4<f32>(0.0);
+    }
+    let shaded = shade_water(input);
     let weight = shaded.weight * visible * reflection.fade;
     if weight <= 0.0 {
         discard;

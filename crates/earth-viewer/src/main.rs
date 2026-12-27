@@ -15,6 +15,7 @@ mod menu;
 mod names;
 mod offscreen;
 mod options;
+mod pass_times;
 mod places;
 mod quality;
 mod railways;
@@ -103,6 +104,9 @@ fn prepare_viewer(options: Options, is_window: bool) -> Result<Viewer, String> {
     }
     if options.mode == CameraMode::Ground {
         camera.land();
+        if options.tilt > 90.0 {
+            camera.raise_eyes(options.tilt - 90.0);
+        }
     }
     let clock = options.time.map_or_else(Clock::live, Clock::fixed);
     let mut viewer = Viewer::new(terrain_folders(), camera, clock, options.exaggeration)?;

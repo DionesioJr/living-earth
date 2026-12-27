@@ -37,10 +37,12 @@ use crate::layers::upscaling::Upscaling;
 use crate::layers::vegetation::{TreeCluster, TreeView};
 use crate::layers::water::{Targets, WaterLayer, WaterView, Waves};
 use crate::layers::{PipelineFactory, attachments};
+use crate::pass_times::{self, PassTimes};
 use crate::startup::extras::{Extras, Kit};
 use crate::startup::progress::{Progress, Step};
 use crate::stats;
-use crate::visibility::Sight;
+use crate::visibility::hidden::HiddenCells;
+use crate::visibility::{Sight, frustum_normals};
 
 const MIN_VISIBLE_AMOUNT: f64 = 0.004;
 const SAMPLED_TEXTURES: u32 = 24;
@@ -177,6 +179,8 @@ pub struct Renderer {
     color: wgpu::TextureView,
     depth: wgpu::TextureView,
     upscaling: Upscaling,
+    pub times: Option<PassTimes>,
+    hidden: HiddenCells,
     width: u32,
     height: u32,
 }
@@ -197,7 +201,12 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
-                required_features: adapter.features() & wgpu::Features::PIPELINE_CACHE,
+                required_features: adapter.features()
+                    & if pass_times::is_wanted() {
+                        wgpu::Features::PIPELINE_CACHE | pass_times::FEATURES
+                    } else {
+                        wgpu::Features::PIPELINE_CACHE
+                    },
                 required_limits: wgpu::Limits {
                     max_sampled_textures_per_shader_stage: adapter
                         .limits()
@@ -441,6 +450,8 @@ impl Renderer {
             color,
             depth,
             upscaling: Upscaling::new(device, format, (width, height)),
+            times: PassTimes::new(gpu),
+            hidden: HiddenCells::new(&factory, gpu),
             width,
             height,
         };
@@ -458,6 +469,10 @@ impl Renderer {
 
     pub fn size(&self) -> (f64, f64) {
         (f64::from(self.width), f64::from(self.height))
+    }
+
+    pub fn hidden_groups(&self) -> (usize, usize) {
+        self.hidden.summary()
     }
 
     pub fn clouds_converged(&self) -> bool {
@@ -611,9 +626,15 @@ impl Renderer {
             .map_err(|error| format!("Falha ao desenhar textos: {error}"))?;
 
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "início");
+        }
         let haze_offset = std::mem::offset_of!(Globals, haze) as u64;
         self.sky
             .prepare(gpu, &mut encoder, &air, &self.globals, haze_offset);
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "céu");
+        }
         let cloud_scene = CloudScene {
             sun: environment.sun_direction,
             uses_real_sun: environment.uses_real_sun,
@@ -629,6 +650,9 @@ impl Renderer {
         if let Some(layer) = self.extras.clouds.get_mut() {
             let (shade, clouds) = (&self.cloud_shade, frame.clouds.as_ref());
             layer.prepare(gpu, &mut encoder, shade, clouds, &cloud_scene);
+        }
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "sombra das nuvens");
         }
         let display = self.upscaling.scene(target);
         let vegetation = self.extras.vegetation.get();
@@ -647,11 +671,25 @@ impl Renderer {
                 (pose, f64::from(aspect)),
             );
         }
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "sombras");
+        }
         stats::begin_view();
         let sight = Sight::view(pose, f64::from(aspect), frame.exaggeration);
-        let tiles = self.grids.batch(gpu, pose.eye, &frame.tiles);
+        let mut nearest_first = frame.tiles.clone();
+        nearest_first.sort_by(|(a, _), (b, _)| {
+            let gap = |tile: &TileMesh| {
+                let (center, radius) = tile.bounding_sphere();
+                center.distance(pose.eye) - radius
+            };
+            gap(a).total_cmp(&gap(b))
+        });
+        let tiles = self.grids.batch(gpu, pose.eye, &nearest_first);
         if environment.sea > MIN_VISIBLE_AMOUNT {
             self.water.prepare(gpu, &mut encoder, &environment.waves);
+        }
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "ondas");
         }
         let water_view = WaterView {
             eye: pose.geodetic,
@@ -664,6 +702,8 @@ impl Renderer {
         self.water.place(gpu, &water_view);
         let reflecting = self.water.reflecting_scene(gpu, &water_view, size);
         let scene = reflecting.as_ref().unwrap_or(display);
+        self.hidden
+            .begin(gpu, pose.eye, frustum_normals(pose, f64::from(aspect)));
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ground"),
@@ -689,28 +729,61 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
+                occlusion_query_set: self.hidden.queries(),
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
-            self.water.draw_ground(&mut pass, &tiles);
-            if let Some(airports) = self.extras.airports.get() {
-                airports.draw(gpu, &mut pass, pose.eye, &frame.airports);
+            self.buildings.draw(
+                gpu,
+                &mut pass,
+                &sight,
+                &frame.buildings,
+                frame.facades,
+                Some(&mut self.hidden),
+            );
+            if let Some(remarkable) = self.extras.remarkable.get() {
+                remarkable.draw(gpu, &mut pass, &sight, &frame.remarkable);
             }
-            let street_detail = StreetDetail::for_reach(frame.facades.reach);
-            self.streets
-                .draw(gpu, &mut pass, &sight, &frame.streets, street_detail);
+            if let Some(times) = &mut self.times {
+                times.after_draws(&mut pass, "prédios");
+            }
             if let Some(details) = self.extras.city_details.get() {
-                details.draw(gpu, &mut pass, &sight, &frame.city_details);
+                details.draw(
+                    gpu,
+                    &mut pass,
+                    &sight,
+                    &frame.city_details,
+                    &mut self.hidden,
+                );
+            }
+            if let Some(times) = &mut self.times {
+                times.after_draws(&mut pass, "piso e mobiliário");
             }
             if let Some(railways) = self.extras.railways.get() {
                 railways.draw(gpu, &mut pass, &sight, &frame.railways);
             }
-            self.buildings
-                .draw(gpu, &mut pass, &sight, &frame.buildings, frame.facades);
-            if let Some(remarkable) = self.extras.remarkable.get() {
-                remarkable.draw(gpu, &mut pass, &sight, &frame.remarkable);
+            let street_detail = StreetDetail::for_reach(frame.facades.reach);
+            self.streets.draw(
+                gpu,
+                &mut pass,
+                &sight,
+                &frame.streets,
+                street_detail,
+                &mut self.hidden,
+            );
+            if let Some(airports) = self.extras.airports.get() {
+                airports.draw(gpu, &mut pass, pose.eye, &frame.airports);
             }
+            if let Some(times) = &mut self.times {
+                times.after_draws(&mut pass, "trilhos, ruas e aeroporto");
+            }
+            self.water.draw_ground(&mut pass, &tiles);
+            self.hidden.ask(gpu, &mut pass);
             drop(pass);
+            self.hidden.resolve(&mut encoder);
+            if let Some(times) = &mut self.times {
+                times.after(&mut encoder, "chão");
+            }
             let view = OcclusionView {
                 color: &self.color,
                 depth: &self.depth,
@@ -720,6 +793,9 @@ impl Renderer {
             };
             if let Some(occlusion) = self.extras.occlusion.get_mut() {
                 occlusion.apply(gpu, &mut encoder, &self.bind_group, view);
+            }
+            if let Some(times) = &mut self.times {
+                times.after(&mut encoder, "oclusão");
             }
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("world"),
@@ -753,6 +829,9 @@ impl Renderer {
             if let Some(vegetation) = self.extras.vegetation.get_mut() {
                 vegetation.draw(gpu, &mut pass, &trees, &frame.vegetation);
             }
+            if let Some(times) = &mut self.times {
+                times.after_draws(&mut pass, "plantas");
+            }
             self.bodies.draw_solids(gpu, &mut pass, &frame.bodies);
             if environment.sky > MIN_VISIBLE_AMOUNT {
                 self.sky.draw(&mut pass);
@@ -761,8 +840,14 @@ impl Renderer {
                 self.stars.draw(gpu, &mut pass, stars);
             }
             self.orbits.draw(gpu, &mut pass, &frame.lines);
+            if let Some(times) = &mut self.times {
+                times.after_draws(&mut pass, "céu visível");
+            }
             if environment.sea > MIN_VISIBLE_AMOUNT {
                 self.water.draw(&mut pass, &tiles);
+            }
+            if let Some(times) = &mut self.times {
+                times.after_draws(&mut pass, "água");
             }
             if let Some(details) = self.extras.city_details.get() {
                 details.draw_light_pools(gpu, &mut pass, &sight, &frame.city_details);
@@ -773,9 +858,15 @@ impl Renderer {
             self.sky.draw_from_above(&mut pass, &air);
             self.bodies.draw_overlays(gpu, &mut pass, &frame.overlays);
         }
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "vidros e fim da cena");
+        }
         let (shade, depth) = (&self.cloud_shade, &self.depth);
         if let Some(clouds) = self.extras.clouds.get_mut() {
             clouds.draw(gpu, &mut encoder, shade, depth, size, scene);
+        }
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "nuvens");
         }
         if let Some(source) = &reflecting {
             let targets = Targets {
@@ -785,6 +876,9 @@ impl Renderer {
             };
             self.water
                 .reflect(gpu, &mut encoder, &self.bind_group, &tiles, &targets);
+        }
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "reflexos");
         }
         self.upscaling.draw(&mut encoder, target);
         {
@@ -796,7 +890,15 @@ impl Renderer {
             }
             self.text.draw(&mut pass);
         }
+        if let Some(times) = &mut self.times {
+            times.after(&mut encoder, "ampliação e texto");
+        }
+        if let Some(times) = &mut self.times {
+            times.finish(&mut encoder);
+        }
         gpu.queue.submit([encoder.finish()]);
+        self.hidden.finish();
+        pass_times::lap("envio para a placa");
         Ok(())
     }
 }

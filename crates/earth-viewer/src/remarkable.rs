@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use earth_core::buildings::BuildingStore;
+use earth_core::city_details::CityDetailsStore;
 use earth_core::data_file::DataError;
 use earth_core::remarkable::{Reach, RemarkableMesh, RemarkableStore};
 use earth_core::tile::TileId;
@@ -18,6 +19,7 @@ const DETAILS: [Reach; 3] = [Reach::Near, Reach::Middle, Reach::Far];
 pub struct CityBuildings {
     pub store: BuildingStore,
     pub replaced: Arc<HashSet<String>>,
+    pub details: CityDetailsStore,
 }
 
 impl Deref for CityBuildings {

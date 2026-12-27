@@ -12,6 +12,7 @@ use super::{PipelineFactory, PipelineSpec, SurfaceKind, instance_layout, vertex_
 use crate::renderer::Gpu;
 use crate::stats;
 use crate::visibility::Sight;
+use crate::visibility::hidden::{HiddenCells, new_block_id};
 
 const MARKS_SEEN_FROM_M: f64 = 1_200.0;
 const CELL_MARGIN_M: f64 = 20.0;
@@ -29,6 +30,7 @@ struct RibbonInstance {
 }
 
 pub struct StreetRibbons {
+    id: u64,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     cells: Vec<Cell>,
@@ -54,6 +56,7 @@ impl StreetRibbons {
             Vec3::from(position.map(|value| f32::from(value) / f32::from(i16::MAX))) * reach
         });
         (!indices.is_empty()).then(|| Self {
+            id: new_block_id(),
             cells,
             vertices: gpu.vertex_buffer(&mesh.vertices),
             indices: gpu.index_buffer(&indices),
@@ -130,6 +133,7 @@ impl StreetLayer {
         sight: &Sight,
         ribbons: &[&StreetRibbons],
         detail: StreetDetail,
+        hidden: &mut HiddenCells,
     ) {
         if ribbons.is_empty() {
             return;
@@ -151,7 +155,8 @@ impl StreetLayer {
         for (index, ribbon) in (0_u32..).zip(ribbons) {
             let farthest = sight.eye.distance(ribbon.center) + BLOCK_SPAN_M;
             let margin = (CELL_MARGIN_M + farthest * WIDENING_PER_M) as f32;
-            let runs = sight.runs(ribbon.center, ribbon.axes, &ribbon.cells, margin);
+            let place = (ribbon.id, ribbon.center, ribbon.axes);
+            let runs = sight.unhidden_runs(place, &ribbon.cells, margin, Some(&mut *hidden));
             if runs.is_empty() {
                 continue;
             }
