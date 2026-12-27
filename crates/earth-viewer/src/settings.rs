@@ -50,6 +50,7 @@ choice!(Profile {
     Performance => "performance", "Desempenho";
     Balanced => "balanced", "Equilibrado";
     Quality => "quality", "Qualidade";
+    LightMaximum => "light_maximum", "Máximo leve";
     Maximum => "maximum", "Máximo realismo";
     Automatic => "automatic", "Automático";
 });
@@ -199,6 +200,13 @@ impl Graphics {
             physical_sky: true,
             facades: Facades::Complete,
         };
+        let maximum = Self {
+            clouds: Clouds::Complete,
+            view: Distance::Farthest,
+            tree_distance: Distance::Farthest,
+            plants: Plants::Dense,
+            ..quality
+        };
         match profile {
             Profile::Performance => Self {
                 render_scale: 67,
@@ -219,12 +227,10 @@ impl Graphics {
                 ..quality
             },
             Profile::Quality => quality,
-            Profile::Maximum => Self {
-                clouds: Clouds::Complete,
-                view: Distance::Farthest,
-                tree_distance: Distance::Farthest,
-                plants: Plants::Dense,
-                ..quality
+            Profile::Maximum => maximum,
+            Profile::LightMaximum => Self {
+                render_scale: 77,
+                ..maximum
             },
             Profile::Automatic => Self {
                 automatic: true,
@@ -324,6 +330,19 @@ mod tests {
         for (profile, _, _) in Profile::ALL {
             assert!(Graphics::preset(*profile).physical_sky);
         }
+    }
+
+    #[test]
+    fn the_maximum_is_never_lightened() {
+        let maximum = Graphics::preset(Profile::Maximum);
+        assert_eq!(maximum.render_scale, 100);
+        assert_eq!(maximum.clouds, Clouds::Complete);
+        let light = Graphics::preset(Profile::LightMaximum);
+        let restored = Graphics {
+            render_scale: maximum.render_scale,
+            ..light
+        };
+        assert_eq!(restored, maximum);
     }
 
     #[test]

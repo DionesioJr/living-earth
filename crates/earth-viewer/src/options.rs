@@ -30,8 +30,8 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --focus <astro>        sun, mercury, venus, earth, moon, mars, jupiter, saturn,
                          uranus, neptune ou system (sistema inteiro)
   --quality <nível>      low (desempenho), medium (equilibrado), high (qualidade),
-                         max (máximo realismo) ou auto (automático); vale só
-                         nesta execução e não é salvo
+                         light-max (máximo leve), max (máximo realismo) ou auto
+                         (automático); vale só nesta execução e não é salvo
   --settings             abre o painel de configurações
   --text-size <%>        tamanho do texto: 90, 100, 125 ou 150
   --size <LxA>           tamanho da imagem do --screenshot, padrão 1600x1000
@@ -210,6 +210,7 @@ fn parse_quality(text: &str) -> Result<Profile, String> {
         "low" => "performance",
         "medium" => "balanced",
         "high" => "quality",
+        "light-max" => "light_maximum",
         "max" => "maximum",
         "auto" => "automatic",
         _ => "",

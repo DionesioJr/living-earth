@@ -343,6 +343,9 @@ pub fn profile_explanation(profile: Option<Profile>) -> &'static str {
         Some(Profile::Quality) => {
             "Qualidade: resolução total, longe e com todos os efeitos. Nada é reduzido sozinho."
         }
+        Some(Profile::LightMaximum) => {
+            "Máximo leve: tudo o que o Máximo mostra, para computadores comuns. A cena é desenhada em 77% e ampliada, um pouco menos nítida."
+        }
         Some(Profile::Maximum) => {
             "Máximo realismo: tudo no máximo. Pode ficar lento em computadores comuns."
         }
