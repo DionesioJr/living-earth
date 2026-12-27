@@ -19,6 +19,18 @@ pub const TILED: u8 = 13;
 pub const WORN: u8 = 14;
 pub const BRONZE: u8 = 15;
 pub const SCROLLS: u8 = 16;
+pub const PINK_GRANITE: u8 = 17;
+pub const SQUARE_BORDER: u8 = 18;
+pub const AZULEJO: u8 = 19;
+pub const DIAGONAL_GREY: u8 = 20;
+pub const GROOVED: u8 = 21;
+pub const ROSY_SETTS: u8 = 22;
+pub const HERRINGBONE: u8 = 23;
+pub const ROAD_CONCRETE: u8 = 24;
+pub const ROCK: u8 = 25;
+pub const FAN_SETTS: u8 = 26;
+pub const ARC_MOSAIC: u8 = 27;
+pub const WET_CONCRETE: u8 = 28;
 
 pub type Color = [f32; 3];
 

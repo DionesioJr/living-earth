@@ -55,6 +55,18 @@ pub enum FloorKind {
     PortuguesePlain,
     PortugueseScrolls,
     Rail,
+    SquareBorder,
+    Azulejo,
+    DiagonalGrey,
+    Grooved,
+    RosySett,
+    Herringbone,
+    Causeway,
+    Rubble,
+    SettFan,
+    MosaicArc,
+    WetConcrete,
+    Shoal,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -73,6 +85,10 @@ pub enum EdgeKind {
     Rim,
     Fence,
     Wall,
+    QuayRail,
+    SeaWall,
+    WaterLimit,
+    RopeFence,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -121,6 +137,8 @@ pub struct DetailObject {
     pub length_m: Option<f64>,
     #[serde(default)]
     pub shelter: bool,
+    #[serde(default)]
+    pub raise_m: f64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

@@ -8,8 +8,6 @@ const GREY_STONE: Color = [0.33, 0.34, 0.31];
 const GRANITE: Color = [0.16, 0.20, 0.18];
 const BRONZE: Color = [0.055, 0.10, 0.08];
 const WHITE_STONE: Color = [0.62, 0.60, 0.55];
-const CERAMIC: Color = [0.30, 0.17, 0.09];
-const CERAMIC_BLUE: Color = [0.05, 0.11, 0.25];
 const CRAB_METAL: Color = [0.22, 0.09, 0.035];
 const WATER: Color = [0.05, 0.16, 0.22];
 const FLAG_GREEN: Color = [0.02, 0.22, 0.05];
@@ -115,29 +113,6 @@ fn crab(builder: &mut Builder) {
     }
 }
 
-fn crystal_column(builder: &mut Builder) {
-    column(builder, [0.0, 0.0], [0.0, 3.0], 3.0, CERAMIC);
-    for index in 0..9 {
-        let base = 3.0 + f64::from(index) * 2.8;
-        let radius = 2.1 - f64::from(index) * 0.13;
-        let color = if index % 3 == 2 {
-            CERAMIC_BLUE
-        } else {
-            CERAMIC
-        };
-        column(builder, [0.0, 0.0], [base, base + 2.4], radius, color);
-        column(
-            builder,
-            [0.0, 0.0],
-            [base + 2.4, base + 2.8],
-            radius * 1.18,
-            CERAMIC_BLUE,
-        );
-    }
-    column(builder, [0.0, 0.0], [28.2, 30.4], 1.1, CERAMIC);
-    column(builder, [0.0, 0.0], [30.4, 32.0], 0.55, CERAMIC_BLUE);
-}
-
 pub(super) fn draw(builder: &mut Builder, kind: PropKind) {
     match kind {
         PropKind::RioBranco => rio_branco(builder),
@@ -183,7 +158,6 @@ pub(super) fn draw(builder: &mut Builder, kind: PropKind) {
             column(builder, [0.0, 0.0], [1.6, 1.8], 0.8, WHITE_STONE);
         }
         PropKind::Crab => crab(builder),
-        PropKind::CrystalColumn => crystal_column(builder),
         PropKind::Flagpole => {
             column(builder, [0.0, 0.0], [0.0, 12.0], 0.09, POLE);
             block(builder, [1.05, 0.0], [2.0, 0.04], [10.4, 11.8], FLAG_GREEN);

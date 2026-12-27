@@ -168,7 +168,11 @@ pub fn bake(
         module: device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("impostor bake"),
             source: wgpu::ShaderSource::Wgsl(
-                include_str!("../../shaders/vegetation_bake.wgsl").into(),
+                concat!(
+                    include_str!("../../shaders/vegetation_palm.wgsl"),
+                    include_str!("../../shaders/vegetation_bake.wgsl")
+                )
+                .into(),
             ),
         }),
         sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -250,7 +254,13 @@ pub fn bake(
             pass.set_bind_group(0, &group, &[]);
             pass.set_vertex_buffer(0, vertices.slice(..));
             pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-            let part = library.part(model as usize, Detail::Near);
+            let is_palm = model as usize / usize::from(TREE_VARIANTS) == Species::Palm as usize;
+            let detail = if is_palm {
+                Detail::Reduced
+            } else {
+                Detail::Near
+            };
+            let part = library.part(model as usize, detail);
             for view in 0..AZIMUTHS * ELEVATIONS {
                 let (column, row) = ((view % AZIMUTHS) as f32, (view / AZIMUTHS) as f32);
                 pass.set_viewport(column * side, row * side, side, side, 0.0, 1.0);

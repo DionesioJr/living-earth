@@ -25,6 +25,7 @@ use crate::renderer::Gpu;
 const LIGHT: &str = include_str!("../shaders/vegetation_light.wgsl");
 const COMMON: &str = include_str!("../shaders/vegetation_common.wgsl");
 const MESH: &str = include_str!("../shaders/vegetation.wgsl");
+const PALM: &str = include_str!("../shaders/vegetation_palm.wgsl");
 const IMPOSTOR: &str = include_str!("../shaders/vegetation_impostor.wgsl");
 const ANISOTROPY: u16 = 4;
 
@@ -151,7 +152,7 @@ impl VegetationLayer {
             trees.clone(),
             cluster.clone(),
         ];
-        let mesh_source = [LIGHT, COMMON, MESH].join("\n");
+        let mesh_source = [LIGHT, COMMON, PALM, MESH].join("\n");
         let mesh = |factory: &PipelineFactory, surface| {
             factory.build_with(
                 PipelineSpec {

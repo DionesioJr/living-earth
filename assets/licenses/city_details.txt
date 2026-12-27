@@ -53,3 +53,22 @@ Poppins, Copyright 2020 The Poppins Project Authors (https://github.com/itfoundr
 
 A Rosa dos Ventos é obra de Cícero Dias. O desenho aqui é uma reconstrução ilustrativa. O letreiro, a cobertura, a
 rampa, os vasos e o desenho das curvas da calçada são ilustrativos.
+
+Marco Zero, Parque das Esculturas e molhe de Brasília Teimosa
+
+Traçado, coluna (altura de 32 m), estátuas e muretas: OpenStreetMap (ODbL 1.0), https://www.openstreetmap.org/copyright
+
+Fotos usadas para descrever o desenho (nenhuma imagem é copiada para o programa)
+
+"2022-09-18 - Marco Zero Recife - PE.jpg", Leonaardog, CC BY-SA 3.0: piso, coqueiros, refletor
+  https://commons.wikimedia.org/wiki/File:2022-09-18_-_Marco_Zero_Recife_-_PE.jpg
+"Praça do Marco Zero, Recife, Pernambuco, Brasil.jpg", Wilfredo Rodríguez (Wilfredor), CC0 1.0: borda da praça e rua
+"19-09-2017 - Praça Rio Branco - Marco Zero - Recife - PE - Cultura de Pernambuco - Brasil.jpg", LeonardoOG,
+  CC BY-SA 4.0: letreiro e estátua de Naná Vasconcelos
+"Parque das esculturas .. obras de Francisco Brennand.jpg", Junancy B Wanderley Jr, CC BY-SA 4.0: coluna e molhe
+"Parque das Esculturas de Francisco Brennand em Recife - PE - Brasil.jpg", adonis, CC BY-SA 2.5: coluna e molhe
+"Estátuas - panoramio.jpg", Rodrigo Pereira da Silva, CC BY-SA 3.0: coluna, base e colunas menores
+Vista aérea do Marco Zero, Portal da Copa/ME, CC BY 3.0 br: praça, muro do cais e refletores
+
+As esculturas são obras de Francisco Brennand. O desenho é uma reconstrução ilustrativa, assim como a faixa e os
+azulejos da borda, o mobiliário, a ordem e a posição das peças sem ponto no OpenStreetMap, as pedras e a estátua.

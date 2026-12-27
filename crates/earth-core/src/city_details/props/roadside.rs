@@ -91,7 +91,7 @@ pub fn draw(builder: &mut Builder, kind: PropKind) {
         }
         PropKind::RecyclingBin => {
             for (x, color) in [(-0.55, SIGN_RED), (0.0, BIN_GREEN), (0.55, STOP_BLUE)] {
-                block(builder, [x, 0.0], [0.45, 0.45], [0.1, 1.0], color);
+                block(builder, [x, 0.0], [0.45, 0.45], [-0.03, 1.0], color);
                 block(builder, [x, 0.0], [0.5, 0.5], [1.0, 1.08], color);
             }
         }

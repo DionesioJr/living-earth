@@ -1,13 +1,21 @@
+mod ceramics;
+mod kinds;
+mod lathe;
+mod marco;
 mod monuments;
+mod park;
 mod roadside;
+mod rocks;
 mod sign;
+mod singer;
 mod squares;
+mod totems;
 
 use std::ops::Range;
 
 use glam::DVec2;
-use serde::Deserialize;
 
+pub use self::kinds::PropKind;
 use super::builder::{Builder, Color, DetailVertex, LAMP_GLASS, PLAIN, Point, rectangle, ring};
 
 const DARK_IRON: Color = [0.025, 0.045, 0.04];
@@ -23,67 +31,17 @@ const PLANTER_STONE: Color = [0.33, 0.31, 0.28];
 const PALM_TRUNK: Color = [0.14, 0.11, 0.07];
 const PALM_LEAF: Color = [0.045, 0.13, 0.03];
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum PropKind {
-    Lamp,
-    Arm,
-    Lantern,
-    Globe,
-    Petal,
-    Floodlight,
-    Signal,
-    Bench,
-    BusStop,
-    Statue,
-    Bust,
-    RioBranco,
-    Obelisk,
-    Monument,
-    Fountain,
-    Crab,
-    CrystalColumn,
-    Flagpole,
-    RecifeSign,
-    WaterStairs,
-    Gate,
-    WasteBin,
-    Gazebo,
-    Bandstand,
-    Playground,
-    Gym,
-    Sculpture,
-    Goal,
-    GoalLarge,
-    Hoop,
-    Net,
-    Baobab,
-    IronFountain,
-    TwinArm,
-    StopSign,
-    GiveWaySign,
-    SpeedSign,
-    RoadSign,
-    SpeedCamera,
-    RecyclingBin,
-    PostBox,
-    Bollard,
-    Hydrant,
-    BikeRack,
-    StoneBlock,
-    PalmPlanter,
-}
-
 pub struct PropModel {
     pub vertices: Vec<DetailVertex>,
     pub indices: Vec<u32>,
     pub ranges: Vec<Range<u32>>,
+    pub far: Vec<Range<u32>>,
     pub shelter: Range<u32>,
     pub light_pool: Range<u32>,
 }
 
 impl PropKind {
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 78] = [
         Self::Lamp,
         Self::Arm,
         Self::Lantern,
@@ -130,6 +88,38 @@ impl PropKind {
         Self::BikeRack,
         Self::StoneBlock,
         Self::PalmPlanter,
+        Self::PalmPit,
+        Self::GraniteBench,
+        Self::Drum,
+        Self::MapPlaque,
+        Self::PoleBins,
+        Self::DrumFigure,
+        Self::ConcreteBollard,
+        Self::Serpent,
+        Self::BirdPlinth,
+        Self::VeiledFigure,
+        Self::Portal,
+        Self::PillarTall,
+        Self::PillarShort,
+        Self::MapPanel,
+        Self::Platform,
+        Self::CrownedBirdWhite,
+        Self::CrownedBustOrange,
+        Self::CrownedBirdClay,
+        Self::CrownedBustWhite,
+        Self::TotemBeads,
+        Self::TotemBird,
+        Self::TotemBust,
+        Self::TotemHorns,
+        Self::TotemWoman,
+        Self::TotemEgg,
+        Self::TwinFigure,
+        Self::GreenBeast,
+        Self::RockLarge,
+        Self::RockRound,
+        Self::RockFlat,
+        Self::RockSmall,
+        Self::RockShard,
     ];
 
     pub fn reach_m(self) -> f64 {
@@ -152,6 +142,24 @@ impl PropKind {
             Self::IronFountain => 900.0,
             Self::StoneBlock => 180.0,
             Self::PalmPlanter => 420.0,
+            Self::PalmPit | Self::Drum | Self::PoleBins | Self::ConcreteBollard => 220.0,
+            Self::GraniteBench | Self::MapPlaque | Self::MapPanel | Self::BirdPlinth => 380.0,
+            Self::DrumFigure | Self::Serpent | Self::GreenBeast | Self::TwinFigure => 900.0,
+            Self::TotemBeads
+            | Self::TotemBird
+            | Self::TotemBust
+            | Self::TotemHorns
+            | Self::TotemWoman
+            | Self::TotemEgg => 900.0,
+            Self::VeiledFigure | Self::Portal | Self::Platform => 1_200.0,
+            Self::PillarTall
+            | Self::PillarShort
+            | Self::CrownedBirdWhite
+            | Self::CrownedBustOrange
+            | Self::CrownedBirdClay
+            | Self::CrownedBustWhite => 1_500.0,
+            Self::RockSmall | Self::RockShard => 450.0,
+            Self::RockLarge | Self::RockRound | Self::RockFlat => 1_800.0,
         }
     }
 
@@ -161,6 +169,11 @@ impl PropKind {
             Self::Bandstand => Some(8.0),
             Self::Net => Some(9.0),
             Self::IronFountain => Some(14.0),
+            Self::RockLarge
+            | Self::RockRound
+            | Self::RockFlat
+            | Self::RockSmall
+            | Self::RockShard => Some(1.0),
             _ => None,
         }
     }
@@ -279,8 +292,8 @@ fn street_furniture(builder: &mut Builder, kind: PropKind) {
             }
         }
         PropKind::Floodlight => {
-            column(builder, [0.0, 0.0], [0.0, 16.0], 0.16, GALVANISED);
-            for height in [13.4, 14.6, 15.8] {
+            column(builder, [0.0, 0.0], [0.0, 20.0], 0.15, GALVANISED);
+            for height in [17.4, 18.6, 19.8] {
                 block(
                     builder,
                     [0.0, 0.0],
@@ -382,12 +395,21 @@ pub fn models() -> PropModel {
         draw(builder);
         first..builder.indices.len() as u32
     };
-    let ranges = PropKind::ALL
+    let ranges: Vec<Range<u32>> = PropKind::ALL
         .iter()
         .map(|kind| {
             add(&mut builder, &|builder| {
                 street_furniture(builder, *kind);
                 monuments::draw(builder, *kind);
+                marco::draw(builder, *kind);
+                ceramics::draw(builder, *kind);
+                totems::draw(builder, *kind);
+                match kind {
+                    PropKind::CrystalColumn => park::crystal_column(builder),
+                    PropKind::DrumFigure => singer::draw(builder),
+                    _ => {}
+                }
+                rocks::draw(builder, *kind);
                 squares::draw(builder, *kind);
                 roadside::draw(builder, *kind);
                 if *kind == PropKind::RecifeSign {
@@ -396,12 +418,25 @@ pub fn models() -> PropModel {
             })
         })
         .collect();
+    let far = PropKind::ALL
+        .iter()
+        .zip(&ranges)
+        .map(|(kind, near)| {
+            let first = builder.indices.len() as u32;
+            if rocks::draw_far(&mut builder, *kind) {
+                first..builder.indices.len() as u32
+            } else {
+                near.clone()
+            }
+        })
+        .collect();
     let shelter = add(&mut builder, &shelter);
     let light_pool = add(&mut builder, &light_pool);
     PropModel {
         vertices: builder.vertices,
         indices: builder.indices,
         ranges,
+        far,
         shelter,
         light_pool,
     }

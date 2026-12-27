@@ -89,8 +89,8 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let scale = vec2<f32>(1.0 / AZIMUTHS, 1.0 / 3.0);
     let across = dpdx(input.uv) * scale * exp2(settings.mip_bias);
     let down = dpdy(input.uv) * scale * exp2(settings.mip_bias);
-    let noise = screen_noise(input.clip.xy);
-    if noise >= input.shown.x || noise < input.shown.y {
+    let presence = crossfade(input.shown);
+    if presence <= 0.0 {
         discard;
     }
     var column = input.views.x;
@@ -120,5 +120,5 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let normal = normalize(input.east * packed.x + input.north * packed.y + up * packed.z);
     let shade = clamp(surface.a / weight, 0.0, 1.0);
     let lighting = lit(input.view_position, normal, up, albedo, shade, 1.0, input.traits.z);
-    return vec4<f32>(finish(lighting, input.view_position), coverage);
+    return vec4<f32>(finish(lighting, input.view_position), coverage * presence);
 }

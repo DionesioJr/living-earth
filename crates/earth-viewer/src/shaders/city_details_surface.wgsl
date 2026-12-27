@@ -161,7 +161,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let night = lamps_on(input.up);
     let visible = sun_visibility(input.view_position, normal);
     let light = surface_light(normal, input.up, visible);
-    var color = input.albedo * surface * light;
+    var color = paving(input.material, input.uv, input.albedo, surface) * light;
     if input.material == RIPPLES {
         let glance = 1.0 - abs(dot(normal, normalize(input.view_position)));
         let wave = noise(input.uv / 0.45) * noise(input.uv / 1.7 + vec2<f32>(7.0, 3.0));

@@ -4,13 +4,12 @@ mod centre;
 use glam::DVec2;
 
 use super::Rose;
-use super::builder::{Builder, Color, PLAIN, Point, TILED, WORN};
+use super::builder::{Builder, Color, PLAIN, TILED, WORN};
 use super::floors::MARCO_ZERO_LIFT_M;
 use super::mesh::Site;
 
 pub const UP_BEARING_DEG: f64 = 302.0;
 const LIFT_M: f64 = MARCO_ZERO_LIFT_M + 0.012;
-const PLANE_SAMPLES: i32 = 6;
 const BORDER_SHARE: f64 = 1.012;
 const STEP_M: f64 = 0.006;
 const LONGEST_M: f64 = 2.0;
@@ -70,50 +69,9 @@ impl Tint {
     }
 }
 
-struct Plane {
-    centre: DVec2,
-    height_m: f64,
-    slope: DVec2,
-}
-
-impl Plane {
-    fn fitted(site: &Site, centre: DVec2, radius_m: f64) -> Self {
-        let step = radius_m / f64::from(PLANE_SAMPLES);
-        let offsets = (-PLANE_SAMPLES..=PLANE_SAMPLES).flat_map(|x| {
-            (-PLANE_SAMPLES..=PLANE_SAMPLES)
-                .map(move |y| DVec2::new(f64::from(x), f64::from(y)) * step)
-        });
-        let [mut count, mut total] = [0.0, 0.0];
-        let [mut moment, mut spread] = [DVec2::ZERO, DVec2::ZERO];
-        for offset in offsets.filter(|offset| offset.length() <= radius_m) {
-            let ground = site.ground(centre + offset);
-            count += 1.0;
-            total += ground;
-            moment += offset * ground;
-            spread += offset * offset;
-        }
-        let mut plane = Self {
-            centre,
-            height_m: total / count,
-            slope: moment / spread,
-        };
-        let rim = circle(BORDER_SHARE)
-            .into_iter()
-            .map(|at| centre + at * radius_m);
-        plane.height_m += rim
-            .map(|at| site.ground(at) - plane.point(at, 0.0).ground)
-            .fold(0.0, f64::max);
-        plane
-    }
-
-    fn point(&self, at: DVec2, above: f64) -> Point {
-        Point::new(at, self.height_m + self.slope.dot(at - self.centre), above)
-    }
-}
-
 struct Painter<'a> {
     builder: &'a mut Builder,
-    plane: Plane,
+    site: &'a Site<'a>,
     centre: DVec2,
     radius_m: f64,
     right: DVec2,
@@ -157,12 +115,12 @@ impl Painter<'_> {
             .iter()
             .map(|ring| ring.iter().map(|at| self.world(*at)).collect())
             .collect();
-        let (plane, centre, right, up) = (&self.plane, self.centre, self.right, self.up);
+        let (site, centre, right, up) = (self.site, self.centre, self.right, self.up);
         let uv = move |at: DVec2| DVec2::new((at - centre).dot(right), (at - centre).dot(up));
         self.builder.flat_mapped(
             &world,
             LONGEST_M,
-            &|at| plane.point(at, lift),
+            &|at| site.point(at, lift),
             &uv,
             color,
             material,
@@ -185,19 +143,6 @@ impl Painter<'_> {
 
     fn rings(&mut self) {
         self.band([BORDER_SHARE, 1.0], 0, DARK_ROSE, WORN);
-        let rim: Vec<DVec2> = circle(BORDER_SHARE)
-            .into_iter()
-            .map(|at| self.world(at))
-            .collect();
-        let plane = &self.plane;
-        self.builder.skirt(
-            &rim,
-            LONGEST_M,
-            &|at| plane.point(at, LIFT_M),
-            LIFT_M,
-            DARK_ROSE,
-            WORN,
-        );
         self.band([1.0, BLUE_OUTER_SHARE], 0, GRANITE, TILED);
         self.band([BLUE_OUTER_SHARE, BLUE_INNER_SHARE], 0, BLUE, WORN);
         self.band([BLUE_INNER_SHARE, WHITE_SHARE], 0, SALMON, WORN);
@@ -287,7 +232,7 @@ pub fn paint(builder: &mut Builder, site: &Site, roses: &[Rose]) {
         let centre = site.flatten(&[rose.center])[0];
         let mut painter = Painter {
             builder: &mut *builder,
-            plane: Plane::fitted(site, centre, rose.radius_m),
+            site,
             centre,
             radius_m: rose.radius_m,
             right: heading(UP_BEARING_DEG + 90.0),

@@ -5,7 +5,8 @@ use glam::{DVec2, DVec3};
 
 use crate::buildings::{Building, BuildingDetail, BuildingMesh, StyleBook};
 use crate::city_details::{
-    Bridge, DetailMesh, DetailPlacement, DetailTile, DetailVertex, PropKind, PropModel, models,
+    Bridge, DetailMesh, DetailPlacement, DetailTile, DetailVertex, EdgeKind, PropKind, PropModel,
+    models,
 };
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::railways::{RailwayMesh, RailwayTile};
@@ -24,6 +25,8 @@ const PALM_TRUNK_HEIGHT_M: f64 = 8.0;
 const SIGN_LENGTH_M: f64 = 12.0;
 const STAIRS_GAP_M: f64 = 3.0;
 const STAIRS_DROP_M: f64 = 0.1;
+const BARRIER_M: f64 = 5.5;
+const LOWEST_BARRIER_GROUND_M: f64 = 0.6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
@@ -240,10 +243,21 @@ impl Sheet {
             });
             self.add(&triangles, Layer::Detail, false);
         }
+        for edge in &content.edges {
+            if matches!(
+                edge.kind,
+                EdgeKind::QuayRail | EdgeKind::SeaWall | EdgeKind::WaterLimit | EdgeKind::RopeFence
+            ) {
+                self.add_barrier(edge.line, ground_m);
+            }
+        }
         for bridge in content.bridges.iter().filter(|bridge| bridge.home) {
             self.add_bridge(tile, bridge, ground_m);
         }
-        for placement in &placements {
+        for placement in placements
+            .iter()
+            .filter(|placement| !is_underfoot(placement.kind))
+        {
             self.add_prop(placement);
         }
     }
@@ -265,6 +279,20 @@ impl Sheet {
         for triangle in mesh.indices.as_chunks::<3>().0 {
             self.add(&[triangle.map(corner)], Layer::Detail, false);
         }
+    }
+
+    fn add_barrier(&mut self, line: [[f64; 2]; 2], ground_m: &dyn Fn(f64, f64) -> f64) {
+        let [a, b] = line.map(|[longitude, latitude]| {
+            let spot = Geodetic::new(latitude, longitude, 0.0).to_ecef();
+            let at = self.frame.from_ecef(spot).truncate();
+            let ground = ground_m(latitude, longitude).max(LOWEST_BARRIER_GROUND_M);
+            [0.0, BARRIER_M].map(|above| Corner::new(at, ground, above))
+        });
+        self.add(
+            &[[a[0], b[0], b[1]], [a[0], b[1], a[1]]],
+            Layer::Detail,
+            false,
+        );
     }
 
     fn add_bridge(&mut self, tile: TileId, bridge: &Bridge, ground_m: &dyn Fn(f64, f64) -> f64) {
@@ -295,7 +323,8 @@ impl Sheet {
             PropKind::Lantern => Some(4.2),
             PropKind::Globe => Some(4.4),
             PropKind::Petal => Some(10.0),
-            PropKind::Floodlight => Some(16.0),
+            PropKind::Floodlight => Some(20.0),
+            PropKind::DrumFigure => Some(5.0),
             PropKind::Signal => Some(3.7),
             _ => None,
         };
@@ -388,6 +417,18 @@ impl Sheet {
             );
         }
     }
+}
+
+fn is_underfoot(kind: PropKind) -> bool {
+    matches!(
+        kind,
+        PropKind::PalmPit
+            | PropKind::RockLarge
+            | PropKind::RockRound
+            | PropKind::RockFlat
+            | PropKind::RockSmall
+            | PropKind::RockShard
+    )
 }
 
 fn at_placement(placement: &DetailPlacement) -> DVec2 {

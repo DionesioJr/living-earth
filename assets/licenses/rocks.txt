@@ -1,0 +1,7 @@
+Rock shapes in assets/rocks/rocks.bin, used along the breakwater of Recife.
+
+Poly Haven (https://polyhaven.com), CC0 1.0 Universal, https://polyhaven.com/license
+Models boulder_01, namaqualand_boulder_03, rock_07, rock_09 and stone_01.
+
+Changes: geometry only, reduced by pipelines/city_details/rocks.py to two levels of detail, centred,
+with the widest side as one unit. No texture is used.

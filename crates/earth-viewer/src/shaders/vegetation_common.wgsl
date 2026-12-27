@@ -36,3 +36,7 @@ fn crown_tint(variation: f32) -> vec3<f32> {
     return mix(vec3<f32>(0.86, 0.95, 0.94), vec3<f32>(1.18, 1.08, 0.86), hue) * mix(0.82, 1.14, value);
 }
 
+
+fn crossfade(shown: vec2<f32>) -> f32 {
+    return min(clamp(shown.x * 2.0, 0.0, 1.0), clamp((1.0 - shown.y) * 2.0, 0.0, 1.0));
+}

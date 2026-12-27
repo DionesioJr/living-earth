@@ -76,7 +76,7 @@ impl Site<'_> {
         let point = match deck {
             Some(deck) => Point::new(at, deck.height(at), 0.14),
             None if object.kind == PropKind::WaterStairs => Point::new(at, self.ground(at), 0.55),
-            None => self.point(at, OBJECT_LIFT_M),
+            None => self.point(at, OBJECT_LIFT_M + object.raise_m),
         };
         DetailPlacement {
             kind: object.kind,

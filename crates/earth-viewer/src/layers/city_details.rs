@@ -15,6 +15,7 @@ const POOL_HEIGHT_M: f32 = 0.28;
 const WIRES_REACH_M: f64 = 1_300.0;
 const CELL_MARGIN_M: f32 = 3.0;
 const PROP_RADIUS_M: f64 = 30.0;
+const FAR_SHAPE_FROM_M: f64 = 90.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -45,6 +46,7 @@ pub struct CityDetailsLayer {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     ranges: Vec<std::ops::Range<u32>>,
+    far: Vec<std::ops::Range<u32>>,
     shelter: std::ops::Range<u32>,
     light_pool: std::ops::Range<u32>,
 }
@@ -172,7 +174,8 @@ impl CityDetailsLayer {
             solid: pipeline(
                 concat!(
                     include_str!("../shaders/city_details.wgsl"),
-                    include_str!("../shaders/city_details_surface.wgsl")
+                    include_str!("../shaders/city_details_surface.wgsl"),
+                    include_str!("../shaders/city_details_granite.wgsl")
                 ),
                 SurfaceKind::Opaque,
             ),
@@ -193,6 +196,7 @@ impl CityDetailsLayer {
                 wgpu::BufferUsages::INDEX,
             ),
             ranges: library.ranges,
+            far: library.far,
             shelter: library.shelter,
             light_pool: library.light_pool,
         }
@@ -227,13 +231,20 @@ impl CityDetailsLayer {
                 Vec3::new(stretch, depth, 0.0),
             )
         };
-        for (kind, range) in PropKind::ALL.iter().zip(&self.ranges) {
-            batches.add(
-                range,
+        for ((kind, range), far) in PropKind::ALL.iter().zip(&self.ranges).zip(&self.far) {
+            let of_kind = |is_far: bool| {
                 near.iter()
-                    .filter(|placement| placement.kind == *kind)
-                    .map(|placement| instance(placement)),
-            );
+                    .filter(move |placement| {
+                        placement.kind == *kind
+                            && (range == far
+                                || (block.distance(eye, placement) >= FAR_SHAPE_FROM_M) == is_far)
+                    })
+                    .map(|placement| instance(placement))
+            };
+            batches.add(range, of_kind(false));
+            if far != range {
+                batches.add(far, of_kind(true));
+            }
         }
         batches.add(
             &self.shelter,

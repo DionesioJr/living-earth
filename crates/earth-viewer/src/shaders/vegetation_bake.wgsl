@@ -76,6 +76,9 @@ fn fragment_main(input: VertexOutput) -> Surface {
         if species == 4u {
             albedo = bark * 1.9;
         }
+        if species == 5u {
+            albedo = palm_bark(bark, input.uv, 4.0);
+        }
     } else if leaf.a < 0.5 {
         discard;
     } else if input.kind.x == 3u {

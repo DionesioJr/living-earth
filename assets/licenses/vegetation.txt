@@ -22,3 +22,6 @@ pipelines/vegetation/plant_layers.py from the periwinkle_plant leaves listed abo
 The shapes of the northeastern flowers (lantana, Turnera, Stachytarpheta, small white daisies) are
 drawn from general botanical knowledge; no photograph was copied or traced.
 The plants, their places and their species are illustrative.
+
+Coconut palms: the leaf layer of the palm (leaflet, dry leaf, husk, midrib and fibre strips) is painted by
+pipelines/vegetation/palm_leaves.py, without any photograph. The shapes are modelled in code.

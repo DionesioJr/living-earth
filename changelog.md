@@ -19,6 +19,8 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Marco Zero e Parque das Esculturas como no real: estátua de Naná Vasconcelos, coluna e peças de Brennand, cerca com aves, estrada e pedras do molhe, faixa gravada, azulejos e bancos. A Rosa dos Ventos ficou rente ao piso (`city_details/props/`, `pipelines/city_details/marco*.py`). Dados em `data/staging/city`.
+- Coqueiro novo no mapa inteiro, com folíolos, tronco com anéis e folhas secas, e troca de detalhe das árvores sem pontilhado (`layers/vegetation/palm.rs`).
 - Lotes das casas no Recife inteiro: muros, cercas, portões, piso de quintal e terrenos baldios por tipo de bairro, com 14 mil trechos reais do OpenStreetMap, escada ou rampa nas portas e base de pedra. O muro bloqueia quem caminha (`mesh/lot.rs`, `house/steps.rs`, `pipelines/lots`).
 - Estradas suaves: cada rua tem um perfil de subida e descida contínuo, os encontros ficam na mesma altura, a calçada tem meio-fio e o terreno acompanha a borda. A pessoa caminhando usa a mesma altura (`streets/road.rs`, `terrain/grading.rs`, `pipelines/streets/profile.py`).
 - Luz natural: Sol, céu e Lua iluminam tudo a partir da mesma atmosfera, com a hora e o lugar reais, no lugar de uma cor fixa por superfície. A claridade se adapta como o olho, e a névoa engrossa com a distância e perto do chão (`layers/sky/light.rs`, `table.rs`, `globals.wgsl`).

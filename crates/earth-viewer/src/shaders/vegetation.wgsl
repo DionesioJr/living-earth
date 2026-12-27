@@ -30,6 +30,7 @@ const WOOD: f32 = 0.0;
 const LEAF: f32 = 1.0;
 const SHADOW: f32 = 2.0;
 const BLOOM: f32 = 3.0;
+const SOLID: f32 = 4.0;
 
 fn grain(at: vec2<f32>) -> f32 {
     let cell = floor(at);
@@ -169,8 +170,8 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
             * (1.0 - shadow_coverage(input.view_position));
         return vec4<f32>(0.0, 0.0, 0.0, strength);
     }
-    let noise = screen_noise(input.clip.xy);
-    if noise >= input.shown.x || noise < input.shown.y {
+    let presence = crossfade(input.shown);
+    if presence <= 0.0 {
         discard;
     }
     let distance = length(input.view_position);
@@ -181,13 +182,20 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         } else if species > 3.5 && species < 4.5 {
             albedo = bark * 1.9;
         }
-        albedo = weathered(albedo, input.uv, input.altitude);
+        if species > 4.5 {
+            albedo = palm_bark(bark, input.uv, input.altitude);
+        } else {
+            albedo = weathered(albedo, input.uv, input.altitude);
+        }
         let color = lit(input.view_position, normal, up, albedo, input.shade, 0.0, input.traits.w);
-        return vec4<f32>(finish(color, input.view_position), 1.0);
+        return vec4<f32>(finish(color, input.view_position), presence);
     }
     let turned_away = abs(dot(flat_face, normalize(input.view_position)));
     let edge_on = select(1.0, smoothstep(0.04, 0.34, turned_away), distance < 60.0);
-    let coverage = clamp((leaf.a - 0.5) / softness + 0.5, 0.0, 1.0) * edge_on;
+    var coverage = clamp((leaf.a - 0.5) / softness + 0.5, 0.0, 1.0) * edge_on;
+    if material == SOLID {
+        coverage = 1.0;
+    }
     if coverage < 0.05 {
         discard;
     }
@@ -196,5 +204,5 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
         albedo = vec3<f32>(0.78, 0.07, 0.008) * (dot(leaf.rgb, vec3<f32>(0.3, 0.6, 0.1)) * 3.0 + 0.45);
     }
     let color = lit(input.view_position, normal, up, albedo, input.shade, 1.0, input.traits.w);
-    return vec4<f32>(finish(color, input.view_position), coverage);
+    return vec4<f32>(finish(color, input.view_position), coverage * presence);
 }

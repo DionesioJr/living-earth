@@ -1,0 +1,66 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["shapely==2.1.2"]
+# ///
+import argparse
+import json
+import shutil
+from pathlib import Path
+
+from marco_breakwater import bounds_of, refine_breakwater
+from marco_common import Tiles, degrees, metres, osm_ways
+from marco_park import refine_park
+from marco_square import refine_square
+from street_furniture import CITY_BOUNDS
+from street_index import read_streets
+
+
+class Frame:
+    def metres(self, longitude: float, latitude: float) -> tuple[float, float]:
+        return metres((longitude, latitude))
+
+CREDIT = (
+    " Marco Zero, Parque das Esculturas e molhe: traçado do OpenStreetMap (ODbL); desenho a partir de fotos de"
+    " Junancy B Wanderley Jr e LeonardoOG (CC BY-SA 4.0), adonis (CC BY-SA 2.5), Rodrigo Pereira da Silva"
+    " (CC BY-SA 3.0), Leonaardog (CC BY-SA 3.0 e 4.0), Wilfredo Rodríguez (CC0) e Portal da Copa/ME (CC BY 3.0 br). Formas das pedras: Poly Haven (CC0)."
+)
+ILLUSTRATIVE = "faixa e azulejos da borda, mobiliário da praça, fileiras de esculturas e pedras do molhe"
+
+
+def refine(folder: Path, osm: Path, palms: Path, streets: Path) -> None:
+    ways = osm_ways(osm)
+    listed = json.loads(palms.read_text(encoding="utf-8"))["palms"]
+    tiles = Tiles(folder)
+    spots = [metres((palm["longitude"], palm["latitude"])) for palm in listed]
+    refine_square(tiles, ways, spots, read_streets(streets, CITY_BOUNDS, Frame()))
+    ground = refine_breakwater(tiles, ways)
+    refine_park(tiles, ground)
+    tiles.write()
+    path = folder / "metadata.json"
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    west, south, east, north = bounds_of(ground)
+    low, high = degrees((west, south)), degrees((east, north))
+    old = metadata["bounds"]
+    metadata["bounds"] = [min(old[0], low[0]), min(old[1], low[1]), max(old[2], high[0]), max(old[3], high[1])]
+    metadata["attribution"] = metadata["attribution"].replace(CREDIT, "") + CREDIT
+    metadata["illustrative"] = [item for item in metadata["illustrative"] if item != ILLUSTRATIVE] + [ILLUSTRATIVE]
+    path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Detalha o Marco Zero, o Parque das Esculturas e o molhe.")
+    parser.add_argument("--from", dest="source", type=Path, required=True, help="pasta city_details pronta")
+    parser.add_argument("--to", dest="output", type=Path, required=True, help="pasta city_details nova")
+    parser.add_argument("--osm", type=Path, required=True, help="resposta do Overpass; baixada se não existir")
+    parser.add_argument("--palms", type=Path, required=True, help="palms.json da vegetação")
+    parser.add_argument("--streets", type=Path, required=True, help="pasta streets da região")
+    options = parser.parse_args()
+    if options.source.resolve() == options.output.resolve():
+        raise SystemExit("--from e --to precisam ser pastas diferentes")
+    shutil.rmtree(options.output, ignore_errors=True)
+    shutil.copytree(options.source, options.output)
+    refine(options.output, options.osm, options.palms, options.streets)
+
+
+if __name__ == "__main__":
+    main()
