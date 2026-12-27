@@ -21,14 +21,17 @@ struct VertexOutput {
 const TOWARD_EYE: f32 = 0.004;
 const LINE_LIFT_M: f32 = 3.0;
 const RIBBONS_END_M: f32 = 9000.0;
+const LOCAL_RIBBONS_END_M: f32 = 4000.0;
 const REGION_RIBBONS_END_M: f32 = 22000.0;
+const TOWN_LINES_END_M: f32 = 25000.0;
+const TOWN: u32 = 1024u;
 const EDGE_PIXELS: f32 = 0.5;
 
 fn band(low: f32, high: f32, value: f32) -> f32 {
     return smoothstep(low, high, value);
 }
 
-fn strength_of(rank: u32, is_far: bool, is_in_region: bool, away: f32) -> f32 {
+fn strength_of(rank: u32, is_far: bool, away: f32) -> f32 {
     let height = max(globals.eye_height, 0.0);
     let far_share = band(150000.0, 320000.0, height);
     var strength = 1.0 - far_share;
@@ -42,8 +45,7 @@ fn strength_of(rank: u32, is_far: bool, is_in_region: bool, away: f32) -> f32 {
         }
         return strength * 0.85;
     }
-    let hidden_below = select(RIBBONS_END_M, REGION_RIBBONS_END_M, is_in_region);
-    strength *= band(hidden_below * 0.82, hidden_below, away);
+    strength *= band(REGION_RIBBONS_END_M * 0.82, REGION_RIBBONS_END_M, away);
     strength *= band(700.0, 2500.0, height);
     if rank == 3u {
         strength *= 1.0 - band(60000.0, 160000.0, away);
@@ -52,6 +54,15 @@ fn strength_of(rank: u32, is_far: bool, is_in_region: bool, away: f32) -> f32 {
         strength *= 1.0 - band(200000.0, 380000.0, away);
     }
     return strength;
+}
+
+fn town_strength(rank: u32, away: f32) -> f32 {
+    let begins = select(RIBBONS_END_M, LOCAL_RIBBONS_END_M, rank > 4u);
+    let fades_from = select(REGION_RIBBONS_END_M * 0.82, TOWN_LINES_END_M * 0.55, rank > 3u);
+    let ends = select(REGION_RIBBONS_END_M, TOWN_LINES_END_M, rank > 3u);
+    return band(begins * 0.82, begins, away)
+        * (1.0 - band(fades_from, ends, away))
+        * band(700.0, 2500.0, max(globals.eye_height, 0.0));
 }
 
 fn raised(point: vec3<f32>, height: f32, up: vec3<f32>) -> vec3<f32> {
@@ -65,9 +76,9 @@ fn vertex_main(@builtin(vertex_index) index: u32, input: VertexInput) -> VertexO
         vec2<f32>(0.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
         vec2<f32>(0.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(0.0, 1.0),
     );
-    var widths = array<f32, 4>(2.1, 1.8, 1.5, 1.1);
+    var widths = array<f32, 6>(2.1, 1.8, 1.5, 1.1, 1.0, 0.8);
     let corner = corners[index];
-    let rank = min(input.kind & 255u, 3u);
+    let rank = min(input.kind & 255u, 5u);
     let is_far = (input.kind & 256u) != 0u;
     let start = input.offset + input.start;
     let end = input.offset + input.end;
@@ -78,7 +89,12 @@ fn vertex_main(@builtin(vertex_index) index: u32, input: VertexInput) -> VertexO
     var output: VertexOutput;
     let start_clip = globals.view_projection * vec4<f32>(start_at, 1.0);
     let end_clip = globals.view_projection * vec4<f32>(end_at, 1.0);
-    let strength = strength_of(rank, is_far, (input.kind & 512u) != 0u, away);
+    var strength = 0.0;
+    if (input.kind & TOWN) != 0u {
+        strength = town_strength(rank, away);
+    } else {
+        strength = strength_of(rank, is_far, away);
+    }
     let is_beyond = dot(up, -start_at) < -0.003 * away;
     if strength <= 0.0 || is_beyond || start_clip.w <= 0.0 || end_clip.w <= 0.0 {
         output.clip = vec4<f32>(0.0, 0.0, 0.0, 0.0);
@@ -109,17 +125,19 @@ fn vertex_main(@builtin(vertex_index) index: u32, input: VertexInput) -> VertexO
 
 @fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
-    var albedo = array<vec3<f32>, 4>(
+    var albedo = array<vec3<f32>, 6>(
         vec3<f32>(0.75, 0.26, 0.04),
         vec3<f32>(0.75, 0.40, 0.06),
         vec3<f32>(0.70, 0.55, 0.16),
         vec3<f32>(0.55, 0.53, 0.47),
+        vec3<f32>(0.115, 0.115, 0.120),
+        vec3<f32>(0.125, 0.125, 0.128),
     );
     let cover = clamp(input.half_width + EDGE_PIXELS - abs(input.across), 0.0, 1.0);
     let alpha = cover * input.strength * 0.85;
     if alpha <= 0.002 {
         discard;
     }
-    let radiance = albedo[input.rank] * surface_light(input.up, input.up, 1.0);
+    let radiance = albedo[input.rank] * surface_light(input.up, input.up, sun_visibility(input.view_position, input.up));
     return vec4<f32>(finish(radiance, input.view_position) * alpha, alpha);
 }

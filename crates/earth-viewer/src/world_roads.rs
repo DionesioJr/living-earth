@@ -1,4 +1,5 @@
 mod furniture;
+mod town;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -27,6 +28,7 @@ const MID_REACHES_M: [f64; 1] = [420_000.0];
 const FAR_REACHES_M: [f64; 1] = [4.0e7];
 const MID_LOADED_AT_M: std::ops::Range<f64> = 300.0..340_000.0;
 const MID_SEEN_AT_M: std::ops::Range<f64> = 690.0..321_000.0;
+const TOWN_SEEN_AT_M: std::ops::Range<f64> = 690.0..26_000.0;
 const FAR_LOADED_ABOVE_M: f64 = 90_000.0;
 const FAR_SEEN_ABOVE_M: f64 = 149_000.0;
 const DEGREE_M: f64 = 111_320.0;
@@ -46,7 +48,6 @@ pub struct NearBlock {
 
 pub struct LineRoads {
     store: Option<Arc<WorldStreetStore>>,
-    regions: Bounds,
     layer: LineLayer,
 }
 
@@ -177,7 +178,6 @@ impl LineRoads {
             let height = ground_m(latitude, longitude).max(0.0) as f32;
             ((place - center).as_vec3(), height)
         });
-        let is_in_region = is_inside(&self.regions, edge.ends[0]);
         let (start, start_height): (Vec3, f32) = start;
         let (end, end_height) = end;
         RoadSegment {
@@ -185,7 +185,7 @@ impl LineRoads {
             start_height,
             end,
             end_height,
-            kind: RoadSegment::kind_of(edge.rank, self.layer == LineLayer::Far, is_in_region),
+            kind: RoadSegment::kind_of(edge.rank, self.layer == LineLayer::Far),
         }
     }
 }
@@ -196,6 +196,7 @@ fn is_drawable(letter: char) -> bool {
 
 pub struct WorldRoads {
     near: TileStream<NearRoads>,
+    town: TileStream<town::TownRoads>,
     mid: TileStream<LineRoads>,
     far: TileStream<LineRoads>,
     attribution: Option<String>,
@@ -219,11 +220,14 @@ impl WorldRoads {
             TileStream::start(
                 LineRoads {
                     store: store.clone(),
-                    regions: regions.clone(),
                     layer,
                 },
                 terrain.clone(),
             )
+        };
+        let town = town::TownRoads {
+            store: store.clone(),
+            regions: regions.clone(),
         };
         Ok(Self {
             mid: lines(LineLayer::Mid),
@@ -232,6 +236,7 @@ impl WorldRoads {
                 .as_ref()
                 .map(|store| store.metadata.attribution.clone()),
             near: TileStream::start(NearRoads { store, regions }, terrain.clone()),
+            town: TileStream::start(town, terrain.clone()),
             height_m: 0.0,
         })
     }
@@ -250,6 +255,9 @@ impl WorldRoads {
         let shows_far = shows && self.height_m > FAR_LOADED_ABOVE_M;
         self.near
             .update(gpu, eye, frustum_normals, reach_scale, reductions, shows);
+        let shows_town = shows && TOWN_SEEN_AT_M.contains(&self.height_m);
+        self.town
+            .update(gpu, eye, frustum_normals, 1.0, reductions, shows_town);
         self.mid
             .update(gpu, eye, frustum_normals, 1.0, reductions, shows_mid);
         self.far
@@ -269,9 +277,9 @@ impl WorldRoads {
     pub fn lines(&self) -> impl Iterator<Item = &RoadLines> {
         let shows_mid = MID_SEEN_AT_M.contains(&self.height_m);
         let shows_far = self.height_m > FAR_SEEN_ABOVE_M;
-        self.mid
+        self.town
             .drawn()
-            .filter(move |_| shows_mid)
+            .chain(self.mid.drawn().filter(move |_| shows_mid))
             .chain(self.far.drawn().filter(move |_| shows_far))
     }
 
@@ -286,16 +294,20 @@ impl WorldRoads {
     }
 
     pub fn pending(&self) -> usize {
-        self.near.pending() + self.mid.pending() + self.far.pending()
+        self.near.pending() + self.town.pending() + self.mid.pending() + self.far.pending()
     }
 
     pub fn loaded_count(&self) -> usize {
-        self.near.loaded_count() + self.mid.loaded_count() + self.far.loaded_count()
+        self.near.loaded_count()
+            + self.town.loaded_count()
+            + self.mid.loaded_count()
+            + self.far.loaded_count()
     }
 
     pub fn problem(&self) -> Option<&String> {
         self.near
             .problem()
+            .or(self.town.problem())
             .or(self.mid.problem())
             .or(self.far.problem())
     }

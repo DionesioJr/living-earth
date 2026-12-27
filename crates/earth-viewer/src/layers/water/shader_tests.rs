@@ -45,3 +45,11 @@ fn water_shaders_are_valid() {
         ),
     );
 }
+
+#[test]
+fn the_road_lines_shader_is_valid() {
+    check(
+        "world roads",
+        &with_world(include_str!("../../shaders/world_roads.wgsl")),
+    );
+}

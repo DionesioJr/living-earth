@@ -17,8 +17,12 @@ pub struct RoadSegment {
 }
 
 impl RoadSegment {
-    pub fn kind_of(rank: u8, is_far: bool, is_in_region: bool) -> u32 {
-        u32::from(rank) | u32::from(is_far) << 8 | u32::from(is_in_region) << 9
+    pub fn kind_of(rank: u8, is_far: bool) -> u32 {
+        u32::from(rank) | u32::from(is_far) << 8
+    }
+
+    pub fn town_kind(rank: u8) -> u32 {
+        u32::from(rank) | 1 << 10
     }
 }
 
