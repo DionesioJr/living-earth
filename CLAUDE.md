@@ -36,7 +36,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Toda cidade tem a mesma qualidade do Recife. Os critérios e as etapas ficam em [`pipelines/city_standard.toml`](./pipelines/city_standard.toml), que é a referência: ler antes de criar ou alterar qualquer cidade.
 - Cidade nova só é entregue quando `python pipelines/check_city.py <cidade>` não aponta nada faltando. O que nenhuma fonte tiver fica registrado no backlog, com o que foi procurado. O usuário não precisa pedir etapa por etapa.
 - Melhoria feita em uma cidade entra no `city_standard.toml` no mesmo dia. As outras passam a dever essa etapa, e a conferência mostra quais.
-- Não criar cidade nova até o usuário pedir. Primeiro aprimorar as que já existem. Decidido em 25/12/2026.
+- Não criar cidade nova até o usuário pedir. Primeiro aprimorar as que já existem. Decidido em 25/12/2026 e confirmado em 27/12/2026.
 
 ## Qualidade mínima
 
