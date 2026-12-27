@@ -35,6 +35,7 @@ mod viewer;
 mod visibility;
 mod walker;
 mod window;
+mod world_roads;
 mod zoom_path;
 
 use std::path::{Path, PathBuf};

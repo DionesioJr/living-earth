@@ -24,6 +24,7 @@ pub mod upscaling;
 pub mod vegetation;
 pub mod water;
 pub mod weather;
+pub mod world_roads;
 
 use bytemuck::Pod;
 

@@ -249,6 +249,7 @@ impl Viewer {
             .or(self.railways.problem())
             .or(self.known_places.problem.as_ref())
             .or(self.streets.problem())
+            .or(self.world_roads.problem())
             .or(self.vegetation.problem())
             .or(self.world_names.problem.as_ref())
             .or(self.clouds.problem.as_ref())
@@ -635,6 +636,13 @@ impl Viewer {
                     credits.push(metadata.attribution.to_string());
                 }
             }
+        }
+        if let Some(attribution) = self
+            .world_roads
+            .attribution()
+            .filter(|_| self.shows_streets)
+        {
+            credits.push(attribution.to_owned());
         }
         if let Some(attribution) = self.world_names.attribution.as_ref().filter(|_| {
             self.settings.current.names != Names::Off && self.camera.body() == Body::Earth

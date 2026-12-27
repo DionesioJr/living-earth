@@ -263,6 +263,8 @@ pub struct RiverMetadata {
     pub attribution: String,
     pub license: String,
     pub levels: Vec<u8>,
+    #[serde(default)]
+    pub tiled_levels: Vec<u8>,
     pub encoding: String,
     #[serde(default)]
     pub bounds: Option<[f64; 4]>,
@@ -355,6 +357,14 @@ impl RiverStore {
             }
         }
         Ok(merged)
+    }
+
+    pub fn load_layer(&self, layer: usize, tile: TileId) -> Result<RiverTile, DataError> {
+        let found = match self.layers.get(layer) {
+            Some((folder, _)) => read_tile(&folder.join(tile.level.to_string()), tile)?,
+            None => None,
+        };
+        Ok(found.unwrap_or_default())
     }
 
     pub fn load_everything(&self, layer: usize, level: u8) -> Result<RiverTile, DataError> {

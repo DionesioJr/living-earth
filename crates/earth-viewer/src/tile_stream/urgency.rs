@@ -1,22 +1,27 @@
 use glam::DVec3;
 
-use super::{Job, TILE_RADIUS_M, tile_center};
+use super::{Job, tile_center};
 
 const CASTER_REACH_M: f64 = 1_200.0;
 
-pub fn is_in_view(offset: DVec3, frustum_normals: &[DVec3; 5]) -> bool {
+pub fn is_in_view(offset: DVec3, frustum_normals: &[DVec3; 5], radius_m: f64) -> bool {
     frustum_normals
         .iter()
-        .all(|normal| normal.dot(offset) > -TILE_RADIUS_M)
+        .all(|normal| normal.dot(offset) > -radius_m)
 }
 
-pub fn by_urgency(jobs: Vec<Job>, eye: DVec3, frustum_normals: &[DVec3; 5]) -> (Vec<Job>, usize) {
+pub fn by_urgency(
+    jobs: Vec<Job>,
+    eye: DVec3,
+    frustum_normals: &[DVec3; 5],
+    radius_m: f64,
+) -> (Vec<Job>, usize) {
     let mut ranked: Vec<(u8, bool, Job)> = jobs
         .into_iter()
         .map(|job| {
             let offset = tile_center(job.0) - eye;
-            let is_seen = is_in_view(offset, frustum_normals);
-            let is_needed = is_seen || offset.length() < TILE_RADIUS_M + CASTER_REACH_M;
+            let is_seen = is_in_view(offset, frustum_normals, radius_m);
+            let is_needed = is_seen || offset.length() < radius_m + CASTER_REACH_M;
             let is_ahead = frustum_normals[4].dot(offset) >= 0.0;
             let rank = match (is_seen, is_ahead) {
                 (true, _) => 0,
@@ -36,6 +41,7 @@ mod tests {
     use earth_core::geodesy::Geodetic;
     use earth_core::tile::TileId;
 
+    use super::super::TILE_RADIUS_M;
     use super::*;
 
     #[test]
@@ -47,7 +53,7 @@ mod tests {
         let [ahead, behind, aside] = [(0, -4), (0, 4), (-4, -1)]
             .map(|(east, south)| (below.neighbor(east, south).unwrap(), 0));
         let jobs = vec![behind, aside, ahead];
-        let (ordered, needed) = by_urgency(jobs, frame.origin, &normals);
+        let (ordered, needed) = by_urgency(jobs, frame.origin, &normals, TILE_RADIUS_M);
         assert_eq!(ordered, [ahead, aside, behind]);
         assert_eq!(needed, 1);
     }

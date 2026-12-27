@@ -9,7 +9,7 @@ mod shader_tests;
 use std::f64::consts::TAU;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use earth_core::data_file::DataError;
@@ -47,6 +47,8 @@ const TIME_LOOP_S: f64 = 1_000.0;
 const WIND_STEP_M_S: f64 = 0.25;
 const WIND_STEP_DEG: f64 = 5.0;
 const ANCHOR_DEGREES: f64 = 0.25;
+const NEARBY_NAMES_SEEN_BELOW_M: f64 = 150_000.0;
+const NEARBY_NAME_REACH_M: f64 = 60_000.0;
 const FARTHEST_NAME_M: f64 = 4.0e7;
 const REACH_PER_RANK: f64 = 0.55;
 
@@ -56,7 +58,41 @@ pub struct WaterData {
     seconds: f64,
     elapsed: f64,
     names: Vec<NamedPoint>,
+    world_names: usize,
     incoming_names: Receiver<Vec<WaterName>>,
+    nearby: NearbyNames,
+}
+
+struct NearbyNames {
+    requests: Sender<(u32, u32)>,
+    found: Receiver<Vec<WaterName>>,
+    asked: Option<(u32, u32)>,
+    is_waiting: bool,
+    points: Vec<NamedPoint>,
+}
+
+impl NearbyNames {
+    fn start(atlas: Arc<WaterAtlas>) -> Self {
+        let (requests, asked) = channel();
+        let (sender, found) = channel();
+        thread::spawn(move || {
+            while let Ok(mut cell) = asked.recv() {
+                while let Ok(newer) = asked.try_recv() {
+                    cell = newer;
+                }
+                if sender.send(atlas.names_around(cell)).is_err() {
+                    return;
+                }
+            }
+        });
+        Self {
+            requests,
+            found,
+            asked: None,
+            is_waiting: false,
+            points: Vec::new(),
+        }
+    }
 }
 
 pub struct SeaState {
@@ -77,6 +113,8 @@ impl WaterData {
         thread::spawn(move || sender.send(reader.names()));
         Ok(Self {
             names: Vec::new(),
+            world_names: 0,
+            nearby: NearbyNames::start(atlas.clone()),
             incoming_names,
             atlas,
             weather: WeatherData::open(&data.join("weather/current"))?,
@@ -89,12 +127,38 @@ impl WaterData {
         &self.names
     }
 
-    pub fn advance(&mut self, seconds: f64) {
+    pub fn is_loading_names(&self) -> bool {
+        self.nearby.is_waiting
+    }
+
+    pub fn advance(&mut self, seconds: f64, eye: Option<Geodetic>) {
         if let Ok(names) = self.incoming_names.try_recv() {
             self.names = names.into_iter().map(water_name).collect();
+            self.world_names = self.names.len();
+            self.names.extend(self.nearby.points.iter().cloned());
         }
+        self.follow(eye);
         self.seconds += seconds;
         self.elapsed = seconds;
+    }
+
+    fn follow(&mut self, eye: Option<Geodetic>) {
+        let cell = eye
+            .filter(|eye| eye.height_m < NEARBY_NAMES_SEEN_BELOW_M)
+            .and_then(|eye| self.atlas.name_cell(eye.latitude_deg, eye.longitude_deg));
+        if let Some(cell) = cell
+            && self.nearby.asked != Some(cell)
+            && self.nearby.requests.send(cell).is_ok()
+        {
+            self.nearby.asked = Some(cell);
+            self.nearby.is_waiting = true;
+        }
+        if let Ok(found) = self.nearby.found.try_recv() {
+            self.nearby.is_waiting = false;
+            self.nearby.points = found.into_iter().map(nearby_water_name).collect();
+            self.names.truncate(self.world_names);
+            self.names.extend(self.nearby.points.iter().cloned());
+        }
     }
 
     pub fn is_animated(&self, eye: Geodetic) -> bool {
@@ -169,6 +233,18 @@ fn water_name(water: WaterName) -> NamedPoint {
             FARTHEST_NAME_M * REACH_PER_RANK.powi(priority as i32),
         )
     };
+    NamedPoint::new(
+        &water.name,
+        water.point,
+        priority,
+        reach_m,
+        NameStyle::Water,
+    )
+}
+
+fn nearby_water_name(water: WaterName) -> NamedPoint {
+    let priority = water.rank + 3;
+    let reach_m = (water.length_m * 10.0).clamp(3_000.0, NEARBY_NAME_REACH_M);
     NamedPoint::new(
         &water.name,
         water.point,

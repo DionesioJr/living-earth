@@ -27,6 +27,14 @@ pub trait TileSource: Send + Sync + 'static {
 
     fn covers(&self, tile: TileId) -> bool;
 
+    fn level(&self) -> u8 {
+        LEVEL
+    }
+
+    fn radius_m(&self) -> f64 {
+        TILE_RADIUS_M
+    }
+
     fn bytes(block: &Self::Block) -> u64;
 
     fn load(
@@ -148,7 +156,7 @@ impl<S: TileSource> TileStream<S> {
             .collect();
         let nearby = if shows {
             let source = &self.source;
-            nearby_tiles(eye, &reaches, |tile| {
+            nearby_tiles(source.level(), eye, &reaches, |tile| {
                 *self
                     .covered
                     .entry(tile)
@@ -164,11 +172,14 @@ impl<S: TileSource> TileStream<S> {
                 continue;
             };
             version.last_used = self.frame;
-            if is_in_view(tile_center(tile) - eye, frustum_normals) && version.block.is_some() {
+            let radius = self.source.radius_m();
+            if is_in_view(tile_center(tile) - eye, frustum_normals, radius)
+                && version.block.is_some()
+            {
                 self.drawn.push((tile, detail));
             }
         }
-        let (jobs, needed) = by_urgency(jobs, eye, frustum_normals);
+        let (jobs, needed) = by_urgency(jobs, eye, frustum_normals, self.source.radius_m());
         self.pending = needed;
         self.request(gpu, jobs);
         self.forget_oldest();
@@ -335,6 +346,7 @@ fn tile_center(tile: TileId) -> DVec3 {
 }
 
 fn nearby_tiles(
+    level: u8,
     eye: DVec3,
     reaches_m: &[f64],
     mut covers: impl FnMut(TileId) -> bool,
@@ -344,7 +356,7 @@ fn nearby_tiles(
     if below.height_m > farthest {
         return Vec::new();
     }
-    let middle = TileId::containing(LEVEL, below.latitude_deg, below.longitude_deg);
+    let middle = TileId::containing(level, below.latitude_deg, below.longitude_deg);
     let bounds = middle.bounds();
     let tile_height = bounds.size.to_radians() * SEMI_MAJOR_AXIS_M;
     let tile_width = tile_height * bounds.widest_parallel().max(0.1);
@@ -357,7 +369,8 @@ fn nearby_tiles(
         .map(|tile| (tile, tile_center(tile).distance(eye)))
         .filter(|(_, distance)| *distance <= farthest)
         .collect();
-    nearby.sort_by(|a, b| a.1.total_cmp(&b.1));
+    nearby.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    nearby.dedup_by_key(|(tile, _)| *tile);
     nearby
 }
 
@@ -407,7 +420,7 @@ fn ground_tile(terrain: &TerrainStore, tile: TileId) -> TileId {
         .catalog()
         .finest_level(latitude, longitude)
         .unwrap_or(0);
-    TileId::containing(finest.min(LEVEL), latitude, longitude)
+    TileId::containing(finest.min(LEVEL).min(tile.level), latitude, longitude)
 }
 
 #[cfg(test)]

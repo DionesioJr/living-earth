@@ -74,6 +74,7 @@ use crate::tile_stream::TileStream;
 use crate::uploader::Uploader;
 use crate::visibility::frustum_normals;
 use crate::walker::Motion;
+use crate::world_roads::WorldRoads;
 
 pub const EXAGGERATIONS: [f64; 6] = [1.0, 2.0, 5.0, 10.0, 25.0, 50.0];
 const SKY_SCALE_HEIGHT_M: f64 = 25_000.0;
@@ -184,6 +185,7 @@ pub struct Viewer {
     solids: Solids,
     airports: TileStream<AirportStore>,
     streets: TileStream<StreetStore>,
+    world_roads: WorldRoads,
     vegetation: TileStream<VegetationStore>,
     meadow: Meadow,
     world_names: WorldNames,
@@ -311,6 +313,8 @@ impl Viewer {
         let clouds = CloudData::start(data);
         let snow = SnowData::start(data);
         let ground = Arc::new(folders.open().map_err(|error| error.to_string())?);
+        let world_roads =
+            WorldRoads::open(data, &streets, &ground).map_err(|error| error.to_string())?;
         let catalog = store.catalog().clone();
         let solids = SolidSource::open(&folders.regions, &details_folder)
             .map_err(|error| error.to_string())?;
@@ -370,6 +374,7 @@ impl Viewer {
             solids: Solids::start(solids, ground.clone()),
             airports: TileStream::start(airports, ground.clone()),
             streets: TileStream::start(streets, ground.clone()),
+            world_roads,
             vegetation: TileStream::start(vegetation, ground),
             meadow,
             world_names,
@@ -579,7 +584,9 @@ impl Viewer {
             self.tiles.len(),
             format::number(triangles as f64 / 1.0e6, 1),
             format::number(building_triangles as f64 / 1.0e6, 1),
-            self.buildings.loaded_count() + self.streets.loaded_count()
+            self.buildings.loaded_count()
+                + self.streets.loaded_count()
+                + self.world_roads.loaded_count()
         )
     }
 
@@ -590,7 +597,8 @@ impl Viewer {
     pub fn observe_rate(&mut self, frames_per_second: f64) {
         self.frames_per_second = Some(frames_per_second);
         self.watch_rate(frames_per_second);
-        let waiting = self.buildings.pending() + self.streets.pending();
+        let waiting =
+            self.buildings.pending() + self.streets.pending() + self.world_roads.pending();
         let eye = self.last_pose.map_or(DVec3::ZERO, |pose| pose.eye);
         self.quality
             .observe(frames_per_second, waiting > FEW_WAITING_TILES, eye);
@@ -638,7 +646,8 @@ impl Viewer {
 
         pass_times::lap("receber blocos");
         self.clock.advance(seconds);
-        self.water.advance(seconds);
+        self.water
+            .advance(seconds, self.last_pose.map(|pose| pose.geodetic));
         let instant = self.clock.now();
         self.turn_earth_below(instant);
         let is_far_from_earth = self
@@ -877,6 +886,14 @@ impl Viewer {
             reductions,
             needs_streets && on_earth,
         );
+        self.world_roads.update(
+            gpu,
+            pose.eye,
+            &normals,
+            reach,
+            reductions,
+            needs_streets && on_earth,
+        );
         pass_times::lap("fluxo das ruas");
         self.vegetation.update(
             gpu,
@@ -898,7 +915,8 @@ impl Viewer {
             self.problem = Some(problem);
         }
         pass_times::lap("fluxo do capim");
-        self.world_names.receive();
+        self.world_names
+            .receive(self.last_pose.map(|pose| pose.geodetic));
         self.known_places.receive();
         self.receive_search();
         self.clouds.receive();
@@ -913,9 +931,11 @@ impl Viewer {
             + self.solids.pending()
             + self.airports.pending()
             + self.streets.pending()
+            + self.world_roads.pending()
             + self.vegetation.pending()
             + self.meadow.pending()
             + usize::from(self.world_names.is_loading())
+            + usize::from(self.water.is_loading_names())
             + usize::from(self.known_places.is_loading())
             + usize::from(self.search.is_loading())
             + usize::from(self.clouds.is_loading())
@@ -1039,15 +1059,25 @@ impl Viewer {
                 .iter()
                 .map(|tile| (&self.tiles[&tile.id].mesh, *tile))
                 .collect(),
-            city_details: self.city_details.drawn().collect(),
+            city_details: self
+                .city_details
+                .drawn()
+                .chain(self.world_roads.furniture().filter(|_| self.shows_streets))
+                .collect(),
             railways: self.railways.drawn().collect(),
             remarkable: self.remarkable.drawn().collect(),
             airports: self.airports.drawn().collect(),
             streets: self
                 .streets
                 .drawn()
-                .filter(|_| self.shows_streets)
                 .filter_map(|block| block.ribbons.as_ref())
+                .chain(self.world_roads.ribbons())
+                .filter(|_| self.shows_streets)
+                .collect(),
+            world_roads: self
+                .world_roads
+                .lines()
+                .filter(|_| self.shows_streets)
                 .collect(),
             buildings: self.buildings.drawn().collect(),
             facades: FacadeView {

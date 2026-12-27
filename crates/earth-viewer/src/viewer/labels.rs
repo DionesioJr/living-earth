@@ -34,6 +34,7 @@ impl Viewer {
             .streets
             .drawn()
             .flat_map(|block| &block.names)
+            .chain(self.world_roads.names())
             .filter(|point| point.style != NameStyle::Street || self.shows_streets)
             .chain(self.known_places.near(pose.geodetic))
             .filter(|point| point.is_visible_from(pose.eye))
@@ -48,6 +49,7 @@ impl Viewer {
             .world_names
             .points()
             .iter()
+            .chain(self.world_names.local())
             .chain(self.water.names())
             .filter(|point| point.is_visible_from(pose.eye));
         let mut candidates: Vec<&NamedPoint> = world.chain(nearby).collect();

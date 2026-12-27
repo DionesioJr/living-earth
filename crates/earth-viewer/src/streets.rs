@@ -107,7 +107,7 @@ fn place_name(place: &Place) -> NamedPoint {
     )
 }
 
-fn street_names(streets: &[Street]) -> Vec<NamedPoint> {
+pub fn street_names(streets: &[Street]) -> Vec<NamedPoint> {
     let mut longest: HashMap<&str, (&Street, f64)> = HashMap::new();
     for street in streets {
         let Some(name) = street.name.as_deref().filter(|_| !street.tunnel) else {

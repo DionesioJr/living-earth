@@ -36,6 +36,7 @@ use crate::layers::tiles::{TileGrids, TileMesh};
 use crate::layers::upscaling::Upscaling;
 use crate::layers::vegetation::{TreeCluster, TreeView};
 use crate::layers::water::{Targets, WaterLayer, WaterView, Waves};
+use crate::layers::world_roads::RoadLines;
 use crate::layers::{PipelineFactory, attachments};
 use crate::pass_times::{self, PassTimes};
 use crate::startup::extras::{Extras, Kit};
@@ -130,6 +131,7 @@ pub struct Frame<'a> {
     pub tiles: Vec<(&'a TileMesh, DrawTile)>,
     pub airports: Vec<&'a AirportPavement>,
     pub streets: Vec<&'a StreetRibbons>,
+    pub world_roads: Vec<&'a RoadLines>,
     pub buildings: Vec<&'a BuildingBlock>,
     pub facades: FacadeView<'a>,
     pub city_details: Vec<&'a CityDetailsBlock>,
@@ -778,6 +780,9 @@ impl Renderer {
                 times.after_draws(&mut pass, "trilhos, ruas e aeroporto");
             }
             self.water.draw_ground(&mut pass, &tiles);
+            if let Some(roads) = self.extras.world_roads.get() {
+                roads.draw(gpu, &mut pass, pose.eye, &frame.world_roads);
+            }
             self.hidden.ask(gpu, &mut pass);
             drop(pass);
             self.hidden.resolve(&mut encoder);

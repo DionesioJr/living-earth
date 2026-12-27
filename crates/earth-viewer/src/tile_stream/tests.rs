@@ -5,7 +5,7 @@ const REACHES_M: [f64; 2] = [2_000.0, 20_000.0];
 #[test]
 fn nearest_tiles_come_first_with_full_detail() {
     let eye = Geodetic::new(-8.12, -34.899, 300.0).to_ecef();
-    let nearby = nearby_tiles(eye, &REACHES_M, |_| true);
+    let nearby = nearby_tiles(LEVEL, eye, &REACHES_M, |_| true);
     assert_eq!(nearby[0].0, TileId::containing(LEVEL, -8.12, -34.899));
     assert_eq!(detail_at(&REACHES_M, nearby[0].1), Some(0));
     assert!(nearby.is_sorted_by(|a, b| a.1 <= b.1));
@@ -94,6 +94,6 @@ fn held_detail_never_exceeds_the_cache() {
 #[test]
 fn nothing_is_wanted_from_space() {
     let eye = Geodetic::new(-8.12, -34.899, 100_000.0).to_ecef();
-    assert!(nearby_tiles(eye, &REACHES_M, |_| true).is_empty());
+    assert!(nearby_tiles(LEVEL, eye, &REACHES_M, |_| true).is_empty());
     assert_eq!(detail_at(&REACHES_M, 100_000.0), None);
 }

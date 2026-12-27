@@ -14,6 +14,7 @@ use crate::layers::sky::SkyLuts;
 use crate::layers::snow::SnowTexture;
 use crate::layers::vegetation::VegetationLayer;
 use crate::layers::water::{CompleteSea, SeaLayouts};
+use crate::layers::world_roads::WorldRoadLayer;
 use crate::layers::{PipelineFactory, SAMPLES};
 use crate::renderer::{Frame, Gpu};
 
@@ -79,6 +80,7 @@ pub struct Extras {
     pub clouds: Later<CloudLayer>,
     pub relief: Later<wgpu::RenderPipeline>,
     pub sea: Later<CompleteSea>,
+    pub world_roads: Later<WorldRoadLayer>,
     workers: Option<Workers>,
 }
 
@@ -94,6 +96,7 @@ macro_rules! each_piece {
         each_piece!(@one $extras, $piece, $name, $body, clouds, "nuvens");
         each_piece!(@one $extras, $piece, $name, $body, relief, "relevo das fachadas");
         each_piece!(@one $extras, $piece, $name, $body, sea, "mar completo");
+        each_piece!(@one $extras, $piece, $name, $body, world_roads, "estradas do mundo");
     }};
     (@one $extras:ident, $piece:ident, $name:ident, $body:expr, $field:ident, $label:literal) => {{
         let $piece = &mut $extras.$field;
@@ -119,6 +122,7 @@ impl Extras {
             relief: kit.later(move |kit| BuildingLayer::relief(&kit.factory(), &facades)),
             sea: kit
                 .later(move |kit| CompleteSea::new(&kit.gpu.device, kit.format, &kit.layout, &sea)),
+            world_roads: kit.later(|kit| WorldRoadLayer::new(&kit.factory())),
             workers: None,
         }
     }
@@ -146,6 +150,7 @@ impl Extras {
                 "vegetação",
             ),
             (frame.clouds.is_some(), "nuvens"),
+            (!frame.world_roads.is_empty(), "estradas do mundo"),
             (frame.facades.near.is_some(), "relevo das fachadas"),
             (
                 environment.waves.wants_complete_sea(environment.sea),

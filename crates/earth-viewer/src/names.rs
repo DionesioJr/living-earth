@@ -1,16 +1,22 @@
 use std::path::Path;
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
 
 use earth_core::data_file::DataError;
 use earth_core::geodesy::Geodetic;
 use earth_core::landmarks::LandmarkKind;
 use earth_core::places::{PlaceStore, WorldPlace, WorldPlaceKind};
+use earth_core::tile::TileId;
 use earth_core::vector_tiles::LongitudeLatitude;
 use glam::DVec3;
 
 const FARTHEST_PLACE_M: f64 = 4.0e7;
 const REACH_PER_RANK: f64 = 0.55;
+const LOCAL_NAMES_SEEN_BELOW_M: f64 = 100_000.0;
+const LOCAL_MARGIN_M: f64 = 60_000.0;
+
+type Cell = (u32, u32);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NameStyle {
@@ -41,6 +47,16 @@ pub struct WorldNames {
     points: Vec<NamedPoint>,
     incoming: Receiver<Result<Vec<WorldPlace>, DataError>>,
     is_loading: bool,
+    local: LocalNames,
+}
+
+struct LocalNames {
+    level: Option<u8>,
+    requests: Sender<Cell>,
+    found: Receiver<Result<Vec<NamedPoint>, DataError>>,
+    asked: Option<Cell>,
+    is_waiting: bool,
+    points: Vec<NamedPoint>,
 }
 
 impl NamedPoint {
@@ -83,6 +99,9 @@ impl WorldNames {
         let levels = store
             .metadata()
             .map_or_else(Vec::new, |metadata| metadata.levels.clone());
+        let local_level = store.metadata().and_then(|metadata| metadata.local_level);
+        let store = Arc::new(store);
+        let local = LocalNames::start(store.clone(), local_level);
         let (sender, incoming) = channel();
         thread::spawn(move || {
             for level in levels {
@@ -92,6 +111,7 @@ impl WorldNames {
             }
         });
         Ok(Self {
+            local,
             attribution,
             problem: None,
             points: Vec::new(),
@@ -100,7 +120,10 @@ impl WorldNames {
         })
     }
 
-    pub fn receive(&mut self) {
+    pub fn receive(&mut self, eye: Option<Geodetic>) {
+        if let Err(problem) = self.local.follow(eye) {
+            self.problem = Some(problem.to_string());
+        }
         while self.is_loading {
             match self.incoming.try_recv() {
                 Ok(Ok(places)) => {
@@ -115,12 +138,84 @@ impl WorldNames {
     }
 
     pub fn is_loading(&self) -> bool {
-        self.is_loading
+        self.is_loading || self.local.is_waiting
+    }
+
+    pub fn local(&self) -> &[NamedPoint] {
+        &self.local.points
     }
 
     pub fn points(&self) -> &[NamedPoint] {
         &self.points
     }
+}
+
+impl LocalNames {
+    fn start(store: Arc<PlaceStore>, level: Option<u8>) -> Self {
+        let (requests, asked) = channel::<Cell>();
+        let (sender, found) = channel();
+        if let Some(level) = level {
+            thread::spawn(move || {
+                while let Ok(mut cell) = asked.recv() {
+                    while let Ok(newer) = asked.try_recv() {
+                        cell = newer;
+                    }
+                    if sender.send(names_around(&store, level, cell)).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        Self {
+            level,
+            requests,
+            found,
+            asked: None,
+            is_waiting: false,
+            points: Vec::new(),
+        }
+    }
+
+    fn follow(&mut self, eye: Option<Geodetic>) -> Result<(), DataError> {
+        let cell = self
+            .level
+            .zip(eye.filter(|eye| eye.height_m < LOCAL_NAMES_SEEN_BELOW_M))
+            .map(|(level, eye)| {
+                let tile = TileId::containing(level, eye.latitude_deg, eye.longitude_deg);
+                (tile.x, tile.y)
+            });
+        if let Some(cell) = cell
+            && self.asked != Some(cell)
+            && self.requests.send(cell).is_ok()
+        {
+            self.asked = Some(cell);
+            self.is_waiting = true;
+        }
+        if let Ok(found) = self.found.try_recv() {
+            self.is_waiting = false;
+            self.points = found?;
+        }
+        Ok(())
+    }
+}
+
+fn names_around(store: &PlaceStore, level: u8, (x, y): Cell) -> Result<Vec<NamedPoint>, DataError> {
+    let centre = TileId::new(level, x, y);
+    let bounds = centre.bounds();
+    let middle =
+        Geodetic::new(bounds.latitude(0.5), bounds.west + bounds.size / 2.0, 0.0).to_ecef();
+    let mut points = Vec::new();
+    let around = (-1..=1).flat_map(|south| (-1..=1).map(move |east| (east, south)));
+    for tile in around.filter_map(|(east, south)| centre.neighbor(east, south)) {
+        let places = store.load_tile(tile)?;
+        points.extend(
+            places
+                .iter()
+                .map(world_name)
+                .filter(|point| point.position.distance(middle) < point.reach_m + LOCAL_MARGIN_M),
+        );
+    }
+    Ok(points)
 }
 
 fn world_name(place: &WorldPlace) -> NamedPoint {
@@ -135,8 +230,15 @@ fn world_name(place: &WorldPlace) -> NamedPoint {
         | WorldPlaceKind::Strait
         | WorldPlaceKind::Lagoon
         | WorldPlaceKind::Fjord => (NameStyle::Water, 0.0),
-        WorldPlaceKind::City | WorldPlaceKind::Town => (NameStyle::City, 0.0),
-        WorldPlaceKind::Other => (NameStyle::Local, 0.0),
+        WorldPlaceKind::City | WorldPlaceKind::Town | WorldPlaceKind::Village => {
+            (NameStyle::City, 0.0)
+        }
+        WorldPlaceKind::Neighbourhood
+        | WorldPlaceKind::Peak
+        | WorldPlaceKind::Island
+        | WorldPlaceKind::Park
+        | WorldPlaceKind::Airport
+        | WorldPlaceKind::Other => (NameStyle::Local, 0.0),
     };
     let reach_m = FARTHEST_PLACE_M * REACH_PER_RANK.powi(place.rank as i32);
     NamedPoint {
