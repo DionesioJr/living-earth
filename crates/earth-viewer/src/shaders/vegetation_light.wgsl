@@ -1,4 +1,5 @@
 const HALF_TURN: f32 = 3.14159265;
+const MOST_LIGHT_THROUGH_A_LEAF: f32 = 0.45;
 
 fn screen_noise(pixel: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
@@ -41,6 +42,7 @@ fn lit(
     let gloss = is_leaf * shade * 0.05 * pow(max(dot(reflect(view, normal), sun), 0.0), 14.0);
     let clear_of_self = max(height * mix(0.12, 0.45, is_leaf), mix(1.4, 0.0, is_leaf));
     let visible = sun_visibility(view_position + sun * clear_of_self, up);
-    let sunlit = albedo * direct + albedo * vec3<f32>(1.5, 1.7, 0.4) * through + vec3<f32>(gloss);
+    let crossing = min(vec3<f32>(1.5, 1.7, 0.4) * through, vec3<f32>(MOST_LIGHT_THROUGH_A_LEAF));
+    let sunlit = albedo * (direct + crossing) + vec3<f32>(gloss);
     return albedo * sky_light(normal, up) * PER_PI * shade + beam * sunlit * visible;
 }

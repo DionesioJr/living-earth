@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- Folhas contra o Sol baixo não brilham mais do que a luz que recebem (`vegetation_light.wgsl`).
 - Dia continua dia debaixo de uma nuvem, e à noite os postes e refletores iluminam o piso, as fachadas e as árvores em volta, com as fachadas históricas do centro acesas de baixo (`layers/lamps.rs`, `globals.wgsl`, `shadow_receive.wgsl`).
 - O piso e o mobiliário das ruas montam de 3 a 7 vezes mais rápido e com metade dos pontos na memória: cada ponto do chão é calculado uma vez, e só os trechos de cais próximos são consultados (`city_details/builder.rs`, `quay_reach.rs`).
 - Marco Zero e Parque das Esculturas como no real: estátua de Naná Vasconcelos, coluna e peças de Brennand, cerca com aves, estrada e pedras do molhe, faixa gravada, azulejos e bancos. A Rosa dos Ventos ficou rente ao piso (`city_details/props/`, `pipelines/city_details/marco*.py`). Dados em `data/staging/city`.
