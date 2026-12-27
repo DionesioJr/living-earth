@@ -19,6 +19,7 @@ Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
 1. Ruas e cidades do resto do mundo.
 
 ## 26/12/2026
+- O piso e o mobiliário das ruas montam de 3 a 7 vezes mais rápido e com metade dos pontos na memória: cada ponto do chão é calculado uma vez, e só os trechos de cais próximos são consultados (`city_details/builder.rs`, `quay_reach.rs`).
 - Marco Zero e Parque das Esculturas como no real: estátua de Naná Vasconcelos, coluna e peças de Brennand, cerca com aves, estrada e pedras do molhe, faixa gravada, azulejos e bancos. A Rosa dos Ventos ficou rente ao piso (`city_details/props/`, `pipelines/city_details/marco*.py`). Dados em `data/staging/city`.
 - Coqueiro novo no mapa inteiro, com folíolos, tronco com anéis e folhas secas, e troca de detalhe das árvores sem pontilhado (`layers/vegetation/palm.rs`).
 - Lotes das casas no Recife inteiro: muros, cercas, portões, piso de quintal e terrenos baldios por tipo de bairro, com 14 mil trechos reais do OpenStreetMap, escada ou rampa nas portas e base de pedra. O muro bloqueia quem caminha (`mesh/lot.rs`, `house/steps.rs`, `pipelines/lots`).

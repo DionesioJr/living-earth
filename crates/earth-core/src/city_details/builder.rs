@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bytemuck::{Pod, Zeroable};
 use earcut::Earcut;
 use glam::{DVec2, DVec3};
@@ -277,6 +279,7 @@ impl Builder {
             .iter()
             .map(|corners| corners.map(|index| DVec2::from_array(points[index as usize])))
             .collect();
+        let mut placed: HashMap<[u64; 2], u32> = HashMap::new();
         while let Some([a, b, c]) = waiting.pop() {
             let sides = [a.distance(b), b.distance(c), c.distance(a)];
             let longest = (0..3)
@@ -291,11 +294,14 @@ impl Builder {
             }
             let turns_left = (b - a).perp_dot(c - a) > 0.0;
             let corners = if turns_left { [a, b, c] } else { [a, c, b] };
-            let first = self.vertices.len() as u32;
             for corner in corners {
-                self.vertex(place(corner), DVec3::Z, color, material, uv(corner));
+                let key = corner.to_array().map(f64::to_bits);
+                let index = *placed.entry(key).or_insert_with(|| {
+                    self.vertex(place(corner), DVec3::Z, color, material, uv(corner));
+                    self.vertices.len() as u32 - 1
+                });
+                self.indices.push(index);
             }
-            self.indices.extend([first, first + 1, first + 2]);
         }
     }
 }
