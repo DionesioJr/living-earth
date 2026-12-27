@@ -1,0 +1,12 @@
+Piso, largura e mobiliário das ruas do Recife
+
+Dados
+
+Prefeitura do Recife, Trechos de Logradouros (indicador de pavimentação, registro de 23/08/2023), ODbL 1.0
+  https://dados.recife.pe.gov.br/dataset/area-urbana
+  baixado em 26/12/2026 pelo pipelines/streets/register.py
+
+OpenStreetMap (ODbL 1.0), https://www.openstreetmap.org/copyright
+  ruas, data da última edição das vias com piso, faixas, semáforos e paradas de ônibus
+
+Larguras medidas entre os contornos de prédio já usados no mapa. Nenhuma foto entra no programa.

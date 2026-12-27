@@ -4,7 +4,7 @@ from shapely.geometry import Point
 from street_index import DRAW_ORDER, Street, StreetIndex, frame_at, heading_to
 
 PAINTED = {"marked", "zebra", "traffic_signals"}
-ON_STREET_M = 1.5
+ON_STREET_M = 2.5
 SAME_CROSSING_M = 6.0
 LENGTH_M = 3.0
 WIDE_LENGTH_M = 4.0

@@ -3,7 +3,7 @@ import math
 import os
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+DATA = Path(os.environ.get("EARTH_DATA") or Path(__file__).resolve().parents[2] / "data")
 REGIONS_DIR = Path(os.environ.get("EARTH_REGIONS", DATA / "regions"))
 REGIONS = {
     "recife": (-35.4, -8.6, -34.7, -7.5),

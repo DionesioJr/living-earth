@@ -73,7 +73,7 @@ RULES = {
     "sidewalk_unknown": Rule(4, 1, 0.7, "calçada sem informação ({value:.0%})", "70% ou mais sem informação"),
     "width_over_facades": Rule(15, 1, 0.5, "pista mais larga que o vão entre as fachadas ({value:.0%} da rua)",
                                "mediana do vão entre fachadas menor que a largura + 0,6 m"),
-    "width_assumed": Rule(3, 1, 0.9, "largura presumida pela classe da via", "90% ou mais sem largura na fonte"),
+    "width_assumed": Rule(3, 1, 0.9, "largura presumida pela classe da via", "90% ou mais sem largura na fonte nem medida pelas fachadas"),
     "steep_terrain": Rule(10, 3, 1, "{count} trecho(s) com degrau no terreno (até {value:.0f}% em 40 m)",
                           "rampa acima de 25% em 40 m, fora de ponte e túnel"),
     "height_missing": Rule(8, 1, HEIGHT_SHARE, "{count} prédios sem altura medida ({value:.0%})",

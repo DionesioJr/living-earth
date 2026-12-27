@@ -19,6 +19,7 @@ from rasterio.transform import from_bounds as transform_from_bounds
 from rasterio.windows import from_bounds
 from shapely import LineString, Polygon
 
+from carriageway import carriageway_mask, clear_palms
 from obstacles import obstacle_mask, water_mask
 from regions import LEVEL, NDVI_REGIONS, REGIONS, TILE_DEGREES, output_path, source_path, tile_bounds, tile_range
 from sources import CANOPY_NODATA, COVER_GRASS, COVER_MANGROVE, COVER_TREE
@@ -114,6 +115,9 @@ def build_block(region: str, block: tuple[int, int, int, int], output: Path) -> 
     obstacles = reduce_cells(obstacle_mask(region, *block, CELLS * OBSTACLE_SAMPLES), OBSTACLE_SAMPLES)
     middle = [row * OBSTACLE_SAMPLES + column for row in (1, 2) for column in (1, 2)]
     is_blocked = obstacles[:, :, middle].any(axis=2)
+    is_on_road = carriageway_mask(region, *block)
+    statistics["células de planta sobre a pista"] = int((is_on_road & (planes[0] > 0) & ~is_blocked & is_inside).sum())
+    is_blocked |= is_on_road
     is_tree = planes[2] > 0
     statistics["células de árvore sobre água"] = int((is_tree & is_wet & is_inside).sum())
     statistics["células de árvore sobre prédio, rua ou rio"] = int((is_tree & is_blocked & ~is_wet & is_inside).sum())
@@ -210,6 +214,11 @@ def main() -> None:
         "cells_by_height_source": {name: totals["height:" + name] for name in list(HEIGHT_SOURCES)[1:]},
     }
     (fresh / "metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n")
+    palms = output / "palms.json"
+    if palms.exists():
+        cleared, moved, dropped = clear_palms(region, json.loads(palms.read_text(encoding="utf-8")))
+        (fresh / "palms.json").write_text(json.dumps(cleared, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"palmeiras: {moved} afastadas da pista, {dropped} sem lugar fora dela", flush=True)
     shutil.rmtree(old, ignore_errors=True)
     if output.exists():
         output.rename(old)

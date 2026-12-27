@@ -111,7 +111,7 @@ def facade_gap(line: LineString, store) -> float | None:
 def check_width(pieces: list, tags_of: dict, store) -> tuple[list, dict]:
     ground = [piece for piece in pieces if piece.on_the_ground and piece.drivable]
     total = sum(piece.line.length for piece in pieces) or 1.0
-    assumed = sum(piece.line.length for piece in pieces if not tags_of.get(piece.id, {}).get("width_tagged")) / total
+    assumed = sum(piece.line.length for piece in pieces if not tags_of.get(piece.id, {}).get("width_tagged") and not piece.marks.get("width_from")) / total
     problems = [problem("width_assumed", assumed)]
     measured, narrow = [], []
     for piece in ground:

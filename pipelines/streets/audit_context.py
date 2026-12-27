@@ -53,6 +53,8 @@ def city_match(city, line: LineString, along: float, key: str) -> dict | None:
 
 
 def surface_of(piece, info: dict | None) -> str:
+    if piece.marks.get("surface_source") == "city_register":
+        return "city"
     if "surface" in piece.marks and not piece.marks.get("surface_estimated"):
         return "openstreetmap"
     if piece.marks.get("surface_estimated"):

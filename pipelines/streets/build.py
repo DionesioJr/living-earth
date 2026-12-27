@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["numpy>=2", "shapely==2.1.2"]
 # ///
 import argparse
 import json
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from geography import Point, distance
 from openstreetmap import read_features, read_timestamp
+from refine import refine
 from regions import REGIONS, output_path, source_path
 from surfaces import ESTIMATE_RULE, estimate_surfaces, mark_outskirts
 
@@ -150,8 +151,8 @@ def collect_tiles(streets: list[dict], places: list[dict], bounds: Bounds) -> tu
         for tile, points, start in clip(feature["points"], bounds):
             marks = feature["marks"]
             if "paint_from_m" in marks:
-                marks = marks | {"paint_from_m": round(start, 2)}
-            piece = {key: value for key, value in feature.items() if key != "marks"} | {"points": points}
+                marks = marks | {"paint_from_m": round(feature.get("from_m", 0.0) + start, 2)}
+            piece = {key: value for key, value in feature.items() if key not in ("marks", "from_m")} | {"points": points}
             tiles[tile]["streets"].append(encode(piece | ({"marks": marks} if marks else {})))
             classes.add(feature["class"])
     for place in remove_duplicate_places(places):
@@ -186,6 +187,7 @@ def main() -> None:
     streets, places = read_source(source, bounds)
     estimated_km = estimate_surfaces(streets, places)
     mark_outskirts(streets, places)
+    streets, refinement = refine(region, streets)
     tiles, classes = collect_tiles(streets, places, bounds)
     output.mkdir(parents=True, exist_ok=True)
     (output / "metadata.json").unlink(missing_ok=True)
@@ -202,9 +204,11 @@ def main() -> None:
         "classes": sorted(classes),
         "marking_defaults": MARKING_DEFAULTS,
         "surface_estimate": ESTIMATE_RULE | {"estimated_km": estimated_km},
+        "refinement": refinement,
     }
     write_atomically(output / "metadata.json", (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode())
     print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, dados de {metadata['data_timestamp']}", flush=True)
+    print(json.dumps(refinement), flush=True)
 
 
 if __name__ == "__main__":

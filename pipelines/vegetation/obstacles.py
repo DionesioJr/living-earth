@@ -33,11 +33,15 @@ def read_tile(folder: Path, x: int, y: int) -> dict:
 def street_area(street: dict) -> shapely.Geometry | None:
     if street["tunnel"] or len(street["points"]) < 2:
         return None
+    return LineString(street["points"]).buffer(street_width(street) / 2 / METRES_PER_DEGREE, quad_segs=2)
+
+
+def street_width(street: dict) -> float:
     default = STREET_WIDTHS_M.get(street["class"], UNLISTED_WIDTH_M)
     width = street["width"]
     if width is None or not 0 < width <= default * LARGEST_WIDTH_OVER_DEFAULT:
-        width = default
-    return LineString(street["points"]).buffer(width / 2 / METRES_PER_DEGREE, quad_segs=2)
+        return default
+    return width
 
 
 def obstacle_shapes(region: str, x: int, y: int, columns: int, rows: int) -> list[shapely.Geometry]:
