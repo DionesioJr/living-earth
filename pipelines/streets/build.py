@@ -13,8 +13,8 @@ from pathlib import Path
 from geography import Point, distance
 from openstreetmap import read_features, read_timestamp
 from refine import refine
-from regions import REGIONS, output_path, source_path
-from surfaces import ESTIMATE_RULE, estimate_surfaces, mark_outskirts
+from regions import INLAND, REGIONS, output_path, source_path
+from surfaces import ESTIMATE_RULE, INLAND_NOTE, estimate_surfaces, mark_outskirts, pave_inland_towns
 
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
@@ -186,6 +186,7 @@ def main() -> None:
 
     streets, places = read_source(source, bounds)
     estimated_km = estimate_surfaces(streets, places)
+    inland_km = pave_inland_towns(streets, places) if region in INLAND else 0.0
     mark_outskirts(streets, places)
     streets, refinement = refine(region, streets)
     tiles, classes = collect_tiles(streets, places, bounds)
@@ -203,7 +204,8 @@ def main() -> None:
         "bounds": bounds,
         "classes": sorted(classes),
         "marking_defaults": MARKING_DEFAULTS,
-        "surface_estimate": ESTIMATE_RULE | {"estimated_km": estimated_km},
+        "surface_estimate": ESTIMATE_RULE | {"estimated_km": estimated_km}
+        | ({"inland_cobblestone_km": inland_km, "inland_rule": INLAND_NOTE} if region in INLAND else {}),
         "refinement": refinement,
     }
     write_atomically(output / "metadata.json", (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode())

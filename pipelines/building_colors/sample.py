@@ -15,12 +15,14 @@ import numpy
 import rasterio
 import shapely
 from affine import Affine
+from rasterio.enums import Resampling
+from rasterio.vrt import WarpedVRT
 from rasterio.windows import Window, from_bounds
 from scipy import ndimage
 
 from outlines import cells_per_pixel, labels, polygons_of, read_buildings, tile_center, tiles_of
 from reference import reference_grid
-from scenes import CBERS_SCENES, REGIONS, SENTINEL_SCENES, buildings_path, cbers_url, sentinel_url
+from scenes import CBERS_SCENES, CRS, REGIONS, SENTINEL_SCENES, buildings_path, cbers_url, sentinel_url
 
 MARGIN_M = 30.0
 LARGEST_SHIFT_M = 24.0
@@ -157,7 +159,9 @@ class Scene:
 
     def open(self, url: str) -> rasterio.DatasetReader:
         if url not in self.opened:
-            self.opened[url] = patiently(lambda: rasterio.open(url))
+            source = patiently(lambda: rasterio.open(url))
+            same = source.crs == rasterio.crs.CRS.from_string(CRS)
+            self.opened[url] = source if same else WarpedVRT(source, crs=CRS, resampling=Resampling.nearest)
         return self.opened[url]
 
     def reflectance(self, image: numpy.ndarray, transform: Affine) -> tuple[numpy.ndarray, numpy.ndarray]:

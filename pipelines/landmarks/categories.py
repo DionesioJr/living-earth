@@ -94,12 +94,18 @@ def is_industrial(tags: dict[str, str]) -> bool:
     return tags.get("landuse") == "industrial" or tags.get("man_made") == "works"
 
 
+def is_natural_sight(tags: dict[str, str]) -> bool:
+    return (tags.get("waterway") in ("waterfall", "dam") or tags.get("natural") in ("waterfall", "peak"))
+
+
 def openstreetmap_kind(tags: dict[str, str]) -> str | None:
     amenity, tourism, shop = tags.get("amenity"), tags.get("tourism"), tags.get("shop")
     historic, plain = tags.get("historic"), normalize(tags.get("name", ""))
     if shop == "ticket":
         return None
     if is_station(tags) or LANDMARK_NAME.search(normalize(popular_name(tags))):
+        return "landmark"
+    if is_natural_sight(tags):
         return "landmark"
     if amenity == "hospital":
         return None if NOT_A_HOSPITAL.search(plain) else "hospital"

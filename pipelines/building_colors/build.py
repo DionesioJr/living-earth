@@ -42,6 +42,16 @@ SOURCES = {
 }
 
 
+def inland_source(region: str) -> dict:
+    fused = bool(CBERS_SCENES[region])
+    base = SOURCES["recife" if fused else "fernando_de_noronha"]
+    return base if fused else base | {"attribution": ["Cor dos telhados: contém dados modificados do Copernicus Sentinel"]}
+
+
+def source_of(region: str) -> dict:
+    return SOURCES.get(region) or inland_source(region)
+
+
 def scenes_of(region: str) -> list[str]:
     return CBERS_SCENES[region] or SENTINEL_SCENES[region]
 
@@ -82,7 +92,7 @@ def color_tile(region: str, tile: tuple[int, int], cache: Path) -> tuple[tuple[i
     if len(samples) >= 2:
         stack = numpy.stack(samples)
         large = shapely.area(polygons_of(buildings)) >= SMALLEST_ROOF_M2
-        merged, near = agreed_colors(stack, SOURCES[region]["smallest_sample_m2"])
+        merged, near = agreed_colors(stack, source_of(region)["smallest_sample_m2"])
         chosen = numpy.flatnonzero(large & numpy.isfinite(merged[:, 0]))
         measured = dict(zip(chosen.tolist(), to_hex(merged[chosen])))
         for scene, used in zip(scenes, near):
@@ -115,7 +125,7 @@ def is_hex(text: str | None) -> bool:
 
 def describe(region: str, count: int, statistics: Counter) -> dict:
     dates = sorted({date_of(scene) for scene in scenes_of(region) if statistics[f"cena {scene}"]})
-    source = SOURCES[region]
+    source = source_of(region)
     attribution = source["attribution"] + ["cores de fachada: © colaboradores do OpenStreetMap, Overture Maps Foundation"]
     return {
         "source": source["sensor"],

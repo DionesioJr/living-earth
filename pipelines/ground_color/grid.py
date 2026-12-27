@@ -3,9 +3,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "building_colors"))
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 from affine import Affine
+
+from city_registry import bounds_of, detail_bounds_of, inland_cities
 
 TILE_PIXELS = 512
 CLASS_PIXELS = 256
@@ -19,6 +22,7 @@ REGIONS = {
         "far": (-35.15, -8.40, -34.78, -7.85),
     }
 }
+REGIONS |= {name: {"fine": detail_bounds_of(name), "far": bounds_of(name)} for name in inland_cities()}
 
 
 def degrees_of(level: int) -> float:

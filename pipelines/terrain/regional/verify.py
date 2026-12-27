@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy>=2", "rasterio>=1.4"]
+# dependencies = ["numpy>=2", "rasterio>=1.4", "scipy>=1.14"]
 # ///
 import json
 import zlib

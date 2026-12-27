@@ -35,6 +35,9 @@ def main() -> None:
     parser.add_argument("--region", choices=REGIONS, required=True)
     region = parser.parse_args().region
     metadata = json.loads((output_path(region) / "metadata.json").read_text(encoding="utf-8"))
+    if region not in MAIN_RUNWAYS:
+        print(f"{region}: {len(metadata['runways'])} pistas na fonte, sem cadastro de referência a comparar.")
+        return
     airport, name = MAIN_RUNWAYS[region]
     runway = next(run for run in metadata["runways"] if (run["airport"], run["name"]) == (airport, name))
     length, width = read_runway_sizes()[airport, name]

@@ -11,7 +11,8 @@ from pathlib import Path
 import numpy
 from PIL import Image
 
-from grid import CLASS_PIXELS, FAR_LEVEL, FINE_LEVEL, TILE_PIXELS, Area
+from grid import CLASS_PIXELS, FAR_LEVEL, FINE_LEVEL, REGIONS, TILE_PIXELS, Area
+from scenes import CBERS_SCENES
 
 LARGEST_DATA_MB = 150
 CLASSES = 5
@@ -19,7 +20,8 @@ CLASSES = 5
 
 def problems(folder: Path, region: str):
     metadata = json.loads((folder / "metadata.json").read_text())
-    for name in ("attribution", "license", "image_dates"):
+    required = ("attribution", "license", "image_dates") if CBERS_SCENES[region] else ("attribution", "license")
+    for name in required:
         if not metadata.get(name):
             yield f"metadata.json sem {name}"
     fine, far = Area(region, "fine"), Area(region, "far")
@@ -52,7 +54,7 @@ def problems(folder: Path, region: str):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Confere a cor do chão gravada.")
-    parser.add_argument("--region", default="recife", choices=["recife"])
+    parser.add_argument("--region", default="recife", choices=REGIONS)
     parser.add_argument("--regions", type=Path, default=Path(__file__).resolve().parents[2] / "data/regions")
     options = parser.parse_args()
     found = list(problems(options.regions / options.region / "ground_color", options.region))

@@ -62,6 +62,8 @@ def widened(part: slice, limit: int) -> slice:
 
 
 def observed(area: Area, calibration: Calibration, images: dict, shifts: dict, rows: slice, columns: slice):
+    if not calibration.scenes:
+        return numpy.full((3, rows.stop - rows.start, columns.stop - columns.start), numpy.nan, numpy.float32)
     looks = []
     for scene, (gain, haze, clear) in calibration.scenes.items():
         values = shifted(images[scene], rows, columns, shifts[scene]).astype(numpy.float32)

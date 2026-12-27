@@ -1,9 +1,10 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy>=2", "rasterio>=1.4"]
+# dependencies = ["numpy>=2", "rasterio>=1.4", "scipy>=1.14"]
 # ///
 import json
 import math
+import sys
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -12,6 +13,10 @@ import numpy as np
 
 from regions import Region, selected_region
 from sources import CELL_PIXELS, read_copernicus, read_gebco, sample, sample_gebco
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "ground"))
+
+from inland import bare_ground
 
 MIN_LEVEL, MAX_LEVEL = 8, 12
 TILE_CELLS = 256
@@ -46,10 +51,9 @@ def tile_range(region: Region, level: int) -> tuple[range, range]:
 def compose_surface(region: Region) -> np.ndarray:
     heights, land = read_copernicus(region)
     if region.inland:
-        rows, columns = source_nodes(region)
-        used = np.s_[math.floor(rows[0]) : math.ceil(rows[-1]) + 1, math.floor(columns[0]) : math.ceil(columns[-1]) + 1]
-        if not land[used].all():
-            raise SystemExit("Região sem mar tem oceano na máscara de água.")
+        inside = bounds_window(region)
+        if not land[inside].all():
+            print("Há mar na máscara de água dentro dos limites; o fundo fica em 0 m.", flush=True)
         return heights
     latitudes = region.north - np.arange(heights.shape[0]) / CELL_PIXELS
     longitudes = region.west + np.arange(heights.shape[1]) / CELL_PIXELS
@@ -61,15 +65,26 @@ def compose_surface(region: Region) -> np.ndarray:
     return heights
 
 
-def source_nodes(region: Region) -> tuple[np.ndarray, np.ndarray]:
+def bounds_window(region: Region) -> tuple[slice, slice]:
+    west, south, east, north = region.bounds
+    return (
+        slice(math.floor((region.north - north) * CELL_PIXELS), math.ceil((region.north - south) * CELL_PIXELS) + 1),
+        slice(math.floor((west - region.west) * CELL_PIXELS), math.ceil((east - region.west) * CELL_PIXELS) + 1),
+    )
+
+
+def node_positions(region: Region) -> tuple[np.ndarray, np.ndarray]:
     columns, rows = tile_range(region, MIN_LEVEL)
     cells = TILE_CELLS * 2 ** (MAX_LEVEL - MIN_LEVEL)
     degrees = 180 / (TILE_CELLS * 2**MAX_LEVEL)
     row_nodes = np.arange(rows.start * cells - MAX_LEVEL_MARGIN, rows.stop * cells + MAX_LEVEL_MARGIN + 1)
     column_nodes = np.arange(columns.start * cells - MAX_LEVEL_MARGIN, columns.stop * cells + MAX_LEVEL_MARGIN + 1)
-    source_rows = (region.north - (90 - row_nodes * degrees)) * CELL_PIXELS
-    source_columns = (column_nodes * degrees - 180 - region.west) * CELL_PIXELS
-    return source_rows, source_columns
+    return 90 - row_nodes * degrees, column_nodes * degrees - 180
+
+
+def source_nodes(region: Region) -> tuple[np.ndarray, np.ndarray]:
+    latitudes, longitudes = node_positions(region)
+    return (region.north - latitudes) * CELL_PIXELS, (longitudes - region.west) * CELL_PIXELS
 
 
 def build_finest(region: Region, surface: np.ndarray) -> np.ndarray:
@@ -121,11 +136,16 @@ def publish_level(region: Region, grid: np.ndarray, level: int, margin: int, poo
     print(f"Nível {level}: {len(sizes)} blocos, {sum(sizes) / 1e6:.2f} MB", flush=True)
 
 
-def publish_metadata(region: Region) -> None:
+def publish_metadata(region: Region, correction: dict) -> None:
     sources = [LAND_SOURCE] if region.inland else [LAND_SOURCE, SEA_SOURCE]
     attributions = [LAND_ATTRIBUTION] if region.inland else [LAND_ATTRIBUTION, SEA_ATTRIBUTION]
     metadata = {"source": " and ".join(sources), "attribution": " ".join(attributions)}
     metadata |= METADATA | {"bounds": region.bounds}
+    if correction:
+        metadata["source"] += "; " + correction["source"]
+        metadata["attribution"] += " " + correction["attribution"]
+        metadata["license"] = correction["license"]
+        metadata["data_timestamp"] = correction["data_timestamp"]
     if region.known_issues:
         metadata["known_issues"] = region.known_issues
     content = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
@@ -136,12 +156,13 @@ def publish_metadata(region: Region) -> None:
 def build(region: Region) -> None:
     grid, margin = build_finest(region, compose_surface(region)), MAX_LEVEL_MARGIN
     print("Superfície composta e reamostrada", flush=True)
+    correction = bare_ground(region, grid, *node_positions(region))
     with ThreadPoolExecutor(WORKERS) as pool:
         for level in range(MAX_LEVEL, MIN_LEVEL - 1, -1):
             publish_level(region, grid, level, margin, pool)
             if level > MIN_LEVEL:
                 grid, margin = coarsen(grid), margin // 2 - 1
-    publish_metadata(region)
+    publish_metadata(region, correction)
 
 
 if __name__ == "__main__":

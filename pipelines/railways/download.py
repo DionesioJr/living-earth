@@ -5,6 +5,7 @@
 import argparse
 import gzip
 import json
+import os
 import shutil
 import time
 import urllib.error
@@ -13,7 +14,7 @@ import urllib.request
 
 from sources import REGIONS, TRACK_KINDS, source_path
 
-OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 CLIENT = {"User-Agent": "earth-railways-pipeline/1.0"}
 MINIMUM_FREE_BYTES = 1024**3
 ATTEMPTS = 5

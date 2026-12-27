@@ -128,7 +128,9 @@ REGIONS = {
 }
 
 
-def capital_region(name: str, bounds: tuple[float, float, float, float], ocean_cells: list[str]) -> Region:
+def capital_region(
+    name: str, bounds: tuple[float, float, float, float], ocean_cells: list[str], inland: bool
+) -> Region:
     west, south, east, north = bounds
     first = math.floor((west + 180) / TILE_DEGREES) * TILE_DEGREES - 180 - CELL_MARGIN
     last = math.ceil((east + 180) / TILE_DEGREES) * TILE_DEGREES - 180 + CELL_MARGIN
@@ -143,12 +145,14 @@ def capital_region(name: str, bounds: tuple[float, float, float, float], ocean_c
         output=REGIONS_DIR / name / "terrain",
         places={},
         ocean_cells=frozenset(ocean_cells),
-        inland=False,
+        inland=inland,
     )
 
 
 REGIONS |= {
-    name: capital_region(name, tuple(capital["bounds"]), capital.get("ocean_cells", []))
+    name: capital_region(
+        name, tuple(capital["bounds"]), capital.get("ocean_cells", []), capital.get("inland", False)
+    )
     for name, capital in CAPITALS.items()
     if name not in REGIONS
 }

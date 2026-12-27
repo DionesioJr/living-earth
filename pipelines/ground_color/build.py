@@ -13,7 +13,7 @@ import numpy
 from PIL import Image
 
 from compose import Calibration, encoded, ground_block, thinned
-from grid import CLASS_PIXELS, FINE_LEVEL, TILE_PIXELS, Area
+from grid import CLASS_PIXELS, FINE_LEVEL, REGIONS, TILE_PIXELS, Area
 from masks import Sources
 from scenes import CBERS_SCENES
 from scenes_cache import cached_scene, measured_shift
@@ -103,7 +103,20 @@ def write_classes(output: Path, area: Area, classes: numpy.ndarray) -> int:
     return size
 
 
-def describe(fine: Area, far: Area) -> dict:
+INLAND_SOURCE = (
+    "CBERS-4A/WPM fused 2 m images of INPE calibrated with the median of Sentinel-2 L2A clear reflectance (only the "
+    "10 m Sentinel-2 median where no clear CBERS image exists); building footprints, canopy of 2 m or more (Meta and "
+    "WRI Canopy Height Maps v2), water and shadow pixels removed and filled from the nearest ground; reflectance times "
+    "2 in sRGB; class estimated from the colour and ESA WorldCover 2021"
+)
+
+
+def described(region: str, fine: Area, far: Area) -> dict:
+    found = describe(region, fine, far)
+    return found if region == "recife" else found | {"source": INLAND_SOURCE}
+
+
+def describe(region: str, fine: Area, far: Area) -> dict:
     return {
         "source": (
             "CBERS-4A/WPM fused 2 m images of INPE (3 dates) calibrated with the median of Sentinel-2 L2A clear "
@@ -116,7 +129,7 @@ def describe(fine: Area, far: Area) -> dict:
             "Cor do chão: CBERS-4A/WPM, INPE (CC BY 4.0), modificada; dados Copernicus Sentinel modificados 2024-2026"
         ),
         "license": "CC-BY-4.0; Copernicus Sentinel; ODbL-1.0; detail textures CC0-1.0 (ambientCG)",
-        "image_dates": sorted(f"{s[:4]}-{s[4:6]}-{s[6:8]}" for s in CBERS_SCENES["recife"]),
+        "image_dates": sorted(f"{s[:4]}-{s[4:6]}-{s[6:8]}" for s in CBERS_SCENES[region]),
         "tile_pixels": TILE_PIXELS,
         "class_pixels": CLASS_PIXELS,
         "classes": ["grass", "soil", "concrete", "sand", "asphalt"],
@@ -129,7 +142,7 @@ def describe(fine: Area, far: Area) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera a cor real do chão de uma região.")
-    parser.add_argument("--region", default="recife", choices=["recife"])
+    parser.add_argument("--region", default="recife", choices=REGIONS)
     parser.add_argument("--data", type=Path, required=True, help="pasta de dados lida")
     parser.add_argument("--work", type=Path, required=True, help="pasta com a referência e as calibrações")
     parser.add_argument("--output", type=Path, required=True, help="pasta de regiões onde gravar")
@@ -153,7 +166,7 @@ def main() -> None:
     row, column = top[0] * TILE_PIXELS, top[1] * TILE_PIXELS
     far_color[:, row : row + coarse.shape[1], column : column + coarse.shape[2]] = coarse
     size += write_tiles(output, far.level, far.tiles[0], far.tiles[1], far_color)
-    (output / "metadata.json").write_text(json.dumps(describe(fine, far), indent=2, ensure_ascii=False) + "\n")
+    (output / "metadata.json").write_text(json.dumps(described(options.region, fine, far), indent=2, ensure_ascii=False) + "\n")
     print(f"Chão gravado em {output}: {size / 1e6:.1f} MB", flush=True)
 
 

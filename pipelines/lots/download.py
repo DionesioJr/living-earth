@@ -3,6 +3,7 @@
 # ///
 import argparse
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -12,7 +13,7 @@ import zlib
 from tiles import REGIONS, source_path, write_atomically
 
 CLIENT = "earth-lots-pipeline/1.0"
-SERVER = "https://overpass-api.de/api/interpreter"
+SERVER = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 BANDS = 6
 ATTEMPTS = 5
 SELECTORS = (

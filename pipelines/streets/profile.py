@@ -83,7 +83,9 @@ def annotate(network: Network, heights: np.ndarray, drops: np.ndarray) -> None:
                 street[key] = point
 
 
-def grading(network: Network, heights: np.ndarray, drops: np.ndarray, terrain: Terrain) -> np.ndarray:
+def grading(
+    network: Network, heights: np.ndarray, drops: np.ndarray, terrain: Terrain, bed_m: float
+) -> np.ndarray:
     grounded = ~network.bridge
     a, b = network.a[grounded], network.b[grounded]
     east = (network.y[a] - network.y[b]) / network.length[grounded]
@@ -95,7 +97,7 @@ def grading(network: Network, heights: np.ndarray, drops: np.ndarray, terrain: T
     for side in (-1.0, 0.0, 1.0):
         longitude.append(network.longitude[nodes] + east * side * half / METRES_PER_DEGREE_EAST)
         latitude.append(network.latitude[nodes] + north * side * half / METRES_PER_DEGREE_NORTH)
-        target.append(heights[nodes] - drops[nodes] * abs(side))
+        target.append(heights[nodes] - drops[nodes] * abs(side) - bed_m)
     return terrain.grade(np.concatenate(longitude), np.concatenate(latitude), np.concatenate(target))
 
 
@@ -135,6 +137,7 @@ def main() -> None:
     parser.add_argument("--water", type=Path, required=True)
     parser.add_argument("--details", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--bed", type=float, default=0.0, help="quanto o terreno fica abaixo da pista, em metros")
     arguments = parser.parse_args()
     if arguments.output.resolve() == arguments.streets.resolve():
         raise SystemExit("A saída precisa ser uma pasta diferente da entrada.")
@@ -151,7 +154,7 @@ def main() -> None:
     annotate(network, heights, drops)
     shutil.rmtree(arguments.output / "grading", ignore_errors=True)
 
-    delta = grading(network, heights, drops, terrain)
+    delta = grading(network, heights, drops, terrain, arguments.bed)
     written, grading_size = terrain.publish(delta, arguments.output / "grading")
     changed = np.abs(delta[np.abs(delta) > 0.03])
     profile = {

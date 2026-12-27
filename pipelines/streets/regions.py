@@ -11,6 +11,7 @@ REGIONS = {
 }
 CAPITALS = json.loads((Path(__file__).resolve().parents[1] / "capitals.json").read_text())
 REGIONS |= {name: tuple(capital["bounds"]) for name, capital in CAPITALS.items()}
+INLAND = frozenset(name for name, capital in CAPITALS.items() if capital.get("inland"))
 STREET_CLASSES = (
     "motorway",
     "motorway_link",

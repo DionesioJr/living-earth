@@ -5,6 +5,7 @@
 import argparse
 import gzip
 import json
+import os
 import shutil
 import time
 import urllib.error
@@ -16,7 +17,7 @@ import duckdb
 from regions import REGIONS, RELEASE, openstreetmap_path, overture_path
 
 PLACES = f"s3://overturemaps-us-west-2/release/{RELEASE}/theme=places/type=place/*"
-OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 CLIENT = "earth-landmarks-pipeline/1.0"
 MINIMUM_FREE_BYTES = 2 * 1024**3
 ATTEMPTS = 4
@@ -48,6 +49,8 @@ def build_query(bounds: tuple[float, float, float, float]) -> str:
 (
   nwr["name"]["tourism"~"^({tourism})$"];
   nwr["name"]["historic"];
+  nwr["name"]["waterway"~"^(waterfall|dam)$"];
+  nwr["name"]["natural"~"^(peak|waterfall)$"];
   nwr["name"]["man_made"="lighthouse"];
   nwr["name"]["amenity"~"^({amenity})$"];
   nwr["name"]["shop"];

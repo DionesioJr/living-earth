@@ -21,8 +21,8 @@ from shapely import LineString, Polygon
 
 from carriageway import carriageway_mask, clear_palms
 from obstacles import obstacle_mask, water_mask
-from regions import LEVEL, NDVI_REGIONS, REGIONS, TILE_DEGREES, output_path, source_path, tile_bounds, tile_range
-from sources import CANOPY_NODATA, COVER_GRASS, COVER_MANGROVE, COVER_TREE
+from regions import CROP_REGIONS, LEVEL, NDVI_REGIONS, REGIONS, TILE_DEGREES, output_path, source_path, tile_bounds, tile_range
+from sources import CANOPY_NODATA, COVER_CROPLAND, COVER_GRASS, COVER_MANGROVE, COVER_TREE
 
 CELLS = 256
 CANOPY_SAMPLES = 2
@@ -66,7 +66,8 @@ def classify_with_canopy(region: str, bounds: tuple, shape: tuple[int, int]) -> 
     source = np.select([fills_gap, has_canopy], [HEIGHT_SOURCES["canopy_10m_model"], HEIGHT_SOURCES["canopy_1m_model"]])
     is_tree = has_canopy | fills_gap
     kind = np.select(
-        [is_tree & (cover == COVER_MANGROVE), is_tree, cover == COVER_GRASS],
+        [is_tree & (cover == COVER_MANGROVE), is_tree,
+         (cover == COVER_GRASS) | ((cover == COVER_CROPLAND) & (region in CROP_REGIONS))],
         [KINDS["mangrove"], KINDS["tree"], KINDS["grass"]],
     )
     return kind.astype(np.uint8), height, source.astype(np.uint8)
@@ -142,7 +143,11 @@ def build_block(region: str, block: tuple[int, int, int, int], output: Path) -> 
 def describe(region: str) -> dict:
     if region not in NDVI_REGIONS:
         dates = json.loads(source_path(region, "canopy_dates.json").read_text())
-        return {
+        crops = (
+            {"crops": "lavoura do ESA WorldCover (cana e outras) desenhada como capim; a espécie não vem da fonte"}
+            if region in CROP_REGIONS else {}
+        )
+        return crops | {
             "source": (
                 "Meta e WRI, Canopy Height Maps v2 (1 m): presença e altura da copa; ETH Global Canopy Height 2020 "
                 "(10 m): onde o mapa de 1 m não tem dado; ESA WorldCover 2021 v200 (10 m): mangue e gramado; "

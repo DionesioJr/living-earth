@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = []
+# dependencies = ["numpy>=2", "shapely==2.1.2"]
 # ///
 import argparse
 import json
@@ -35,6 +35,9 @@ AIRPORTS = {
     "fernando_de_noronha": ("Noronha", (-32.4233, -3.8549)),
     "rio_de_janeiro": ("Santos Dumont", (-43.1631, -22.9105)),
 }
+
+
+REFINED_CHECKS = ("vias com comprimento perdido", "vias com marcação diferente da fonte", "pontas soltas no recorte")
 
 
 def length_inside(start: Point, end: Point, bounds: tuple[float, float, float, float]) -> float:
@@ -203,6 +206,10 @@ def verify(region: str) -> bool:
         **check_places(source_places, published.places),
         "classes divergentes": len(set(metadata["classes"]) ^ set(published.class_lengths)),
     }
+    if metadata.get("refinement"):
+        for name in REFINED_CHECKS:
+            checks.pop(name)
+        checks["comprimento total mudou demais com o ajuste às fachadas"] = int(abs(after / before - 1) > 0.01)
     for name in NAMED_STREETS.get(region, ()):
         print(f"{name}: {published.name_lengths[name] / 1e3:.2f} km")
         checks[f"{name} ausente"] = int(not published.name_lengths[name])

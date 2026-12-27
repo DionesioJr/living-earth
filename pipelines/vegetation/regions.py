@@ -12,6 +12,7 @@ REGIONS = {
 CAPITALS = json.loads((Path(__file__).resolve().parents[1] / "capitals.json").read_text())
 REGIONS |= {name: tuple(capital["bounds"]) for name, capital in CAPITALS.items()}
 NDVI_REGIONS = ("fernando_de_noronha",)
+CROP_REGIONS = tuple(name for name, city in CAPITALS.items() if city.get("inland"))
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
 

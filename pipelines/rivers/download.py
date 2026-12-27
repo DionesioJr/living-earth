@@ -5,6 +5,7 @@
 import argparse
 import gzip
 import json
+import os
 import shutil
 import time
 import urllib.error
@@ -24,7 +25,7 @@ from datasets import (
 )
 
 NATURAL_EARTH_URL = "https://naciscdn.org/naturalearth/10m/physical"
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_URL = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 CLIENT = "earth-rivers-pipeline/1.0"
 ATTEMPTS = 4
 RETRY_SECONDS = 30

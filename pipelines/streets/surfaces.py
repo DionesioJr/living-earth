@@ -41,6 +41,11 @@ SHORTEST_EVIDENCE_METRES = 400.0
 SMALLEST_SHARE = 0.7
 OUTSKIRTS_METRES = 4_000.0
 CELL_DEGREES = 0.004
+INLAND_REACH_METRES = {"city": 2_000.0, "town": 2_000.0, "village": 600.0, "hamlet": 300.0}
+INLAND_NOTE = (
+    "untagged residential and living streets inside interior towns are drawn as cobblestone (paralelepípedo), "
+    "the usual paving there; this is an assumption, not a source"
+)
 ESTIMATE_RULE = {
     "applies_to": list(ESTIMATED_CLASSES),
     "district": "nearest OpenStreetMap suburb, quarter, neighbourhood, village or hamlet",
@@ -120,6 +125,21 @@ def estimate_surfaces(streets: list[dict], places: list[dict]) -> float:
             street["marks"].pop("paint_from_m", None)
         estimated += length_of(street["points"])
     return round(estimated / 1000, 1)
+
+
+def pave_inland_towns(streets: list[dict], places: list[dict]) -> float:
+    centres = [(place["point"], INLAND_REACH_METRES[place["kind"]])
+               for place in places if place["kind"] in INLAND_REACH_METRES]
+    paved = 0.0
+    for street in streets:
+        if street["class"] not in ESTIMATED_CLASSES or "surface" in street["marks"]:
+            continue
+        point = middle_of(street["points"])
+        if any(distance(point, centre) <= reach for centre, reach in centres):
+            street["marks"] |= {"surface": "sett", "surface_estimated": True}
+            street["marks"].pop("paint_from_m", None)
+            paved += length_of(street["points"])
+    return round(paved / 1000, 1)
 
 
 def mark_outskirts(streets: list[dict], places: list[dict]) -> None:

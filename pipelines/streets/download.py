@@ -4,6 +4,7 @@
 # ///
 import argparse
 import gzip
+import os
 import shutil
 import time
 import urllib.error
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from regions import REGIONS, SETTLEMENT_KINDS, STREET_CLASSES, source_path
 
-URL = "https://overpass-api.de/api/interpreter"
+URL = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 CLIENT = "earth-streets-pipeline/1.0"
 ATTEMPTS = 4
 RETRY_SECONDS = 30

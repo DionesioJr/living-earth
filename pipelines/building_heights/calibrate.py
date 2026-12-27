@@ -10,7 +10,7 @@ from multiprocessing import Pool
 import numpy
 import shapely
 
-from tiles import cache_folder, input_folder, read_buildings, region_argument, tile_keys, write_atomically
+from tiles import REFERENCE, cache_folder, input_folder, read_buildings, region_argument, tile_keys, write_atomically
 
 METRES_PER_DEGREE = 111_195
 AREA_LIMITS_M2 = (60, 120, 300, 1500)
@@ -20,6 +20,8 @@ BINS = 120
 FEWEST_SAMPLES = 80
 BUILT_PRESENCE = 0.34
 STATISTICS = {"p50": 0, "p85": 1}
+FEWEST_REFERENCES = 2_000
+LENDER = "recife"
 
 
 def area_m2(rings: list) -> float:
@@ -106,9 +108,26 @@ def describe(name: str, truth: numpy.ndarray, estimate: numpy.ndarray) -> dict:
     }
 
 
+def borrowed() -> dict:
+    metadata = json.loads((REFERENCE / "regions" / LENDER / "buildings/metadata.json").read_text(encoding="utf-8"))
+    found = metadata["estimated_heights"]
+    statistic = found["statistic"]
+    return {
+        "statistic": statistic,
+        "area_limits_m2": found["correction_area_limits_m2"],
+        "table": found["correction_raster_to_height_m"],
+        "reference_count": found["reference_buildings"],
+        "borrowed_from": LENDER,
+        "reports": {statistic: {"raw": found["error_on_held_out_tiles_raw"],
+                                "corrected": found["error_on_held_out_tiles_corrected"]}},
+    }
+
+
 def calibrate(region: str, workers: int) -> dict:
     with Pool(workers) as pool:
         rows = numpy.concatenate(pool.map(truth_of, [(region, key) for key in tile_keys(region)], chunksize=16))
+    if len(rows) < FEWEST_REFERENCES:
+        return borrowed()
     training, testing = rows[rows[:, 6] == 0], rows[rows[:, 6] == 1]
     testing = testing[has_raster(testing)]
     reports = {}
@@ -136,7 +155,8 @@ def main() -> None:
     options = parser.parse_args()
     found = calibrate(options.region, options.workers)
     write_atomically(cache_folder(options.region) / "calibration.json", json.dumps(found, indent=1).encode())
-    print(f"referências {found['reference_count']}, sem raster {found['share_without_raster']:.1%}, escolhida {found['statistic']}")
+    lender = f" (correção emprestada de {found['borrowed_from']})" if "borrowed_from" in found else ""
+    print(f"referências {found['reference_count']}, escolhida {found['statistic']}{lender}")
     for name, report in found["reports"].items():
         for kind in ("raw", "corrected"):
             print(name, kind)

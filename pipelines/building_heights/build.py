@@ -74,8 +74,7 @@ def build_tile(job: tuple[str, tuple[int, int], dict, float]) -> bool:
     return True
 
 
-def metadata_of(region: str, calibration: dict, counts: Counter) -> dict:
-    metadata = json.loads((input_folder(region) / "metadata.json").read_text())
+def metadata_of(metadata: dict, calibration: dict, counts: Counter) -> dict:
     if ATTRIBUTION not in metadata["attribution"]:
         metadata["attribution"] += "; " + ATTRIBUTION
     report = calibration["reports"][calibration["statistic"]]
@@ -95,6 +94,11 @@ def metadata_of(region: str, calibration: dict, counts: Counter) -> dict:
         "error_on_held_out_tiles_corrected": report["corrected"],
         "counts": {name: counts[name] for name in (RASTER_SOURCE, FOOTPRINT_SOURCE, "unknown", "source")},
     }
+    if "borrowed_from" in calibration:
+        metadata["estimated_heights"]["correction_note"] = (
+            "Cidade sem altura medida: a correção e os erros acima são os do levantamento do Recife, "
+            "não foram medidos aqui."
+        )
     metadata["front_of_houses"] = (
         "Frente virada para a rua mais próxima do OpenStreetMap, paredes geminadas pelos contornos vizinhos, "
         "conjuntos habitacionais por contornos iguais repetidos; sítios antigos em pipelines/building_heights/old_towns.json."
@@ -114,6 +118,7 @@ def main() -> None:
     missing = [key for key in keys if not (cache_folder(region) / f"{key[0]}_{key[1]}.npy").exists()]
     if missing:
         raise SystemExit(f"Faltam {len(missing)} blocos amostrados. Rode sample.py.")
+    source_metadata = json.loads((input_folder(region) / "metadata.json").read_text())
     output_folder(region).mkdir(parents=True, exist_ok=True)
     (output_folder(region) / "metadata.json").unlink(missing_ok=True)
     if options.rebuild:
@@ -128,7 +133,7 @@ def main() -> None:
     counts = Counter()
     for key in keys:
         counts.update(json.loads(counts_path(region, key).read_text()))
-    metadata = metadata_of(region, calibration, counts)
+    metadata = metadata_of(source_metadata, calibration, counts)
     content = (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode()
     write_atomically(output_folder(region) / "metadata.json", content)
     print(f"{region}: {len(keys)} blocos, {dict(counts)}")

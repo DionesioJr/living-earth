@@ -164,8 +164,9 @@ def main() -> None:
     output = output_path(region)
     partial = output.with_name(output.name + ".partial")
     shutil.rmtree(partial, ignore_errors=True)
+    partial.mkdir(parents=True)
     for (x, y), kinds in tiles.items():
-        (partial / str(x)).mkdir(parents=True, exist_ok=True)
+        (partial / str(x)).mkdir(exist_ok=True)
         content = {"areas": [{"kind": kind, "triangles": corners} for kind, corners in kinds.items()]}
         (partial / str(x) / f"{y}.bin").write_bytes(zlib.compress(json.dumps(content, separators=(",", ":")).encode(), 9))
     metadata = {

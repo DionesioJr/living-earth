@@ -4,6 +4,7 @@
 # ///
 import argparse
 import json
+import os
 import shutil
 import time
 import urllib.error
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from regions import REGIONS, source_folder
 
-OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 CLIENT = "earth-city-details-pipeline/1.0"
 MINIMUM_FREE_BYTES = 1024**3
 ATTEMPTS = 4
@@ -74,6 +75,14 @@ def build_centre_query(bounds: tuple[float, float, float, float]) -> str:
   way(371960112);
 );
 out body geom qt;"""
+
+
+def scoped(query: str, region: str) -> str:
+    if region == "recife":
+        return query
+    west, south, east, north = REGIONS[region]
+    header = 'area["boundary"="administrative"]["admin_level"="8"]["name"="Recife"]->.city;'
+    return query.replace(header, "").replace("(area.city)", f"({south},{west},{north},{east})")
 
 
 def build_squares_query() -> str:
@@ -150,8 +159,8 @@ def main() -> None:
     options = parser.parse_args()
     folder = source_folder(options.region)
     query = urllib.parse.urlencode({"data": build_query(REGIONS[options.region])}).encode()
-    squares_query = urllib.parse.urlencode({"data": build_squares_query()}).encode()
-    furniture_query = urllib.parse.urlencode({"data": build_furniture_query()}).encode()
+    squares_query = urllib.parse.urlencode({"data": scoped(build_squares_query(), options.region)}).encode()
+    furniture_query = urllib.parse.urlencode({"data": scoped(build_furniture_query(), options.region)}).encode()
     centre_query = urllib.parse.urlencode({"data": build_centre_query(REGIONS[options.region])}).encode()
     jobs = [(folder / "osm.json", OVERPASS, query, check_openstreetmap),
             (folder / "osm_centre.json", OVERPASS, centre_query, check_openstreetmap),

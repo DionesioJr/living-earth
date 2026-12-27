@@ -24,11 +24,12 @@ COARSE_CANOPY_URL = (
     "https://libdrive.ethz.ch/public.php/dav/files/cO8or7iOe5dT2Rt/3deg_cogs/"
     "ETH_GlobalCanopyHeight_10m_2020_{tile}_Map.tif"
 )
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_URL = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 SENTINEL_CATALOG = "https://earth-search.aws.element84.com/v1/search"
 SENTINEL_BAD_CLASSES = (0, 1, 3, 8, 9, 10)
 
 COVER_TREE, COVER_GRASS, COVER_WATER, COVER_MANGROVE = 10, 30, 80, 95
+COVER_CROPLAND = 40
 
 
 def fetch(url: str, body: bytes | None = None, content_type: str = "application/json") -> bytes:

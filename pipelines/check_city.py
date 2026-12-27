@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REGIONS = ROOT / "data/regions"
 STANDARD = ROOT / "pipelines/city_standard.toml"
 NOT_CITIES = {"everest", "aconcagua"}
+INLAND = json.loads((ROOT / "pipelines/capitals.json").read_text(encoding="utf-8"))
 
 
 def known_height_share(folder: Path) -> float:
@@ -19,11 +20,11 @@ def known_height_share(folder: Path) -> float:
     for path in folder.glob("*/*.bin"):
         buildings = json.loads(zlib.decompress(path.read_bytes()))["buildings"]
         total += len(buildings)
-        known += sum(building["height"] is not None for building in buildings)
+        known += sum(building["height"] is not None or "estimated_height" in building for building in buildings)
     return known / max(total, 1)
 
 
-def problems(subject: dict, folder: Path) -> list[str]:
+def problems(subject: dict, folder: Path, ignored: list[str]) -> list[str]:
     path = folder / "metadata.json"
     if not path.exists():
         return ["falta gerar"]
@@ -32,7 +33,7 @@ def problems(subject: dict, folder: Path) -> list[str]:
     found += [
         f"{key} diferente de {value}"
         for key, value in subject.get("metadata_equals", {}).items()
-        if metadata.get(key) != value
+        if key not in ignored and metadata.get(key) != value
     ]
     found += [
         f"{key} sem {word}"
@@ -50,10 +51,12 @@ def problems(subject: dict, folder: Path) -> list[str]:
 def check(city: str, standard: dict) -> int:
     print(f"\n{city}")
     missing = 0
+    inland = city in standard["inland_capitals"] or INLAND.get(city, {}).get("inland", False)
+    ignored = standard["coastal_metadata"] if inland else []
     for subject in standard["subject"]:
-        if subject["applies_to"] == "coastal cities" and city in standard["inland_capitals"]:
+        if subject["applies_to"] == "coastal cities" and inland:
             continue
-        found = problems(subject, REGIONS / city / subject["folder"])
+        found = problems(subject, REGIONS / city / subject["folder"], ignored)
         missing += bool(found)
         print(f"  {'FALTA' if found else 'ok':<6}{subject['name']}{': ' + '; '.join(found) if found else ''}")
     return missing

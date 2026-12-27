@@ -24,6 +24,7 @@ BUCKET = "https://storage.googleapis.com/open-buildings-temporal-data/v1/"
 YEAR = "2023_06_30"
 UTM_CODES = {"recife": 32725, "fernando_de_noronha": 32725}
 S2_CELLS = {"recife": "07"}
+INLAND_S2_CELL = "07"
 HEIGHT_BAND, PRESENCE_BAND = 2, 3
 SOURCE_PIXEL_M = 0.5
 CELL_M = 2.0
@@ -42,10 +43,18 @@ GDAL_OPTIONS = {
 OPENED = {}
 
 
-def manifest(region: str) -> list[tuple[float, float, float, float, str]]:
-    path = cache_folder(region) / "manifest.json"
+def utm_code(region: str, key: tuple[int, int]) -> int:
+    if region in UTM_CODES:
+        return UTM_CODES[region]
+    longitude = (key[0] + 0.5) * 180 / 2**14 - 180
+    latitude = 90 - (key[1] + 0.5) * 180 / 2**14
+    return (32700 if latitude < 0 else 32600) + int((longitude + 180) // 6) + 1
+
+
+def manifest(region: str, epsg: int) -> list[tuple[float, float, float, float, str]]:
+    path = cache_folder(region) / f"manifest_{epsg}.json"
     if not path.exists():
-        name = f"{S2_CELLS[region]}_EPSG_{UTM_CODES[region]}_{YEAR}.json"
+        name = f"{S2_CELLS.get(region, INLAND_S2_CELL)}_EPSG_{epsg}_{YEAR}.json"
         request = urllib.request.Request(BUCKET + "manifests/" + name, headers={"User-Agent": CLIENT})
         with urllib.request.urlopen(request, timeout=120) as response:
             write_atomically(path, response.read())
@@ -107,7 +116,7 @@ def projected(buildings: list[dict], transformer: Transformer) -> list[list[nump
 
 def statistics(region: str, key: tuple[int, int], sources: list) -> numpy.ndarray:
     buildings = read_buildings(input_folder(region), key)
-    transformer = Transformer.from_crs(4326, UTM_CODES[region], always_xy=True)
+    transformer = Transformer.from_crs(4326, utm_code(region, key), always_xy=True)
     shapes = projected(buildings, transformer)
     every = numpy.concatenate([rings[0] for rings in shapes])
     west = math.floor((every[:, 0].min() - MARGIN_M) / CELL_M) * CELL_M
@@ -169,14 +178,15 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=540.0)
     parser.add_argument("--box", type=float, nargs=4)
     options = parser.parse_args()
-    sources = manifest(options.region)
     keys = [key for key in tile_keys(options.region) if not (cache_folder(options.region) / f"{key[0]}_{key[1]}.npy").exists()]
     if options.box:
         west, south, east, north = options.box
         degrees = 180 / 2**14
         keys = [(x, y) for x, y in keys if west <= x * degrees - 180 <= east and south <= 90 - y * degrees <= north]
     deadline = time.monotonic() + options.seconds
-    jobs = [(options.region, key, sources, deadline) for key in keys]
+    codes = {key: utm_code(options.region, key) for key in keys}
+    sources = {code: manifest(options.region, code) for code in set(codes.values())}
+    jobs = [(options.region, key, sources[codes[key]], deadline) for key in keys]
     counts = {"done": 0, "later": 0, "failed": 0}
     with Pool(min(options.workers, 8)) as pool:
         for result in pool.imap_unordered(sample, jobs, chunksize=4):

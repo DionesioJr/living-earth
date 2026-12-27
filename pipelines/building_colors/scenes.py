@@ -1,5 +1,11 @@
+import json
 import os
+import sys
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+from city_registry import bounds_of, detail_bounds_of, inland_cities
 
 DATA = Path(__file__).resolve().parents[2] / "data"
 REGIONS = {
@@ -7,6 +13,7 @@ REGIONS = {
     "fernando_de_noronha": (-32.70, -4.05, -32.15, -3.65),
 }
 CRS = "EPSG:32725"
+REGIONS |= {name: bounds_of(name) for name in inland_cities()}
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
 CBERS_SCENES = {
@@ -33,6 +40,20 @@ SENTINEL_SCENES = {
         "S2C_25MER_20250319_0_L2A",
     ],
 }
+def scenes_path(region: str) -> Path:
+    return DATA / f"source/building_colors/{region}/scenes.json"
+
+
+def detail_of(region: str) -> tuple:
+    return detail_bounds_of(region)
+
+
+for name in inland_cities():
+    found = json.loads(scenes_path(name).read_text()) if scenes_path(name).exists() else {}
+    CBERS_SCENES[name] = found.get("cbers", [])
+    SENTINEL_SCENES[name] = found.get("sentinel", [])
+
+
 REMOTE_READING = {
     "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
     "GDAL_HTTP_MULTIRANGE": "SERIAL",

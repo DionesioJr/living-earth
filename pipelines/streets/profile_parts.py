@@ -63,6 +63,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True, help="pasta temporária, apagada ao fim de cada faixa")
     parser.add_argument("--parts", type=int, default=4)
+    parser.add_argument("--bed", type=float, default=0.0)
     parser.add_argument("--only", type=int, nargs="*", help="faixas a calcular (padrão: todas)")
     options = parser.parse_args()
     bands = split_rows(tile_rows(options.streets), options.parts)
@@ -78,7 +79,8 @@ def main() -> None:
         link_streets(options.streets, source, low * ROWS_PER_TERRAIN_TILE - MARGIN_ROWS,
                      (high + 1) * ROWS_PER_TERRAIN_TILE - 1 + MARGIN_ROWS)
         command = [sys.executable, str(Path(__file__).with_name("profile.py")), "--streets", str(source),
-                   "--terrain", str(options.terrain), "--water", str(options.water), "--output", str(result)]
+                   "--terrain", str(options.terrain), "--water", str(options.water), "--output", str(result),
+                   "--bed", str(options.bed)]
         if options.details:
             command += ["--details", str(options.details)]
         print(f"faixa {number + 1} de {len(bands)}: linhas {low} a {high}", flush=True)

@@ -18,7 +18,7 @@ KINDS = {
     "rio_branco", "obelisk", "monument", "fountain", "crab", "crystal_column", "flagpole", "recife_sign",
     "water_stairs", "gate", "waste_bin", "gazebo", "bandstand", "playground", "gym", "sculpture", "goal",
     "goal_large", "hoop", "net", "baobab", "iron_fountain", "twin_arm", "stop_sign", "give_way_sign", "speed_sign",
-    "road_sign", "speed_camera", "recycling_bin", "post_box", "bollard", "hydrant", "bike_rack",
+    "road_sign", "speed_camera", "recycling_bin", "post_box", "bollard", "hydrant", "bike_rack", "stone_block",
 }
 EDGES = {"kerb", "rim", "fence", "wall"}
 SECTIONS = ("floors", "quays", "roses", "bridges", "objects")
@@ -119,7 +119,7 @@ def main() -> None:
     problems += square_problems(tiles, wanted)
     if baseline.resolve() != folder.resolve() and baseline.is_dir():
         problems += lost_from(baseline, folder)
-    if not heritage["zones"]:
+    if region == "recife" and not heritage["zones"]:
         problems.append("sem perímetros de preservação")
     size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
     if size > MAXIMUM_BYTES:

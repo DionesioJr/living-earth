@@ -12,7 +12,7 @@ from geometry import Projection
 from lamp_posts import SAME_SPOT_M, place_posts
 from obstacles import Buildings, Obstacles, Spots
 from posts import read_posts
-from regions import DATA, REGIONS, source_folder
+from regions import DATA, REGIONS, detail_frame, source_folder
 from roadside import roadside_objects
 from shapely.geometry import box
 from street_index import StreetIndex, read_streets
@@ -26,9 +26,10 @@ class City:
     def __init__(self, region: str, source, projection):
         folder = DATA / "regions" / region
         self.source, self.projection = source, projection
-        self.index = StreetIndex(read_streets(folder / "streets", CITY_BOUNDS, projection))
+        bounds = detail_frame(region, CITY_BOUNDS)
+        self.index = StreetIndex(read_streets(folder / "streets", bounds, projection))
         self.buildings = Buildings(folder / "buildings", projection)
-        self.frame = box(*projection.metres(*CITY_BOUNDS[:2]), *projection.metres(*CITY_BOUNDS[2:]))
+        self.frame = box(*projection.metres(*bounds[:2]), *projection.metres(*bounds[2:]))
         self.elements = json.loads((source / "osm_furniture.json").read_text(encoding="utf-8"))["elements"]
         self.nodes = [element for element in self.elements if element["type"] == "node"]
         self.crossings, self.unplaced = build_crossings(self.nodes, projection, self.frame, self.index)

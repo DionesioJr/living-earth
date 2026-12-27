@@ -28,7 +28,7 @@ from pavements import (
 )
 from quay_levels import share_quays
 from quays import build_quays, stairs_of
-from regions import DATA, REGIONS, output_path, source_folder
+from regions import DATA, REGIONS, detail_frame, output_path, source_folder
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
 from square_objects import square_objects
@@ -143,6 +143,21 @@ def add_street_lines(tiles, counts, projection, furniture: dict) -> None:
         counts["wire_span"] += 1
 
 
+def inland_metadata(source) -> dict:
+    estimates = json.loads((source / "estimates.json").read_text(encoding="utf-8"))
+    return {
+        "source": "OpenStreetMap (Overpass API); área construída pelos contornos dos prédios da região",
+        "attribution": "© colaboradores do OpenStreetMap",
+        "lamps": estimates,
+        "illustrative": [
+            f"{estimates['estimated_lamps']} postes e seus fios estimados ao longo das ruas com casas, sem fonte; "
+            f"{estimates['mapped_lamps']} postes vêm do OpenStreetMap",
+            "alturas de pontes, pilares, postes e monumentos, desenho das placas e das faixas",
+            "modelos e tamanhos de brinquedos, coretos, grades e traves; marcação das quadras no padrão do esporte",
+        ],
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera os blocos do centro da cidade em detalhe.")
     parser.add_argument("--region", choices=REGIONS, required=True)
@@ -159,7 +174,8 @@ def main() -> None:
         disc = Point(projection.metres(*rose["center"])).buffer(rose["radius_m"] - HIDDEN_UNDER_ROSE_M, 48)
         floors = [(kind, order, area.difference(disc)) for kind, order, area in floors]
     paved = unary_union([area for kind, _, area in floors if kind in ("plaza", "marco_zero")])
-    streets = read_streets(DATA / "regions" / region / "streets", CITY_BOUNDS, projection)
+    city_bounds = detail_frame(region, CITY_BOUNDS)
+    streets = read_streets(DATA / "regions" / region / "streets", city_bounds, projection)
     centre = read_centre(source)
     roads = Carriageways(streets)
     dry = frame.difference(water)
@@ -185,7 +201,7 @@ def main() -> None:
         for first, second in itertools.pairwise(line.coords):
             ends = [projection.degrees(first), projection.degrees(second)]
             tiles[tile_of(ends[0])]["edges"].append({"kind": "painted_kerb", "line": ends})
-    for hall in halls_of(DATA / "regions" / region / "buildings", projection):
+    for hall in halls_of(DATA / "regions" / region / "buildings", projection) if region == "recife" else []:
         tiles[tile_of(hall["corners"][0])]["halls"].append(hall)
         counts["hall"] += 1
     for rose in roses:
@@ -243,7 +259,7 @@ def main() -> None:
         size += len(compressed)
     heritage = json.dumps({"replaced": replaced, "zones": zones}, separators=(",", ":"))
     (output / "heritage.json").write_text(heritage, encoding="utf-8")
-    metadata = {
+    recife_metadata = {
         "source": "OpenStreetMap (Overpass API) e Portal de Dados Abertos do Recife",
         "attribution": "© colaboradores do OpenStreetMap. Prefeitura do Recife: Iluminação Pública 2025 e "
         "Cobertura da Terra, Zonas de Patrimônio Histórico, Parques e Praças, Árvores Tombadas, Academias, Semáforos, Paraciclos, "
@@ -261,8 +277,8 @@ def main() -> None:
         "generated": date.today().isoformat(),
         "level": LEVEL,
         "encoding": "zlib-json",
-        "bounds": [min(CITY_BOUNDS[0], square_bounds[0]), min(CITY_BOUNDS[1], square_bounds[1]),
-                   max(CITY_BOUNDS[2], square_bounds[2]), max(CITY_BOUNDS[3], square_bounds[3])],
+        "bounds": [min(city_bounds[0], square_bounds[0]), min(city_bounds[1], square_bounds[1]),
+                   max(city_bounds[2], square_bounds[2]), max(city_bounds[3], square_bounds[3])],
         "counts": {kind: round(value) for kind, value in sorted(counts.items())},
         "illustrative": ["alturas de pontes, pilares, postes, monumentos e cais", "desenho da Rosa dos Ventos",
                          "posição dos postes na calçada, fios entre postes, desenho das placas e das faixas",
@@ -270,6 +286,7 @@ def main() -> None:
                          "marcação das quadras no padrão do esporte",
                          "desenho das calçadas de pedra portuguesa, formato dos blocos de pedra e vasos com palmeiras"],
     }
+    metadata = recife_metadata if region == "recife" else recife_metadata | inland_metadata(source)
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{region}: {len(tiles)} blocos, {size / 1e6:.2f} MB, {metadata['counts']}")
     print("pontes:", sorted({bridge["name"] for bridge in bridges if bridge["name"]}))
