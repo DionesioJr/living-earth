@@ -394,7 +394,7 @@ impl MeshBuilder {
     }
 }
 
-fn facing(runs: &[Run], toward: f64) -> Option<Stand> {
+pub(super) fn facing(runs: &[Run], toward: f64) -> Option<Stand> {
     let score = |run: &Run| run.length_m - difference(run.bearing(), toward) * 0.5;
     let run = runs
         .iter()

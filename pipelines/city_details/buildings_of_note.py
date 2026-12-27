@@ -7,11 +7,13 @@ import os
 from pathlib import Path
 
 import buildings_of_note_aurora as aurora
+import buildings_of_note_bonito as bonito
 import buildings_of_note_jaboatao as jaboatao
+import buildings_of_note_nova_cruz as nova_cruz
 import buildings_of_note_recife as recife
 
 DATA = Path(os.environ.get("EARTH_BUILDINGS_OF_NOTE") or Path(__file__).resolve().parents[2] / "data")
-REGIONS = {"recife": (recife, aurora, jaboatao)}
+REGIONS = {"recife": (recife, aurora, jaboatao, nova_cruz), "bonito": (bonito,)}
 
 
 def main() -> None:
@@ -25,7 +27,8 @@ def main() -> None:
         found_styles |= part.styles()
         found_buildings |= part.buildings()
     used = {entry["style"] for entry in found_buildings.values() if "style" in entry}
-    used |= {front["style"] for entry in found_buildings.values() for front in entry.get("fronts", [])}
+    used |= {part["style"] for entry in found_buildings.values()
+             for part in (*entry.get("fronts", []), *entry.get("towers", []))}
     if missing := used - found_styles.keys():
         raise SystemExit(f"estilos sem descrição: {sorted(missing)}")
     notes = {

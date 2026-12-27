@@ -32,6 +32,7 @@ mod measure;
 mod neighbours;
 mod ornaments;
 mod roofing;
+mod towers;
 
 use measure::{area, decimetres, spread};
 use neighbours::Neighbours;
@@ -411,6 +412,9 @@ impl MeshBuilder {
             self.add_balconies(run, styles.get(*index), [ground, top], look);
         }
         self.add_crowning(&found, design, style, [ground, top], look);
+        for tower in &design.towers {
+            self.add_tower(&found, tower, styles, [bottom, ground], look);
+        }
     }
 
     fn flatten(&self, ring: &[LongitudeLatitude]) -> Vec<DVec2> {

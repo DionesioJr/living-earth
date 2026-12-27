@@ -4,7 +4,10 @@ use super::bridges::{self, Deck};
 use super::builder::{Builder, DetailVertex, Point};
 use super::quay_reach::QuayReach;
 use super::wires::{self, WireVertex};
-use super::{DetailObject, DetailTile, PropKind, crossings, edges, floors, hall, quays, rose};
+use super::{
+    DetailObject, DetailTile, PropKind, crossings, edges, floors, hall, quays, rope_way, rose,
+    terraces,
+};
 use crate::geodesy::{EnuFrame, Geodetic};
 use crate::tile::TileId;
 use crate::vector_tiles::LongitudeLatitude;
@@ -118,6 +121,10 @@ impl DetailMesh {
         quays::build(&mut builder, &site, &content.quays);
         edges::build(&mut builder, &site, &content.edges);
         hall::build(&mut builder, &site, &content.halls);
+        terraces::build(&mut builder, &site, &content.terraces);
+        rope_way::raise_masts(&mut builder, &site, &content.ropeways);
+        let mut cables = wires::string(&site, &content.wires);
+        cables.extend(rope_way::cables(&site, &content.ropeways));
         let mut decks = Vec::new();
         for bridge in &content.bridges {
             if let Some(deck) = Deck::new(&site, bridge) {
@@ -139,7 +146,7 @@ impl DetailMesh {
             indices: builder.indices,
             upright_from,
             placements,
-            wires: wires::string(&site, &content.wires),
+            wires: cables,
         }
     }
 }

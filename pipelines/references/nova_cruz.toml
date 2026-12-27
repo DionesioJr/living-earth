@@ -1,0 +1,93 @@
+place = "Nova Cruz II, Igarassu"
+observed_on = 2026-12-27
+rule = "Só observação escrita e o link do ponto de vista. Nenhuma imagem, textura, medida ou posição do Google entra no programa"
+limits = "Lugarejo (place=hamlet) do OpenStreetMap, nó 4732431755: conjunto compacto de ruas ao sul da PE-014, cercado de mata"
+
+[[view]]
+name = "village_from_above"
+link = "https://www.google.com/maps/@-7.8459,-34.8532,600m/data=!3m1!1e3"
+pictured = "data da imagem de satélite não informada (crédito 2026)"
+observed = [
+    "Conjunto triangular de casas coladas, cercado de mata fechada em todos os lados",
+    "Telhado cerâmico cor de telha domina, com poucos telhados de fibrocimento cinza claro e um com placas solares",
+    "Ruas estreitas cinza claro, de concreto e pedra",
+    "Campo de futebol de terra batida cor de areia na ponta sul",
+    "Açude de água barrenta a leste, outro menor a sudeste",
+    "Poucas árvores dentro do casario, quintais pequenos",
+]
+
+[[view]]
+name = "main_street_north"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.8440,-34.85293&heading=180&pitch=0&fov=90"
+pictured = 2026-01-01
+observed = [
+    "Paralelepípedo de granito, meio-fio caiado e calçada estreita de concreto",
+    "Muros lisos brancos e cinza claro com portões de ferro, casa vermelho coral com grade",
+    "Sobrado de tijolo cerâmico aparente sem reboco",
+    "Jardim com palmeiras verde-amareladas e muro de pedra escura do lado leste",
+    "Postes de concreto com muitos fios e braços de luz",
+]
+
+[[view]]
+name = "main_street_school"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.84453,-34.85289&heading=180&pitch=0&fov=90"
+pictured = 2026-01-01
+observed = [
+    "Sobrado revestido de pedrisco cinza, grade branca na frente",
+    "Escola térrea branca, muro com faixas azul e verde na base",
+    "Edifício com empena revestida de cerâmica verde",
+    "Palmeira do viajante, mamoeiro e buganvília nos muros",
+]
+
+[[view]]
+name = "main_street_shops"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.84520,-34.85303&heading=190&pitch=0&fov=90"
+pictured = 2026-01-01
+observed = [
+    "Comércio com portas de enrolar, loja amarela de móveis, fachada azul-marinho, loja verde",
+    "Sobrados com grades altas até o primeiro andar, casa turquesa térrea",
+    "Calçadas em degraus, muitas vezes mais altas que a rua",
+]
+
+[[view]]
+name = "west_alley"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.84490,-34.85310&heading=270&pitch=0&fov=90"
+pictured = 2023-08-01
+observed = [
+    "Rua lateral estreita de concreto, sem calçada de um lado",
+    "Muros de tijolo aparente, reboco quebrado e muro branco, terreno com capim, caixa d'água elevada",
+]
+
+[[view]]
+name = "house_fronts"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.84625,-34.85322&heading=270&pitch=0&fov=90"
+pictured = 2023-08-01
+observed = [
+    "Casa térrea típica: terraço com pilares e mureta, telha cerâmica, parede em tom pastel e porta verde-água",
+    "Fiação densa, caixa d'água azul e antena parabólica sobre os telhados",
+]
+
+[[view]]
+name = "south_streets"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.84670,-34.85300&heading=260&pitch=0&fov=90"
+pictured = 2019-01-01
+observed = [
+    "Em 2019 a rua era de terra clara; o satélite mais recente mostra piso cinza claro contínuo",
+    "Casas térreas geminadas, muitas de tijolo aparente, muros de bloco, coqueiros e mangueiras",
+]
+
+[[view]]
+name = "football_field"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.84776,-34.85400&heading=300&pitch=0&fov=90"
+pictured = 2019-01-01
+observed = [
+    "Campo de areia e terra sem gramado, muro de bloco cinza sem reboco em volta, mangueiras na borda",
+]
+
+[[view]]
+name = "health_unit"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-7.84576,-34.85249&heading=170&pitch=0&fov=90"
+pictured = 2015-12-01
+observed = [
+    "Posto de saúde térreo branco com portas azuis, rua lateral de terra na época",
+]

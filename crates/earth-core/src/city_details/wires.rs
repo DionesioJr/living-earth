@@ -42,7 +42,7 @@ pub fn string(site: &Site, spans: &[[LongitudeLatitude; 2]]) -> Vec<WireVertex> 
     vertices
 }
 
-fn line(
+pub(super) fn line(
     vertices: &mut Vec<WireVertex>,
     [start, end]: [DVec2; 2],
     [first_ground, last_ground]: [f64; 2],

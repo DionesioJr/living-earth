@@ -11,8 +11,10 @@ mod props;
 mod quay_reach;
 mod quays;
 mod raised_ground;
+mod rope_way;
 mod rose;
 mod stroke_font;
+mod terraces;
 mod wires;
 
 use std::path::{Path, PathBuf};
@@ -177,6 +179,19 @@ pub struct Hall {
     pub style: HallStyle,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Ropeway {
+    pub line: [LongitudeLatitude; 2],
+    pub heights_m: [f64; 2],
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Terrace {
+    pub corners: [LongitudeLatitude; 4],
+    pub steps: u8,
+    pub rise_m: f64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct DetailTile {
     pub floors: Vec<Floor>,
@@ -192,6 +207,10 @@ pub struct DetailTile {
     pub wires: Vec<[LongitudeLatitude; 2]>,
     #[serde(default)]
     pub halls: Vec<Hall>,
+    #[serde(default)]
+    pub ropeways: Vec<Ropeway>,
+    #[serde(default)]
+    pub terraces: Vec<Terrace>,
     #[serde(default)]
     pub nearby_quays: Vec<[LongitudeLatitude; 2]>,
 }
@@ -268,6 +287,8 @@ impl CityDetailsStore {
                 merged.crossings.extend(found.crossings);
                 merged.wires.extend(found.wires);
                 merged.halls.extend(found.halls);
+                merged.ropeways.extend(found.ropeways);
+                merged.terraces.extend(found.terraces);
                 merged.nearby_quays.extend(found.nearby_quays);
             }
         }

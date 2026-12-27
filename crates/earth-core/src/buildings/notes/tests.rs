@@ -134,3 +134,27 @@ fn real_marco_zero_palaces_are_described() {
         .count();
     assert!(described > 30, "{described}");
 }
+
+#[test]
+fn a_noted_tower_rises_above_the_roof_with_its_dome() {
+    let folder = Folder::new();
+    let content = NOTES.replace(
+        r#""has_merlons":true,"#,
+        r##""towers":[{"toward":180,"width_m":5,"height_m":32,"style":"palace",
+            "dome":{"shape":"bell","color":"#404040","drum":"#DDDDCC","radius_m":2,"finial_m":3}}],"##,
+    );
+    folder.write("recife/buildings_of_note/notes.json", content.as_bytes());
+    let notes = Notes::open(&folder.0).unwrap();
+    let mut buildings = [block("tower", 0.0002)];
+    let highest = |buildings: &[Building]| {
+        let tile = TileId::containing(14, -8.12, -34.9);
+        let detail = BuildingDetail::FULL;
+        let mesh = BuildingMesh::build(tile, buildings, detail, &notes.styles, |_, _| 0.0);
+        let top = mesh.vertices.iter().map(|vertex| vertex.above_ground).max();
+        f64::from(top.unwrap()) / f64::from(i16::MAX) * mesh.reach.z
+    };
+    notes.apply(&mut buildings);
+    let with_tower = highest(&buildings);
+    assert!(with_tower > 35.0 && with_tower < 40.0, "{with_tower}");
+    assert_eq!(buildings[0].design.as_ref().unwrap().towers.len(), 1);
+}

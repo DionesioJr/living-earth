@@ -29,7 +29,10 @@ VACANT_REACH_M = 9.0
 VACANT_GRID_M = 14.0
 REAL_WALL_REACH_M = 60.0
 REAL_WALL_PIECE_M = 25.0
-CENTRES = {"recife": [shapely.box(-34.8860, -8.0760, -34.8670, -8.0560)]}
+CENTRES = {
+    "recife": [shapely.box(-34.8860, -8.0760, -34.8670, -8.0560)],
+    "bonito": [shapely.box(-35.7325, -8.4752, -35.7260, -8.4695)],
+}
 
 
 class Claimed:

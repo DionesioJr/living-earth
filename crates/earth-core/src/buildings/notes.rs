@@ -61,6 +61,16 @@ pub struct Clock {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tower {
+    pub toward: f64,
+    pub offset_m: f64,
+    pub width_m: f64,
+    pub height_m: f64,
+    pub style: u16,
+    pub dome: Dome,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Front {
     pub toward: f64,
     pub spread: f64,
@@ -78,6 +88,7 @@ pub struct Design {
     pub dome: Option<Dome>,
     pub pediments: Vec<Pediment>,
     pub clocks: Vec<Clock>,
+    pub towers: Vec<Tower>,
     pub has_merlons: bool,
 }
 
@@ -87,6 +98,18 @@ struct FrontEntry {
     toward: f64,
     spread: f64,
     style: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TowerEntry {
+    toward: f64,
+    #[serde(default)]
+    offset_m: f64,
+    width_m: f64,
+    height_m: f64,
+    style: String,
+    dome: Dome,
 }
 
 #[derive(Deserialize)]
@@ -107,6 +130,8 @@ struct Entry {
     pediments: Vec<Pediment>,
     #[serde(default)]
     clocks: Vec<Clock>,
+    #[serde(default)]
+    towers: Vec<TowerEntry>,
     #[serde(default)]
     has_merlons: bool,
 }
@@ -177,6 +202,20 @@ impl Notes {
                     })
                 })
                 .collect::<Result<_, String>>()?;
+            let towers = entry
+                .towers
+                .iter()
+                .map(|tower| {
+                    Ok(Tower {
+                        toward: tower.toward,
+                        offset_m: tower.offset_m,
+                        width_m: tower.width_m,
+                        height_m: tower.height_m,
+                        style: index(&tower.style)?,
+                        dome: tower.dome,
+                    })
+                })
+                .collect::<Result<_, String>>()?;
             let design = Design {
                 style: index(style)?,
                 fronts,
@@ -187,6 +226,7 @@ impl Notes {
                 dome: entry.dome,
                 pediments: entry.pediments,
                 clocks: entry.clocks,
+                towers,
                 has_merlons: entry.has_merlons,
             };
             self.designs.insert(id, Some(Arc::new(design)));

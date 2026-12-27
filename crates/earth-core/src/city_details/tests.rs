@@ -146,3 +146,33 @@ fn old_centre_pavements_stack_above_the_floors_they_replace() {
     assert!(floors::lift(drawn, 0) > floors::lift(FloorKind::Plaza, 0));
     assert_eq!(floors::lift(drawn, 0), floors::lift(plain, 0));
 }
+
+#[test]
+fn a_ropeway_stands_on_a_mast_and_stretches_its_two_cables() {
+    let content: DetailTile = serde_json::from_str(
+        r#"{"floors":[],"roses":[],"bridges":[],"quays":[],"objects":[],
+        "ropeways":[{"line":[[-34.8712,-8.063],[-34.8690,-8.063]],"heights_m":[14.0,6.0]}]}"#,
+    )
+    .unwrap();
+    let mesh = DetailMesh::build(a_tile(), &content, &|_, _| 2.0);
+    assert!(!mesh.indices.is_empty());
+    assert_eq!(mesh.wires.len(), 2 * 8 * 6);
+    assert!((mesh.wires[0].ground - 16.0).abs() < 0.01);
+}
+
+#[test]
+fn terraces_climb_one_rise_at_a_time_from_their_front() {
+    let content: DetailTile = serde_json::from_str(
+        r#"{"floors":[],"roses":[],"bridges":[],"quays":[],"objects":[],
+        "terraces":[{"corners":[[-34.8712,-8.063],[-34.871,-8.063],[-34.871,-8.0628],[-34.8712,-8.0628]],
+        "steps":4,"rise_m":0.3}]}"#,
+    )
+    .unwrap();
+    let mesh = DetailMesh::build(a_tile(), &content, &|_, _| 2.0);
+    let top = mesh
+        .vertices
+        .iter()
+        .map(|vertex| vertex.position[2])
+        .fold(f32::MIN, f32::max);
+    assert!((top - 1.65).abs() < 0.05, "{top}");
+}

@@ -1,0 +1,190 @@
+place = "Centro de Bonito, Pernambuco"
+observed_on = 2026-12-27
+rule = "Só observação escrita e o link do ponto de vista. Nenhuma imagem, textura, medida ou posição do Google entra no programa"
+
+[[view]]
+name = "mother_church_front"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47262,-35.72745&heading=85&pitch=8&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Matriz amarelo ocre com pilastras, molduras e cornijas brancas, virada para o oeste",
+    "Uma só torre no centro da frente, com sineira em arco, coroamento com pináculos, cúpula escura e cruz",
+    "Porta central alta em arco com frontão ornado; duas portas em arco de cada lado, de madeira",
+    "Janelas em arco ogival com balaustrada branca no andar de cima",
+    "Praça na frente com arquibancada em degraus azuis, piso xadrez vermelho e amarelo, busto em pedestal escuro",
+    "Rua de paralelepípedo cinza, meio-fio pintado, postes de concreto com muitos fios e luminárias altas",
+    "Mastros brancos ao lado da igreja e torre de hotel branca do outro lado da rua",
+]
+
+[[view]]
+name = "mother_church_south_side"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47285,-35.727&heading=10&pitch=12&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Lateral de dois andares, amarela, com pilastras brancas e janelas retangulares de madeira com moldura",
+    "Muro baixo amarelo com painéis de cobogó branco e jardim com palmeiras-imperiais e araucária",
+]
+
+[[view]]
+name = "matriz_square_west_street"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47262,-35.7279&heading=90&pitch=8&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Casas térreas antigas com platibanda ornada, laranja e ocre, portão de garagem com listras diagonais",
+    "Igreja ao fim da rua, subindo; árvores de copa redonda na calçada",
+]
+
+[[view]]
+name = "sao_sebastiao_square"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.4715,-35.72945&heading=180&pitch=-3&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Praça com piso de tijolo vermelho, canteiros de grama, bancos brancos de ripas e árvores de copa larga",
+    "Degraus vermelhos com grade junto à capela creme de dois andares, com janelas em arco e torre pequena",
+    "Casario colado em volta: azul forte, laranja, verde-limão, com molduras brancas e platibanda",
+]
+
+[[view]]
+name = "sao_sebastiao_street"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.4718,-35.72955&heading=150&pitch=0&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Calçada estreita de lajota e cimento, meio-fio branco, poste de concreto com transformador",
+    "Praça com mureta de pedra e guarda-corpo de ferro; loja de fachada cinza na esquina",
+]
+
+[[view]]
+name = "commercial_street"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.4726,-35.72975&heading=350&pitch=3&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Comércio com letreiros grandes e coloridos sobre o térreo, toldos, fios densos",
+    "Palmeiras no canteiro e paralelepípedo",
+]
+
+[[view]]
+name = "feira_street"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47215,-35.72985&heading=30&pitch=0&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Sobrado estreito revestido de cerâmica bege, toldos de telha de fibrocimento e de lona sobre as lojas",
+    "Portas de enrolar, calçada de piso irregular diferente em cada lote",
+]
+
+[[view]]
+name = "residential_row"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.4705,-35.73&heading=330&pitch=0&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Casas térreas coladas, verde-claro e azul, platibanda lisa, grade baixa branca ou cinza, janelas com grade",
+    "Portões de garagem de chapa com listras diagonais; antena parabólica",
+]
+
+[[view]]
+name = "main_avenue_north"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47,-35.7308&heading=170&pitch=0&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Avenida de paralelepípedo, casas coladas de um a três andares, algumas com tijolo aparente no alto",
+    "Portão branco de garagem sob beiral de telha, revestimento de pedra ou cerâmica",
+]
+
+[[view]]
+name = "town_hall"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47365,-35.7284&heading=350&pitch=5&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Prefeitura amarelo forte, com muro e pilares amarelos, grade branca e escadaria larga vermelha",
+    "Câmara Municipal cinza-azulada ao lado, palmeiras-leque no jardim",
+    "Casa antiga vermelha com molduras brancas em frente",
+]
+
+[[view]]
+name = "side_street_hill"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.4737,-35.72828&heading=90&pitch=5&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Ladeira de paralelepípedo com calçadas estreitas e carros parados; parede lisa amarela com aparelhos de ar",
+]
+
+[[view]]
+name = "feira_back_street"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.4733,-35.7301&heading=260&pitch=0&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Rua de terra com depósitos de telha de fibrocimento e portas de enrolar; fundos em tijolo aparente",
+]
+
+[[view]]
+name = "bus_station"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.46845,-35.7338&heading=290&pitch=0&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Rodoviária baixa amarela com faixa verde de cobogó e telhado ondulado; pátio de terra e calçamento",
+]
+
+[[view]]
+name = "town_entrance_west"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47215,-35.7364&heading=80&pitch=0&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Entrada pela PE-103 com terra clara sobre o asfalto, palmeira-imperial, pracinha com cerca-viva e marco em pilares escuros",
+    "Morros verdes ao fundo",
+]
+
+[[view]]
+name = "centre_from_above"
+link = "https://www.google.com/maps/@-8.4722,-35.7290,230m/data=!3m1!1e3"
+picture_date = "imagem de satélite 2026"
+observed = [
+    "Telhados de barro marrom predominam, com fibrocimento cinza e poucas lajes; quarteirões fechados com quintais ao fundo",
+]
+
+[[view]]
+name = "cable_car"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47085,-35.72790&heading=60&pitch=10&fov=90"
+picture_date = "mar. 2019, foto de visitante"
+observed = [
+    "Estação do teleférico no centro, cabos subindo até o Monte Araticum, estrutura amarela",
+]
+
+[[photo]]
+file = "Igreja Matriz de Bonito em Pernambuco. (13631875264).jpg"
+author = "Marinelson Almeida"
+date = "2014-03-23"
+license = "CC BY 2.0"
+source = "https://commons.wikimedia.org/"
+shows = "frente completa: torre central de quatro corpos, cúpula, dois corpos laterais com empena, cinco portas em arco"
+
+[[photo]]
+file = "Município de Bonito - Pernambuco - Brasil.jpg"
+author = "Marcelo Sena"
+date = "2015-01-24"
+license = "CC BY-SA 2.0"
+source = "https://commons.wikimedia.org/"
+shows = "morros verdes e plantações em volta da cidade"
+
+[[photo]]
+file = "Bonito - PE (16325595749).jpg"
+author = "Lucíola Correia"
+date = "2015-01-17"
+license = "CC BY 2.0"
+source = "https://commons.wikimedia.org/"
+shows = "cachoeira em degraus de pedra escura na mata"
+
+[[photo]]
+file = "Cachoeira Véu da Noiva - Bonito - PE - Brasil.jpg"
+author = "samuel.pio"
+date = "2010-04-22"
+license = "CC BY 3.0"
+source = "https://commons.wikimedia.org/"
+shows = "cachoeira conhecida do município"
+
+[[view]]
+name = "cultural_centre"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.47290,-35.72960&heading=40&pitch=8&fov=90"
+picture_date = "abr. 2024"
+observed = [
+    "Centro Cultural alto, parede creme com pilares grossos marrom-escuros, janelas pequenas e bancos de madeira na calçada",
+    "Comércio em frente com telhado de fibrocimento sobre a porta e faixas azuis e brancas",
+]
