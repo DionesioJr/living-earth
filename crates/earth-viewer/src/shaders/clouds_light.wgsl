@@ -5,7 +5,9 @@ struct Light {
     physical: bool,
 }
 
-const SUN_GAIN: f32 = 1.6;
+const SUN_GAIN: f32 = 1.25;
+const DIFFUSED_SHARE: f32 = 0.6;
+const DIFFUSED_LOSS: f32 = 0.105;
 const CLOUD_GROUND_BOUNCE: f32 = 0.036;
 
 fn lighting() -> Light {
@@ -42,7 +44,7 @@ fn scattered(cosine: f32, depth: f32) -> f32 {
         reach *= 0.55;
         sharpness *= 0.55;
     }
-    return total;
+    return total + DIFFUSED_SHARE / (4.0 * AIR_PI * (1.0 + DIFFUSED_LOSS * depth));
 }
 
 fn depth_toward(layer: u32, light: vec3<f32>, relative: vec3<f32>, place: Place, sky: Sky, height: f32, footprint: f32) -> f32 {
@@ -71,7 +73,9 @@ fn cloud_light(light: Light, direction: vec3<f32>, up: vec3<f32>, height: f32, s
     let sunlight = light_through_air(light, radius, sun_cosine);
     let open = mix(1.0, 0.4, smoothstep(0.02, 0.55, under));
     var radiance = sunlight * scattered(dot(direction, light.sun), sun_depth) * SUN_GAIN * mix(1.0, open, 0.45);
-    radiance += sky_light(up, up) * PER_PI * mix(0.25, 1.0, smoothstep(0.0, 0.8, rise)) * open;
+    let skylight = sky_light(up, up) * PER_PI;
+    let paled = vec3<f32>(dot(skylight, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    radiance += mix(skylight, paled, mix(0.75, 0.35, saturate(rise))) * mix(0.25, 1.0, smoothstep(0.0, 0.8, rise)) * open;
     radiance += sunlight * max(sun_cosine, 0.0) * CLOUD_GROUND_BOUNCE * (1.0 - saturate(rise));
     if light.is_moonlit {
         let moonlight = light_through_air(light, radius, dot(up, light.moon)) * globals.moon_beam_top;

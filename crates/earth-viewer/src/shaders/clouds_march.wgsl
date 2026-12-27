@@ -145,7 +145,7 @@ fn march_layer(layer: u32, ray: Ray, light: Light, segment: vec2<f32>, jitter: f
         let rise = (height - sky.base[which]) / max(sky.thickness[which], 100.0);
         let under = cloud_top - rise;
         if dense % 2u == 0u {
-            single_phase = i32(jitter < clouds.flow[layer].z);
+            single_phase = select(i32(jitter < clouds.flow[layer].z), -1, clouds.quality.x > 1.2);
             if dot(place.up, light.sun) > -0.2 {
                 sun_depth = depth_toward(layer, light.sun, relative, place, sky, height, footprint);
             } else if light.is_moonlit {

@@ -7,6 +7,8 @@ const CIRRUS_COVER: vec4<f32> = vec4<f32>(0.153, 0.314, 0.588, 0.856);
 const CIRROCUMULUS_COVER: vec4<f32> = vec4<f32>(0.076, 0.227, 0.477, 0.721);
 const CIRROSTRATUS_COVER: vec4<f32> = vec4<f32>(0.07, 0.222, 0.474, 0.722);
 const LUMP_PERIOD: f32 = 2600.0;
+const WISP_PERIOD: f32 = 130.0;
+const WISPS_END: f32 = 14.0;
 const LUMPS_END: f32 = 170.0;
 
 fn calibrated(cover: f32, table: vec4<f32>) -> f32 {
@@ -105,7 +107,9 @@ fn low_extinction(relative: vec3<f32>, place: Place, sky: Sky, height: f32, foot
     }
     let body = phase_mix(billow, share) * (1.0 - far);
     let lump = phase_mix(bumps, share);
-    margin += (body * (0.2 + 0.45 * rise) + lump * 0.5 * rise) * mix(0.5, 1.0, heaped) * room;
+    let bulge = (body * (0.2 + 0.45 * rise) + lump * 0.5 * rise) * mix(0.5, 1.0, heaped) * room;
+    let attached = mix(1.0, smoothstep(-0.22, 0.02, margin), heaped);
+    margin += min(bulge, 0.0) + max(bulge, 0.0) * attached;
     margin += smoothstep(0.7, 0.95, rise) * 0.15 * smoothstep(0.85, 1.0, form);
     let edge = edge_width(footprint);
     let across = smoothstep(-edge, edge, margin);
@@ -128,7 +132,14 @@ fn low_extinction(relative: vec3<f32>, place: Place, sky: Sky, height: f32, foot
         let drifting = point - place.up * lift * 0.25;
         let coarse = textureSampleLevel(erosion_map, repeat_sampler, drifting / 1200.0, 0.0).x;
         let fine = textureSampleLevel(erosion_map, repeat_sampler, drifting.zxy / 300.0, 0.0).x;
-        let grain = saturate(coarse * 0.75 + fine * 0.45 - 0.1);
+        var grain = coarse * 0.75 + fine * 0.45 - 0.1;
+        let close = 1.0 - smoothstep(4.0, WISPS_END, footprint);
+        if close > 0.0 {
+            let curl = vec3<f32>(fine, coarse, 1.0 - fine) * 0.35;
+            let wisp = textureSampleLevel(erosion_map, repeat_sampler, drifting.yzx / WISP_PERIOD + curl, 0.0).y;
+            grain += (wisp - 0.5) * 0.7 * close;
+        }
+        grain = saturate(grain);
         let bite = grain * mix(0.14, 0.44, saturate(rise * 1.6)) * (0.65 + 0.35 * heaped);
         density = saturate((density - bite) / (1.0 - bite));
     }

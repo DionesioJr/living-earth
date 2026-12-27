@@ -162,12 +162,16 @@ pub fn billow_volume(side: usize) -> Vec<[u8; 4]> {
 }
 
 pub fn erosion_volume(side: usize) -> Vec<[u8; 4]> {
-    let grain = worley_sum([4, 8, 16], 400);
-    let mut values = voxels(side, |at| 1.0 - grain(at));
-    centred(&mut values, 0.22);
-    values
+    let [grain, wisps] = [([4, 8, 16], 400), ([6, 12, 24], 500)].map(|(cells, seed)| {
+        let billows = worley_sum(cells, seed);
+        let mut values = voxels(side, |at| 1.0 - billows(at));
+        centred(&mut values, 0.22);
+        values
+    });
+    grain
         .into_iter()
-        .map(|value| [value, value, value, 1.0].map(to_byte))
+        .zip(wisps)
+        .map(|(grain, wisp)| [grain, wisp, grain, 1.0].map(to_byte))
         .collect()
 }
 

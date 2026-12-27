@@ -85,7 +85,7 @@ pub fn quality(detail: CloudDetail) -> Vec4 {
     match detail {
         CloudDetail::Simple => Vec4::new(0.55, 2.0, 0.0, 4.0),
         CloudDetail::Normal => Vec4::new(0.75, 2.0, 1.0, 3.0),
-        CloudDetail::Complete => Vec4::new(1.0, 3.0, 1.0, 2.0),
+        CloudDetail::Complete => Vec4::new(1.6, 3.0, 1.0, 2.0),
     }
 }
 

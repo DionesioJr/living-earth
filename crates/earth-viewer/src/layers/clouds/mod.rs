@@ -30,7 +30,7 @@ pub const CREDIT: &str = "Nuvens em volume: ruído adaptado de TileableVolumeNoi
 const FOLDER_VARIABLE: &str = "EARTH_CLOUDS";
 const PLACEMENT_SIDE: usize = 1024;
 const BILLOW_SIDE: usize = 128;
-const EROSION_SIDE: usize = 32;
+const EROSION_SIDE: usize = 64;
 const REDUCED_BELOW_REACH: f64 = 0.75;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
