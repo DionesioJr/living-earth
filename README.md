@@ -4,7 +4,45 @@
 
 A true-scale, ultra-realistic digital replica of planet Earth, built entirely from existing public data and explorable by anyone, in any way: walking, driving, sailing, flying, diving or orbiting.
 
-> Status: architecture defined, first version (globe with relief) in development.
+![The planet seen from space, with the clouds and the light of the moment](./docs/images/planet.jpg)
+
+> Status: in active development. The viewer runs on Windows and works fully offline once the data is on disk.
+
+| | |
+|---|---|
+| ![Marco Zero square by day](./docs/images/marco_zero_day.jpg) | ![Marco Zero square at night](./docs/images/marco_zero_night.jpg) |
+| Marco Zero, Recife, at eye level | The same square at night, with its floodlights |
+| ![Recife from above](./docs/images/recife.jpg) | ![Mouth of the Timbó river](./docs/images/timbo_mouth.jpg) |
+| Old Recife and the reef that names the city | Mouth of the Timbó river, in Maria Farinha |
+
+Images made by the program itself, with no retouching. Map data: © OpenStreetMap contributors, Overture Maps Foundation, Copernicus, NOAA, GEBCO, GeoNames and Prefeitura do Recife.
+
+## What Works Today
+
+- **The whole planet:** relief of land and ocean floor, coastlines, rivers, lakes, 53 million km of roads, 2 million traffic lights and a search with millions of places.
+- **The sky as it is:** Sun, Moon, stars, planets and tides for the date and time, clouds and snow from the NOAA forecast.
+- **Detailed regions in Pernambuco, Brazil:** buildings, trees, streets with sidewalks, street furniture, railways and the real colour of the ground around Recife. João Pessoa, Rio de Janeiro and Fernando de Noronha have part of it.
+- **Ways to look:** orbit, free flight, helicopter and walking, with collision against ground and buildings.
+- **What is estimated says so on screen:** where there is no measurement, facades, plants and heights are illustrative.
+
+## Running It
+
+You need [Rust](https://rustup.rs) (stable) and a graphics card with Vulkan. Python scripts run with [uv](https://docs.astral.sh/uv/).
+
+```sh
+cargo run --release -p earth-viewer
+```
+
+The map data is **not in this repository** (about 9 GB). A package with the data ready to download is being prepared. Until then the `pipelines/` folder has the scripts that download and generate each layer from the public sources, one folder per subject, and `pipelines/city_standard.toml` lists the steps a city needs.
+
+| Folder | What it holds |
+|---|---|
+| `crates/earth-core` | Geodesy, time, terrain, tiles, data formats and generators of geometry |
+| `crates/earth-viewer` | The program: rendering, camera, interface and sound |
+| `pipelines` | Scripts that turn public data into the files the program reads |
+| `assets` | Textures, plants, sounds and the licence of each one |
+
+Run `earth-viewer --help` for the options, F9 inside the program for the settings and F1 for the credits.
 
 ## Vision
 
@@ -129,7 +167,7 @@ Full list and reasoning in section 5 of the [vision document](./docs/world-engin
 
 ## Contributing
 
-The project is in its design phase. Ideas about data sources, rendering techniques and architecture are welcome through issues.
+Ideas about data sources, rendering techniques and architecture are welcome through issues.
 
 ## License
 
