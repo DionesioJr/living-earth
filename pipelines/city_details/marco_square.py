@@ -158,7 +158,7 @@ def furnish(tiles: Tiles, chain: list, palms: list) -> None:
     for statue in singer:
         tiles.thing("drum_figure", metres(statue["point"]), 280.0)
     tiles.thing("map_plaque", (-77.0, -9.0), 30.0)
-    for spot in ((-83.0, -5.0), (-57.0, -14.0), (-47.0, 77.0)):
+    for spot in ((-83.0, -5.0), (-60.5, -12.5), (-47.0, 77.0)):
         tiles.thing("pole_bins", spot, 30.0)
 
 

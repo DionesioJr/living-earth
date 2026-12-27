@@ -8,9 +8,11 @@ import shutil
 from pathlib import Path
 
 from marco_breakwater import bounds_of, refine_breakwater
+from marco_clearance import clear_walkway
 from marco_common import Tiles, degrees, metres, osm_ways
 from marco_park import refine_park
 from marco_square import refine_square
+from quay_levels import share_quays
 from street_furniture import CITY_BOUNDS
 from street_index import read_streets
 
@@ -35,6 +37,8 @@ def refine(folder: Path, osm: Path, palms: Path, streets: Path) -> None:
     refine_square(tiles, ways, spots, read_streets(streets, CITY_BOUNDS, Frame()))
     ground = refine_breakwater(tiles, ways)
     refine_park(tiles, ground)
+    clear_walkway(tiles)
+    share_quays(tiles.content)
     tiles.write()
     path = folder / "metadata.json"
     metadata = json.loads(path.read_text(encoding="utf-8"))
