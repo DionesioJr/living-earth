@@ -13,14 +13,13 @@
 Atualizado em 27/12/2026, 3h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
-- Estradas, rios e lugares do mundo inteiro.
-- Segunda rodada do Marco Zero.
-- Nuvens de dia e 24 FPS no Máximo.
+- 24 FPS no Máximo.
 
 **Próximo**
 1. Detalhe completo no resto do mundo, que depende de espaço em disco.
 
 ## 27/12/2026
+- **O mundo inteiro:** estradas das rodovias às ruas de bairro, 2 milhões de semáforos e 13,8 milhões de faixas de pedestre (Overture e OpenStreetMap, `world_streets.rs`, `world_roads.rs`), rios e lagos (OpenStreetMap pelo Protomaps, `water_layer/atlas.rs`) e 5,7 milhões de lugares na busca (GeoNames, `search/shards.rs`).
 - **Velocidade no Máximo, sem cortar nada:** no Marco Zero, parado, o quadro caiu de 392 para cerca de 145 ms. O programa parou de consultar o disco a cada quadro (`tile_stream.rs`), desenha os prédios antes do chão e do mais perto para o mais longe, e pula o que a placa diz estar escondido (`visibility/hidden.rs`). A lista de plantas é guardada enquanto a câmera quase não muda (`vegetation/steady.rs`), e o reflexo só é calculado onde há água visível.
 - **Cronômetro por etapa** do quadro, ligado com `EARTH_STATS` na medição (`pass_times.rs`).
 - **Nuvens** com volume, detalhe fino e luz espalhada no miolo, sem granulado (`clouds_*.wgsl`).
