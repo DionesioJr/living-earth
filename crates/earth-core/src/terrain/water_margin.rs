@@ -15,7 +15,7 @@ impl Heightfield {
                 class,
                 WaterClass::Ocean | WaterClass::River | WaterClass::Lake
             );
-            if is_water && *height == 0 {
+            if is_water && (-1..=0).contains(height) {
                 *height = UNSURVEYED_WATER_BED_M;
             }
         }

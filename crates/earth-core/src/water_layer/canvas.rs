@@ -1,4 +1,5 @@
 use super::area::Area;
+use super::mouths::Mouths;
 use super::{SEA_UNKNOWN, WATER_TEXELS, WaterImage};
 use crate::geodesy::SEMI_MAJOR_AXIS_M;
 use crate::tile::{TILE_CELLS, TileBounds};
@@ -144,7 +145,11 @@ impl Canvas {
         is_dry.then(|| WaterImage::uniform(0, sea))
     }
 
-    pub(super) fn merge_mask(&mut self, mask: Option<&WaterMask>) -> Vec<u8> {
+    pub(super) fn merge_mask(
+        &mut self,
+        mask: Option<&WaterMask>,
+        mouths: Option<&Mouths>,
+    ) -> Vec<u8> {
         let Some(mask) = mask else {
             return vec![SEA_UNKNOWN; WATER_TEXELS * WATER_TEXELS];
         };
@@ -166,8 +171,16 @@ impl Canvas {
                 (1, 1, u * v),
             ] {
                 let (inland_share, sea_value) = match mask.at(left + right, top + down) {
-                    WaterClass::River | WaterClass::Lake => (1.0, SEA_LAND),
-                    WaterClass::Ocean => (0.0, SEA_OCEAN),
+                    WaterClass::River | WaterClass::Lake => {
+                        let salt =
+                            mouths.map_or(0.0, |mouths| mouths.salt_at(left + right, top + down));
+                        (1.0, (salt * f32::from(SEA_OCEAN)).round() as u8)
+                    }
+                    WaterClass::Ocean => {
+                        let plume =
+                            mouths.map_or(0.0, |mouths| mouths.plume_at(left + right, top + down));
+                        (f64::from(plume), SEA_OCEAN)
+                    }
                     WaterClass::Unknown => (0.0, SEA_ENCLOSED),
                     WaterClass::Land => (0.0, SEA_LAND),
                 };

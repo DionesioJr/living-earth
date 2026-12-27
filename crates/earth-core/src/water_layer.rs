@@ -2,6 +2,7 @@ mod area;
 mod atlas;
 mod canvas;
 mod image;
+mod mouths;
 mod names;
 mod painting;
 

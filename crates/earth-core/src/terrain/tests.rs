@@ -90,6 +90,7 @@ fn water_without_measured_depth_stays_below_the_tide() {
         [0, 1, 2, 3].map(|column| field.at(column, 0))
     };
     assert_eq!(lowered(0), [0.0, -2.0, -2.0, -2.0]);
+    assert_eq!(lowered(-1), [-1.0, -2.0, -2.0, -2.0]);
     assert_eq!(lowered(3), [3.0; 4]);
     assert_eq!(lowered(-4), [-4.0; 4]);
 }

@@ -4,6 +4,7 @@ const BANK_CLEARANCE_M: f32 = 0.4;
 const SCATTER_PER_M: f32 = 0.33;
 const TURBID_SCATTER_PER_M: f32 = 2.2;
 const TURBID_DEPTH_M: f32 = 1.4;
+const PLUME_DEPTH_M: f32 = 14.0;
 const FOAM_COLOR: vec3<f32> = vec3<f32>(0.62, 0.66, 0.68);
 
 struct VertexOutput {
@@ -72,7 +73,7 @@ fn shade_water(input: VertexOutput) -> Shaded {
     var surface = surface_of(place, place_dx, place_dy, 0);
     let around = region_water(input.view_position);
     let depth = globals.sea_level - terrain.z * globals.exaggeration;
-    let bank = textureSampleLevel(water_texture, surface_sampler, cell_fraction(input.texel), 4.0).r;
+    let nearby = textureSampleLevel(water_texture, surface_sampler, cell_fraction(input.texel), 4.0);
     let distance = length(input.view_position);
     var shaded: Shaded;
     let visible = sun_visibility(input.view_position, up);
@@ -85,9 +86,10 @@ fn shade_water(input: VertexOutput) -> Shaded {
     if is_outside || (radius > 0.0 && (from_eye < radius) != (input.near > 0.5)) {
         return shaded;
     }
-    let is_behind_bank = water.x + water.y <= 0.5 && depth < -BANK_CLEARANCE_M && bank > 0.02 && terrain.z < TIDAL_TOP_M;
+    let is_behind_bank = water.x + water.y <= 0.5 && depth < -BANK_CLEARANCE_M && nearby.r > 0.02 && nearby.g < 0.02 && terrain.z < TIDAL_TOP_M;
+    let river_share = water.x * (1.0 - 0.5 * water.y);
     if is_tidal_water(water, terrain.z) || (is_behind_bank && globals.sea > 0.99) {
-        let mirror = inland_mirror(RIVER_COLOR, up, input.view_position, place_dx, place_dy, visible);
+        let mirror = inland_mirror(mix(SHALLOW_SEA_COLOR, RIVER_COLOR, river_share), up, input.view_position, place_dx, place_dy, visible);
         shaded.normal = mirror.normal;
         shaded.variance = mirror.variance;
         shaded.ray = mirrored_ray(input.view_position, up, mirror.normal);
@@ -113,11 +115,12 @@ fn shade_water(input: VertexOutput) -> Shaded {
 
     let shelf = mix(SHALLOW_SEA_COLOR, vec3<f32>(0.012, 0.095, 0.19), smoothstep(2.0, 60.0, depth));
     let usual = mix(shelf, vec3<f32>(0.006, 0.035, 0.11), smoothstep(100.0, 2500.0, depth));
-    let body = water_body(usual, around);
+    let body = water_body(mix(usual, RIVER_COLOR, river_share), around);
     let lit_body = body * light_on_water(up, visible) * (0.9 + 0.5 * dot(surface.slope, surface.slope));
     let scatter = mix(SCATTER_PER_M, TURBID_SCATTER_PER_M, around.turbidity);
     let offshore = smoothstep(0.72, 0.92, coast) * around.known;
-    let optical = mix(depth, max(depth, TURBID_DEPTH_M), offshore);
+    let seen_through = mix(depth, max(depth, TURBID_DEPTH_M), offshore);
+    let optical = mix(seen_through, max(depth, PLUME_DEPTH_M), smoothstep(0.0, 0.5, water.x));
     let cover = 1.0 - exp(-optical * scatter / max(dot(up, view), 0.3));
     let ray = reflect(-view, normal);
     let sky = reflected_sky(ray, up, spread);

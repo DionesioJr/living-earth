@@ -64,6 +64,72 @@ fn paints_areas_with_holes_and_thin_lines_over_the_tile() {
     assert_eq!(painted.image.mips.len(), 10);
 }
 
+fn salt_at(image: &WaterImage, tile: TileId, latitude: f64, longitude: f64) -> u8 {
+    let (column, row) = tile.bounds().fractions(latitude, longitude);
+    let texel = |fraction: f64| ((fraction * image.size as f64) as usize).min(image.size - 1);
+    image.mips[0][(texel(row) * image.size + texel(column)) * 2 + 1]
+}
+
+fn mouth_atlas(folder: &Folder, tile: TileId, ocean_from: usize) -> WaterAtlas {
+    folder.write(
+        "water/metadata.json",
+        br#"{"source":"s","attribution":"a","min_level":12,"max_level":12,"tile_samples":257,"encoding":"zlib-u8","classes":{"land":0}}"#,
+    );
+    for offset in 0..2 {
+        let raw: Vec<u8> = (0..257 * 257)
+            .map(|index| {
+                let (column, row) = (index % 257 + offset * 256, index / 257);
+                match (column >= ocean_from, (100..150).contains(&row)) {
+                    (true, _) => 1,
+                    (false, true) => 3,
+                    (false, false) => 0,
+                }
+            })
+            .collect();
+        let path = format!("water/12/{}/{}.bin", tile.x + offset as u32, tile.y);
+        folder.write(&path, &deflate(&raw));
+    }
+    atlas(folder)
+}
+
+#[test]
+fn a_river_reaches_the_sea_without_a_strip_of_beach() {
+    for ocean_from in [128, 260] {
+        let folder = Folder::new();
+        let tile = TileId::containing(12, -8.05, -34.9);
+        let atlas = mouth_atlas(&folder, tile, ocean_from);
+        let painted = atlas.paint(tile);
+        assert!(painted.problem.is_none());
+        let bounds = tile.bounds();
+        let salt = |column: usize, row: usize| {
+            let at = |cell: usize| cell as f64 / 256.0;
+            salt_at(
+                &painted.image,
+                tile,
+                bounds.latitude(at(row)),
+                bounds.longitude(at(column)),
+            )
+        };
+        let last = ocean_from.min(256) - 1;
+        assert!(salt(last, 125) > 170);
+        assert!((140..190).contains(&salt(ocean_from - 6, 125)));
+        let river = |column: usize| {
+            let (latitude, longitude) = (
+                bounds.latitude(125.0 / 256.0),
+                bounds.longitude(column as f64 / 256.0),
+            );
+            inland_at(&painted.image, tile, latitude, longitude)
+        };
+        if ocean_from < 256 {
+            assert!(river(ocean_from + 5) > 200);
+            assert!((90..170).contains(&river(ocean_from + 20)));
+            assert_eq!(river(ocean_from + 60), 0);
+        }
+        assert_eq!(salt(ocean_from - 30, 125), 0);
+        assert_eq!(salt(ocean_from - 10, 50), 0);
+    }
+}
+
 #[test]
 fn without_data_the_tile_is_uniform_and_unknown() {
     let folder = Folder::new();
@@ -85,6 +151,10 @@ fn real_recife_rivers_are_painted_whatever_the_tide() {
     let painted = atlas.paint(tile);
     assert!(painted.problem.is_none());
     assert!(inland_at(&painted.image, tile, -8.06, -34.875) > 200);
+    let mouth = TileId::containing(12, -7.8431, -34.8420);
+    let painted = atlas.paint(mouth);
+    assert!(inland_at(&painted.image, mouth, -7.8433, -34.8420) > 200);
+    assert!(salt_at(&painted.image, mouth, -7.8433, -34.8420) > 150);
     let inland = TileId::containing(12, -8.0566, -34.959);
     let painted = atlas.paint(inland);
     assert_eq!(inland_at(&painted.image, inland, -8.0566, -34.959), 0);

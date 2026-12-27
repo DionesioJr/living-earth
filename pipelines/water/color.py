@@ -15,9 +15,9 @@ from shelter import REEF_BOUNDS, REEF_SIZE, barriers, distance_field, exposure
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets" / "water"
 CACHE = Path(tempfile.gettempdir()) / "earth_water_color"
-BOUNDS = (-35.02, -8.22, -34.74, -7.94)
-FINE_SIDE = 1536
-SIDE = 512
+BOUNDS = (-35.22, -8.28, -34.66, -7.72)
+FINE_SIDE = 3072
+SIDE = 1024
 SCENES = [
     "S2B_25MBM_20250416_0_L2A",
     "S2A_25MBM_20260707_0_L2A",
@@ -116,7 +116,7 @@ def smooth(colors, passes):
 
 
 def composite():
-    stored = CACHE / "median.npy"
+    stored = CACHE / f"median_{'_'.join(map(str, BOUNDS))}.npy"
     if not stored.exists():
         stack = []
         for scene in SCENES:

@@ -8,7 +8,7 @@ use crate::renderer::Gpu;
 
 const COLOR_MAP: &[u8] = include_bytes!("../../../../../assets/water/recife_water_color.png");
 const REEF_MAP: &[u8] = include_bytes!("../../../../../assets/water/recife_reef_distance.png");
-const COLOR_BOUNDS: [f64; 4] = [-35.02, -8.22, -34.74, -7.94];
+const COLOR_BOUNDS: [f64; 4] = [-35.22, -8.28, -34.66, -7.72];
 const REEF_BOUNDS: [f64; 4] = [-34.935, -8.200, -34.835, -8.030];
 const METRES_PER_LATITUDE_DEGREE: f64 = 110_574.0;
 const METRES_PER_LONGITUDE_DEGREE: f64 = 111_320.0;
@@ -203,6 +203,8 @@ mod tests {
         assert!(offshore[3] > 215, "{offshore:?}");
         assert!(harbour[1] > harbour[2], "{harbour:?}");
         assert!(offshore[2] > offshore[1], "{offshore:?}");
+        let timbo_mouth = color_at(-7.8400, -34.8420);
+        assert!(timbo_mouth[1] > timbo_mouth[2], "{timbo_mouth:?}");
     }
 
     #[test]
@@ -210,7 +212,7 @@ mod tests {
         let eye = Geodetic::new(COLOR_BOUNDS[3], COLOR_BOUNDS[0], 0.0);
         let [u, v, du, dv] = frame(COLOR_BOUNDS, eye);
         assert_eq!((u, v), (0.0, 0.0));
-        assert!((1.0 / du - 30_860.0).abs() < 100.0, "{du}");
-        assert!((1.0 / dv - 30_961.0).abs() < 100.0, "{dv}");
+        assert!((1.0 / du - 61_774.0).abs() < 100.0, "{du}");
+        assert!((1.0 / dv - 61_921.0).abs() < 100.0, "{dv}");
     }
 }

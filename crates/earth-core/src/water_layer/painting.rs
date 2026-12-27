@@ -1,6 +1,7 @@
 use super::area::Area;
 use super::atlas::Layer;
 use super::canvas::Canvas;
+use super::mouths::Mouths;
 use super::{MAIN_WORLD_RANK, WATER_TEXELS, WaterAtlas, WaterImage};
 use crate::data_file::DataError;
 use crate::tile::TileId;
@@ -49,10 +50,18 @@ impl WaterAtlas {
             }
         }
         let mask = mask.as_ref().map(|loaded| &loaded.mask);
-        if let Some(image) = canvas.uniform_image(mask) {
+        let mouths = mask.and_then(|mask| {
+            Mouths::find(&self.masks, tile, mask).unwrap_or_else(|error| {
+                problem = Some(error);
+                None
+            })
+        });
+        if mouths.is_none()
+            && let Some(image) = canvas.uniform_image(mask)
+        {
             return Painted { image, problem };
         }
-        let sea = canvas.merge_mask(mask);
+        let sea = canvas.merge_mask(mask, mouths.as_ref());
         Painted {
             image: WaterImage::from_channels(&canvas.inland, &sea),
             problem,
