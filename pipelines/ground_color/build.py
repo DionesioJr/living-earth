@@ -151,7 +151,13 @@ def main() -> None:
     calibration = Calibration(options.region, options.work)
     sources = Sources(options.data, options.region)
     sources.load_buildings()
-    fine_color, fine_classes = composed(fine, sources, calibration, options.work)
+    kept = options.work / f"composed_fine_{options.region}.npz"
+    if kept.exists():
+        with numpy.load(kept) as stored:
+            fine_color, fine_classes = stored["color"], stored["classes"]
+    else:
+        fine_color, fine_classes = composed(fine, sources, calibration, options.work)
+        numpy.savez(kept, color=fine_color, classes=fine_classes)
     far_color, _ = composed(far, sources, calibration, options.work)
     output = options.output / options.region / "ground_color"
     for level in (fine.level, fine.level - 1, far.level):

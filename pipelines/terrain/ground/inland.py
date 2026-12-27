@@ -8,7 +8,7 @@ from scipy.ndimage import distance_transform_edt
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from city_registry import inland_cities
+from city_registry import detailed_cities
 from ground_sources import GEDTM, read_gedtm
 from sources import CELL_PIXELS, COPERNICUS, sample
 
@@ -32,7 +32,7 @@ def block_of(bounds: tuple) -> tuple[float, float, float, float]:
 
 def edge_weight(latitudes: np.ndarray, longitudes: np.ndarray) -> np.ndarray:
     covered = np.zeros((latitudes.size, longitudes.size), bool)
-    for city in inland_cities().values():
+    for city in detailed_cities().values():
         west, south, east, north = block_of(city["bounds"])
         rows = np.nonzero((latitudes <= north) & (latitudes >= south))[0]
         columns = np.nonzero((longitudes >= west) & (longitudes <= east))[0]
@@ -63,7 +63,7 @@ def dry_nodes(region, latitudes: np.ndarray, longitudes: np.ndarray) -> np.ndarr
 
 def bare_ground(region, grid: np.ndarray, latitudes: np.ndarray, longitudes: np.ndarray) -> dict:
     name = region.output.parent.name
-    if name not in inland_cities():
+    if name not in detailed_cities():
         return {}
     heights, transform = read_gedtm(
         longitudes[0] - 0.01, latitudes[-1] - 0.01, longitudes[-1] + 0.01, latitudes[0] + 0.01
@@ -81,9 +81,9 @@ def bare_ground(region, grid: np.ndarray, latitudes: np.ndarray, longitudes: np.
         "source": (
             "land heights from GEDTM30 v1.2 (" + GEDTM.rsplit("/", 1)[-1] + "), a modelled estimate of the bare "
             "ground, not a survey; water keeps Copernicus; blended with Copernicus over 900 m at the outer edges of "
-            "the terrain tiles of the interior cities"
+            "the terrain tiles of the city"
         ),
         "attribution": "GEDTM30, OpenLandMap / OpenGeoHub, doi: 10.7717/peerj.19673 (CC BY 4.0).",
-        "license": "Copernicus DEM licence (GLO-30), CC-BY-4.0 (GEDTM30)",
+        "license": "Copernicus DEM licence (GLO-30), CC-BY-4.0 (GEDTM30), GEBCO public domain",
         "data_timestamp": "Copernicus GLO-30 2011-2015; GEDTM30 v1.2 for 2006-2015",
     }

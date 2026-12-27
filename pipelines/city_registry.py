@@ -18,6 +18,10 @@ def inland_cities() -> dict:
     return {name: city for name, city in read_cities().items() if city.get("inland") is True}
 
 
+def detailed_cities() -> dict:
+    return {name: city for name, city in read_cities().items() if city.get("inland") or city.get("detailed")}
+
+
 def city_of(name: str) -> dict:
     return read_cities()[name]
 

@@ -8,7 +8,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 from affine import Affine
 
-from city_registry import bounds_of, detail_bounds_of, inland_cities
+from city_registry import bounds_of, detail_bounds_of, detailed_cities
 
 TILE_PIXELS = 512
 CLASS_PIXELS = 256
@@ -22,7 +22,7 @@ REGIONS = {
         "far": (-35.15, -8.40, -34.78, -7.85),
     }
 }
-REGIONS |= {name: {"fine": detail_bounds_of(name), "far": bounds_of(name)} for name in inland_cities()}
+REGIONS |= {name: {"fine": detail_bounds_of(name), "far": bounds_of(name)} for name in detailed_cities()}
 
 
 def degrees_of(level: int) -> float:

@@ -12,7 +12,7 @@ REGIONS = {
     "recife": (-35.10, -8.25, -34.80, -7.85),
 }
 CAPITALS = json.loads((Path(__file__).resolve().parents[1] / "capitals.json").read_text())
-REGIONS |= {name: tuple(city["bounds"]) for name, city in CAPITALS.items() if city.get("inland")}
+REGIONS |= {name: tuple(city["bounds"]) for name, city in CAPITALS.items() if city.get("inland") or city.get("detailed")}
 
 
 def overture_path(region: str) -> Path:

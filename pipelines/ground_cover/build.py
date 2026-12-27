@@ -8,6 +8,7 @@ import os
 import sys
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -21,13 +22,34 @@ from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject
 from scipy import ndimage, sparse
 
-from download import DATA, openstreetmap_path
 from reference import SITES, traced
 from shoreline import (
     CHUNK_ROWS, CLOUD_CLASSES, FEWEST_OBSERVATIONS, PIXELS_PER_DEGREE, REGIONS, SMALLEST_CLOUD_PIXELS,
     WATER_INDEX_THRESHOLD, grid, near, original_classes, read_with_retries, scene_properties, scene_url,
 )
 from sources import OCEAN, TILE_CELLS, WORKERS, region_terrain
+
+_spec = spec_from_file_location("sand_download", Path(__file__).with_name("download.py"))
+_sand = module_from_spec(_spec)
+_spec.loader.exec_module(_sand)
+DATA = _sand.DATA
+openstreetmap_path = _sand.openstreetmap_path
+
+REGIONS["joao_pessoa"] = {
+    "bounds": (-34.98, -7.26, -34.79, -6.96),
+    "scenes": [
+        ('S2A_25MCM_20241212_0_L2A', 'S2A_25MCN_20241212_0_L2A', 'S2A_25MBM_20241212_0_L2A', 'S2A_25MBN_20241212_0_L2A'),
+        ('S2A_25MCM_20250910_0_L2A', 'S2A_25MCN_20250910_1_L2A', 'S2A_25MBM_20250910_0_L2A', 'S2A_25MBN_20250910_1_L2A'),
+        ('S2A_25MCM_20260915_0_L2A', 'S2A_25MCN_20260915_0_L2A', 'S2A_25MBM_20260915_0_L2A', 'S2A_25MBN_20260915_0_L2A'),
+        ('S2A_25MCM_20261204_0_L2A', 'S2A_25MCN_20261204_0_L2A', 'S2A_25MBM_20261204_0_L2A', 'S2A_25MBN_20261204_0_L2A'),
+        ('S2B_25MBM_20250416_0_L2A', 'S2B_25MBN_20250416_0_L2A', 'S2B_25MCM_20250416_0_L2A', 'S2B_25MCN_20250416_0_L2A'),
+        ('S2B_25MCM_20250426_0_L2A', 'S2B_25MCN_20250426_0_L2A', 'S2B_25MBM_20250426_0_L2A', 'S2B_25MBN_20250426_0_L2A'),
+        ('S2B_25MCM_20261127_0_L2A', 'S2B_25MCN_20261127_0_L2A', 'S2B_25MBM_20261127_0_L2A', 'S2B_25MBN_20261127_0_L2A'),
+        ('S2C_25MCM_20250322_0_L2A', 'S2C_25MCN_20250322_0_L2A', 'S2C_25MBM_20250322_0_L2A', 'S2C_25MBN_20250322_0_L2A'),
+        ('S2C_25MCM_20250730_0_L2A', 'S2C_25MCN_20250730_0_L2A', 'S2C_25MBM_20250730_0_L2A', 'S2C_25MBN_20250730_0_L2A'),
+    ],
+    "reference": (),
+}
 
 WORK = Path.home() / "earth-ground-cover-work"
 BANDS = ("B02", "B03", "B04", "B08", "B11", "SCL")
@@ -308,7 +330,7 @@ def publish(name: str, regions: Path) -> None:
             "thresholds were chosen looking at the traced sites below, so the accuracy is optimistic elsewhere",
         ],
         "accuracy": {
-            "reference": (
+            "reference": "not measured: no sand was traced by eye in this region" if not REGIONS[name]["reference"] else (
                 "sand traced by eye on a Sentinel-2 date left out of the classification "
                 f"({', '.join(REGIONS[name]['reference'])}); not a field survey; false sand allows 1 pixel of slack"
             ),

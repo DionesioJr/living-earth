@@ -5,21 +5,31 @@
 import argparse
 import json
 import zlib
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 import numpy as np
 import rasterio
 
 from build import accuracy, sand_path
-from download import DATA
-from shoreline import REGIONS
+from build import REGIONS
 from sources import TILE_CELLS, region_terrain
+
+_spec = spec_from_file_location("sand_download", Path(__file__).with_name("download.py"))
+_sand = module_from_spec(_spec)
+_spec.loader.exec_module(_sand)
+DATA = _sand.DATA
 
 SAMPLES = TILE_CELLS + 1
 LARGEST_FOLDER_BYTES = 20_000_000
 MOST_FALSE_SAND = 0.15
 LEAST_SAND_FOUND = {"boaviagem": 0.6, "olinda": 0.5, "galinhas": 0.5, "noronha": 0.6}
 PLACES = {
+    "joao_pessoa": {
+        "Praia de Cabo Branco, areia": (-7.1330, -34.8206, True),
+        "Aeroporto Castro Pinto": (-7.1458, -34.9486, False),
+        "Parque Solon de Lucena": (-7.1215, -34.8785, False),
+    },
     "recife": {
         "Boa Viagem, areia": (-8.1185, -34.8939, True),
         "Aeroporto do Recife": (-8.1264, -34.9230, False),

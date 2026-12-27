@@ -12,7 +12,7 @@ REGIONS = {
     "fernando_de_noronha": (-32.70, -4.05, -32.15, -3.65),
 }
 CAPITALS = json.loads((Path(__file__).resolve().parents[1] / "capitals.json").read_text())
-REGIONS |= {name: tuple(city["bounds"]) for name, city in CAPITALS.items() if city.get("inland")}
+REGIONS |= {name: tuple(city["bounds"]) for name, city in CAPITALS.items() if city.get("inland") or city.get("detailed")}
 OVERPASS = os.environ.get("EARTH_OVERPASS", "https://overpass-api.de/api/interpreter")
 RUNWAY_TABLE = "https://davidmegginson.github.io/ourairports-data/runways.csv"
 METRES_PER_FOOT = 0.3048
