@@ -25,6 +25,10 @@ use crate::tile_stream::{TileSource, TileStream};
 const NEAR_REACHES_M: [f64; 2] = [4_000.0, 9_000.0];
 const MID_REACHES_M: [f64; 1] = [420_000.0];
 const FAR_REACHES_M: [f64; 1] = [4.0e7];
+const MID_LOADED_AT_M: std::ops::Range<f64> = 300.0..340_000.0;
+const MID_SEEN_AT_M: std::ops::Range<f64> = 690.0..321_000.0;
+const FAR_LOADED_ABOVE_M: f64 = 90_000.0;
+const FAR_SEEN_ABOVE_M: f64 = 149_000.0;
 const DEGREE_M: f64 = 111_320.0;
 
 type Bounds = Arc<[[f64; 4]]>;
@@ -195,6 +199,7 @@ pub struct WorldRoads {
     mid: TileStream<LineRoads>,
     far: TileStream<LineRoads>,
     attribution: Option<String>,
+    height_m: f64,
 }
 
 impl WorldRoads {
@@ -227,6 +232,7 @@ impl WorldRoads {
                 .as_ref()
                 .map(|store| store.metadata.attribution.clone()),
             near: TileStream::start(NearRoads { store, regions }, terrain.clone()),
+            height_m: 0.0,
         })
     }
 
@@ -239,12 +245,15 @@ impl WorldRoads {
         reductions: u32,
         shows: bool,
     ) {
+        self.height_m = Geodetic::from_ecef(eye).height_m;
+        let shows_mid = shows && MID_LOADED_AT_M.contains(&self.height_m);
+        let shows_far = shows && self.height_m > FAR_LOADED_ABOVE_M;
         self.near
             .update(gpu, eye, frustum_normals, reach_scale, reductions, shows);
         self.mid
-            .update(gpu, eye, frustum_normals, 1.0, reductions, shows);
+            .update(gpu, eye, frustum_normals, 1.0, reductions, shows_mid);
         self.far
-            .update(gpu, eye, frustum_normals, 1.0, reductions, shows);
+            .update(gpu, eye, frustum_normals, 1.0, reductions, shows_far);
     }
 
     pub fn ribbons(&self) -> impl Iterator<Item = &StreetRibbons> {
@@ -258,7 +267,12 @@ impl WorldRoads {
     }
 
     pub fn lines(&self) -> impl Iterator<Item = &RoadLines> {
-        self.mid.drawn().chain(self.far.drawn())
+        let shows_mid = MID_SEEN_AT_M.contains(&self.height_m);
+        let shows_far = self.height_m > FAR_SEEN_ABOVE_M;
+        self.mid
+            .drawn()
+            .filter(move |_| shows_mid)
+            .chain(self.far.drawn().filter(move |_| shows_far))
     }
 
     pub fn names(&self) -> impl Iterator<Item = &NamedPoint> {

@@ -43,6 +43,7 @@ pub struct CityDetailsBlock {
 }
 
 pub struct CityDetailsLayer {
+    ground: wgpu::RenderPipeline,
     solid: wgpu::RenderPipeline,
     pools: wgpu::RenderPipeline,
     cables: wgpu::RenderPipeline,
@@ -141,6 +142,18 @@ impl CityDetailsBlock {
     }
 }
 
+macro_rules! surface_source {
+    ($grime:literal) => {
+        concat!(
+            $grime,
+            include_str!("../shaders/city_details.wgsl"),
+            include_str!("../shaders/city_details_surface.wgsl"),
+            include_str!("../shaders/city_details_granite.wgsl"),
+            include_str!("../shaders/city_details_facade.wgsl")
+        )
+    };
+}
+
 impl CityDetailsLayer {
     pub fn new(factory: &PipelineFactory) -> Self {
         use wgpu::util::DeviceExt;
@@ -175,13 +188,12 @@ impl CityDetailsLayer {
                 })
         };
         Self {
+            ground: pipeline(
+                surface_source!("const SHOWS_GRIME: bool = false;\n"),
+                SurfaceKind::Opaque,
+            ),
             solid: pipeline(
-                concat!(
-                    include_str!("../shaders/city_details.wgsl"),
-                    include_str!("../shaders/city_details_surface.wgsl"),
-                    include_str!("../shaders/city_details_granite.wgsl"),
-                    include_str!("../shaders/city_details_facade.wgsl")
-                ),
+                surface_source!("const SHOWS_GRIME: bool = true;\n"),
                 SurfaceKind::Opaque,
             ),
             pools: pipeline(
@@ -308,12 +320,15 @@ impl CityDetailsLayer {
         }
         pass.set_pipeline(&self.solid);
         for block in blocks {
-            Self::draw_ground(gpu, pass, sight, block, 0, Some(&mut *hidden));
             let batches = self.batches(sight.eye, block, &|placement, distance| {
                 distance < placement.kind.reach_m()
                     && sight.shows_sphere(block.position(placement), PROP_RADIUS_M)
             });
             self.draw_batches(gpu, pass, &batches);
+        }
+        pass.set_pipeline(&self.ground);
+        for block in blocks {
+            Self::draw_ground(gpu, pass, sight, block, 0, Some(&mut *hidden));
         }
     }
 

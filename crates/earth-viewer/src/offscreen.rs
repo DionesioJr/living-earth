@@ -135,7 +135,9 @@ impl Offscreen {
 }
 
 fn request_gpu() -> Result<Gpu, String> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = wgpu::Backends::VULKAN;
+    let instance = wgpu::Instance::new(descriptor);
     Ok(pollster::block_on(Gpu::request(&instance, None))?.0)
 }
 

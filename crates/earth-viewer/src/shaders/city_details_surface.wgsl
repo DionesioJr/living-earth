@@ -164,8 +164,10 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let night = lamps_on(input.up);
     let visible = sun_visibility(input.view_position, normal);
     let light = surface_light(normal, input.up, visible);
-    if input.material == GRIME && !grime_shows(input.uv) {
-        discard;
+    if SHOWS_GRIME {
+        if input.material == GRIME && !grime_shows(input.uv) {
+            discard;
+        }
     }
     var color = paving(input.material, input.uv, input.albedo, surface) * light;
     if input.material == REFLECT_GLASS || input.material == SHOP_GLASS {
