@@ -25,6 +25,11 @@ LARGEST_FOLDER_BYTES = 20_000_000
 MOST_FALSE_SAND = 0.15
 LEAST_SAND_FOUND = {"boaviagem": 0.6, "olinda": 0.5, "galinhas": 0.5, "noronha": 0.6}
 PLACES = {
+    "aracaju": {
+        "Praia de Atalaia, areia": (-10.9900, -37.0459, True),
+        "Praça Fausto Cardoso": (-10.9128, -37.0503, False),
+        "Aeroporto": (-10.9840, -37.0703, False),
+    },
     "joao_pessoa": {
         "Praia de Cabo Branco, areia": (-7.1330, -34.8206, True),
         "Aeroporto Castro Pinto": (-7.1458, -34.9486, False),

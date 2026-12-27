@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+import buildings_of_note_aracaju as aracaju
 import buildings_of_note_aurora as aurora
 import buildings_of_note_bonito as bonito
 import buildings_of_note_jaboatao as jaboatao
@@ -14,7 +15,7 @@ import buildings_of_note_nova_cruz as nova_cruz
 import buildings_of_note_recife as recife
 
 DATA = Path(os.environ.get("EARTH_BUILDINGS_OF_NOTE") or Path(__file__).resolve().parents[2] / "data")
-REGIONS = {"recife": (recife, aurora, jaboatao, nova_cruz), "bonito": (bonito,), "joao_pessoa": (joao_pessoa,)}
+REGIONS = {"recife": (recife, aurora, jaboatao, nova_cruz), "bonito": (bonito,), "joao_pessoa": (joao_pessoa,), "aracaju": (aracaju,)}
 
 
 def main() -> None:

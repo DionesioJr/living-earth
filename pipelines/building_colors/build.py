@@ -77,7 +77,7 @@ def agreed_colors(samples: numpy.ndarray, smallest_sample: float) -> tuple[numpy
 
 
 def color_tile(region: str, tile: tuple[int, int], cache: Path) -> tuple[tuple[int, int], list[dict], Counter]:
-    buildings = read_buildings(region, tile)
+    buildings = [item for item in read_buildings(region, tile) if not str(item["id"]).startswith("aju:")]
     name = f"{tile[0]}_{tile[1]}"
     scenes, samples = [], []
     for scene in scenes_of(region):
@@ -86,7 +86,7 @@ def color_tile(region: str, tile: tuple[int, int], cache: Path) -> tuple[tuple[i
             with numpy.load(path) as stored:
                 if name in stored:
                     scenes.append(scene)
-                    samples.append(stored[name])
+                    samples.append(stored[name][: len(buildings)])
     statistics = Counter(prédios=len(buildings))
     measured = {}
     if len(samples) >= 2:
