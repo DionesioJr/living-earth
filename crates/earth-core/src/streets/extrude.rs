@@ -134,8 +134,13 @@ impl Mesh {
         for lane in 0..count - 1 {
             let corners = [first + lane, first + lane + 1, second + lane];
             let rest = [second + lane, first + lane + 1, second + lane + 1];
-            self.indices.extend(corners);
-            self.indices.extend(rest);
+            let starts_at_crown = self.edges[(first + lane) as usize].half_width_m == 0.0;
+            for mut triangle in [corners, rest] {
+                if starts_at_crown {
+                    triangle.rotate_left(1);
+                }
+                self.indices.extend(triangle);
+            }
         }
     }
 }

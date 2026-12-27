@@ -32,6 +32,7 @@ const CLEARANCE_UNIT_M: f64 = 0.1;
 const MOST_TURN_LANES: usize = 4;
 const KERB_M: f64 = 0.1;
 const VERGE_WIDTH_M: f64 = 0.8;
+const PATH_EDGE_WIDTH_M: f64 = 0.12;
 const VERGE_UNDER_GROUND_M: f64 = 0.15;
 const LARGEST_VERGE_DROP_M: f64 = 8.0;
 const VERGE_UNDER_ROAD_M: f64 = 0.01;
@@ -255,9 +256,11 @@ impl Edges<'_> {
         walk_m: f64,
         ground_at: &impl Fn(DVec2) -> f64,
     ) {
-        let surface = match surface {
-            StreetSurface::Earth | StreetSurface::Gravel => surface,
-            _ => StreetSurface::Sidewalk,
+        let is_for_walking = street.class.draw_order() <= StreetClass::Pedestrian.draw_order();
+        let (surface, width_m) = match surface {
+            StreetSurface::Earth | StreetSurface::Gravel => (surface, VERGE_WIDTH_M),
+            _ if is_for_walking => (StreetSurface::Sidewalk, PATH_EDGE_WIDTH_M),
+            _ => (StreetSurface::Sidewalk, VERGE_WIDTH_M),
         };
         let ribbon = Ribbon {
             surface,
@@ -277,7 +280,7 @@ impl Edges<'_> {
             let (out_m, bottom) = if street.bridge {
                 (inner_m + DECK_EDGE_OUT_M, top - DECK_EDGE_M)
             } else {
-                let out_m = inner_m + VERGE_WIDTH_M;
+                let out_m = inner_m + width_m;
                 let beside = ground_at(section.along_side(self.shift * out_m));
                 (
                     out_m,

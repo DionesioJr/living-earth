@@ -56,6 +56,22 @@ fn follows_the_ground_in_short_pieces() {
 }
 
 #[test]
+fn both_halves_of_a_road_know_its_width() {
+    let mesh = StreetMesh::build(
+        tile(),
+        &[street(false, false, eastward())],
+        0,
+        |_: f64, _: f64| 0.0,
+    );
+    let first_corners = mesh.indices.iter().step_by(3);
+    assert!(
+        first_corners
+            .map(|index| mesh.vertices[*index as usize])
+            .all(|vertex| vertex.half_width != 0)
+    );
+}
+
+#[test]
 fn bridges_cross_over_the_water_and_tunnels_are_hidden() {
     let valley = |_: f64, longitude: f64| {
         if (-34.8998..-34.8992).contains(&longitude) {
