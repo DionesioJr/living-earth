@@ -18,7 +18,6 @@ const BALUSTER_STEP_M: f64 = 0.36;
 const MERLON_STEP_M: f64 = 1.3;
 const CLOCK_SIDES: u32 = 16;
 const CURVE_STEPS: u32 = 8;
-const WIDEST_MITRE: f64 = 2.0;
 const CLOCK_DEPTH_M: f64 = 0.06;
 
 #[derive(Clone, Copy)]
@@ -103,58 +102,6 @@ impl MeshBuilder {
         }
     }
 
-    pub(super) fn add_cornice(
-        &mut self,
-        ring: &[DVec2],
-        level: f64,
-        depth: f64,
-        thickness: f64,
-        look: Look,
-    ) {
-        let count = ring.len();
-        let outward = |from: DVec2, to: DVec2| -(to - from).normalize_or_zero().perp();
-        let outer: Vec<DVec2> = (0..count)
-            .map(|index| {
-                let point = ring[index];
-                let before = outward(ring[(index + count - 1) % count], point);
-                let after = outward(point, ring[(index + 1) % count]);
-                let spread = (1.0 + before.dot(after)).max(2.0 / (WIDEST_MITRE * WIDEST_MITRE));
-                point + (before + after) * (depth / spread)
-            })
-            .collect();
-        for index in 0..count {
-            let next = (index + 1) % count;
-            let [a, b, c, d] = [ring[index], ring[next], outer[next], outer[index]];
-            let out = outward(a, b).extend(0.0);
-            let low = level - thickness;
-            self.add_quad(
-                [
-                    d.extend(low),
-                    c.extend(low),
-                    c.extend(level),
-                    d.extend(level),
-                ],
-                out,
-                look,
-            );
-            self.add_quad(
-                [
-                    a.extend(level),
-                    b.extend(level),
-                    c.extend(level),
-                    d.extend(level),
-                ],
-                DVec3::Z,
-                look,
-            );
-            self.add_quad(
-                [a.extend(low), b.extend(low), c.extend(low), d.extend(low)],
-                -DVec3::Z,
-                look,
-            );
-        }
-    }
-
     pub(super) fn add_cornices(
         &mut self,
         ring: &[DVec2],
@@ -204,6 +151,10 @@ impl MeshBuilder {
                 Balcony::None => {}
                 Balcony::Continuous => {
                     for edge in &run.edges {
+                        let middle = (edge.start + edge.end) / 2.0;
+                        if !self.is_open(middle + edge.outward() * SLAB_DEPTH_M, base) {
+                            continue;
+                        }
                         let stand = Stand {
                             origin: edge.start,
                             along: edge.direction(),
@@ -222,9 +173,12 @@ impl MeshBuilder {
                 Balcony::Each => {
                     let width = (floor.width_m + 0.5).min(cell - 0.15);
                     for bay in 0..count {
-                        let Some((edge, _)) = run.at((f64::from(bay) + 0.5) * cell) else {
+                        let Some((edge, at)) = run.at((f64::from(bay) + 0.5) * cell) else {
                             continue;
                         };
+                        if !self.is_open(at + edge.outward() * SLAB_DEPTH_M, base) {
+                            continue;
+                        }
                         let middle = (f64::from(bay) + 0.5) * cell - edge.along_m;
                         let low = (middle - width / 2.0).max(0.0);
                         let high = (middle + width / 2.0).min(edge.length());

@@ -22,16 +22,19 @@ const SMALLEST_HOUSE_M2: f64 = 15.0;
 pub(super) const WITHOUT_RELIEF: i8 = -i8::MAX;
 
 mod code;
+mod cornice;
 mod domes;
 mod emit;
 mod footing;
 mod house;
 mod lot;
 mod measure;
+mod neighbours;
 mod ornaments;
 mod roofing;
 
 use measure::{area, decimetres, spread};
+use neighbours::Neighbours;
 
 use lot::Frontage;
 
@@ -98,6 +101,8 @@ struct MeshBuilder {
     corners: Vec<Corner>,
     indices: Vec<u32>,
     bare: Vec<Range<usize>>,
+    neighbours: Neighbours,
+    current: usize,
 }
 
 impl BuildingDetail {
@@ -127,8 +132,21 @@ impl BuildingMesh {
             corners: Vec::new(),
             indices: Vec::new(),
             bare: Vec::new(),
+            neighbours: Neighbours::default(),
+            current: 0,
         };
-        for building in buildings {
+        if detail.has_ornaments {
+            for building in buildings {
+                let outline = builder.flatten(&building.rings[0]);
+                let base = building.rings[0]
+                    .first()
+                    .map_or(0.0, |[longitude, latitude]| ground_m(*latitude, *longitude));
+                let height = building.height_m().unwrap_or(UNKNOWN_HEIGHT_M);
+                builder.neighbours.add(outline, base + height);
+            }
+        }
+        for (index, building) in buildings.iter().enumerate() {
+            builder.current = index;
             let frontage = builder.add(building, detail, styles, &ground_m);
             builder.without_relief(|builder| {
                 builder.add_lots(building, frontage, detail, styles, &ground_m);

@@ -4,11 +4,14 @@ mod crossings;
 mod edges;
 mod floors;
 mod hall;
+mod hall_port;
 mod mesh;
 mod props;
 mod quay_reach;
 mod quays;
+mod raised_ground;
 mod rose;
+mod stroke_font;
 mod wires;
 
 use std::path::{Path, PathBuf};
@@ -20,6 +23,7 @@ pub use crossings::StopLines;
 pub use floors::lift as floor_lift_m;
 pub use mesh::{DetailMesh, DetailPlacement};
 pub use props::{PropKind, PropModel, models};
+pub use raised_ground::RaisedGround;
 pub use wires::WireVertex;
 
 use crate::data_file::{DataError, inflate, open_layers, read_optional, region_folders};
@@ -154,11 +158,21 @@ pub struct Crossing {
     pub patch_m: [f64; 2],
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HallStyle {
+    #[default]
+    Craft,
+    Port,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct Hall {
     pub corners: [LongitudeLatitude; 4],
     pub eaves_m: f64,
     pub rise_m: f64,
+    #[serde(default)]
+    pub style: HallStyle,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

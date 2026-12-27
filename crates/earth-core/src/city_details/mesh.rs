@@ -41,6 +41,16 @@ pub struct DetailMesh {
     pub wires: Vec<WireVertex>,
 }
 
+pub(super) fn quay_reach(quays: impl IntoIterator<Item = [DVec2; 2]>) -> QuayReach {
+    QuayReach::new(quays, QUAY_FADES_AT_M)
+}
+
+pub(super) fn lowest_ground_m(quays: &QuayReach, at: DVec2) -> f64 {
+    let distance = quays.distance_m(at);
+    let faded = (distance - QUAY_LEVEL_WITHIN_M) / (QUAY_FADES_AT_M - QUAY_LEVEL_WITHIN_M);
+    QUAY_GROUND_M + (LOWEST_GROUND_M - QUAY_GROUND_M) * faded.clamp(0.0, 1.0)
+}
+
 impl Site<'_> {
     pub fn flatten(&self, points: &[LongitudeLatitude]) -> Vec<DVec2> {
         points
@@ -54,13 +64,8 @@ impl Site<'_> {
 
     pub fn ground(&self, at: DVec2) -> f64 {
         let place = Geodetic::from_ecef(self.frame.to_ecef(at.extend(0.0)));
-        (self.ground_m)(place.latitude_deg, place.longitude_deg).max(self.lowest_ground(at))
-    }
-
-    fn lowest_ground(&self, at: DVec2) -> f64 {
-        let distance = self.quays.distance_m(at);
-        let faded = (distance - QUAY_LEVEL_WITHIN_M) / (QUAY_FADES_AT_M - QUAY_LEVEL_WITHIN_M);
-        QUAY_GROUND_M + (LOWEST_GROUND_M - QUAY_GROUND_M) * faded.clamp(0.0, 1.0)
+        (self.ground_m)(place.latitude_deg, place.longitude_deg)
+            .max(lowest_ground_m(&self.quays, at))
     }
 
     pub fn point(&self, at: DVec2, above: f64) -> Point {
@@ -104,7 +109,7 @@ impl DetailMesh {
                 [ends[0], ends[1]]
             })
             .collect();
-        site.quays = QuayReach::new(quays, QUAY_FADES_AT_M);
+        site.quays = quay_reach(quays);
         let mut builder = Builder::default();
         floors::pave(&mut builder, &site, &content.floors);
         rose::paint(&mut builder, &site, &content.roses);
