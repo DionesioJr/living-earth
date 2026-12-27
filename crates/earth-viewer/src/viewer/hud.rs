@@ -285,7 +285,7 @@ impl Viewer {
         let mode = self.camera.mode();
         let eye = pose.geodetic;
         let mut lines = vec![(
-            format!("Terra, câmera: {} (C muda)", mode_name(mode)),
+            format!("Earth, câmera: {} (C muda)", mode_name(mode)),
             TEXT_COLOR,
         )];
         if let Some(point) = cursor {

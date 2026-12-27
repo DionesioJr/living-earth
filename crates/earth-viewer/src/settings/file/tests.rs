@@ -139,3 +139,21 @@ fn without_a_file_nothing_is_written() {
     assert!(!store.current.vsync);
     assert_eq!(store.warning, None);
 }
+
+#[test]
+fn choices_saved_under_the_former_name_are_kept() {
+    let root = std::env::temp_dir().join(format!("earth-former-{}", std::process::id()));
+    let (former, path) = (
+        root.join("Terra/settings.json"),
+        root.join("Earth/settings.json"),
+    );
+    std::fs::create_dir_all(former.parent().unwrap()).unwrap();
+    std::fs::write(&former, "first").unwrap();
+    bring_former(&former, &path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
+    std::fs::write(&former, "later").unwrap();
+    bring_former(&former, &path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
+    assert!(former.exists());
+    std::fs::remove_dir_all(root).unwrap();
+}

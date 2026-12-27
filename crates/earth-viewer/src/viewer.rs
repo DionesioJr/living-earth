@@ -160,6 +160,7 @@ pub struct Viewer {
     shows_sea: bool,
     shows_buildings: bool,
     shows_streets: bool,
+    pub is_clean: bool,
     turns_earth: bool,
     last_instant: Option<Instant>,
     stars: Option<StarCatalog>,
@@ -348,6 +349,7 @@ impl Viewer {
             shows_sea: true,
             shows_buildings: true,
             shows_streets: true,
+            is_clean: false,
             turns_earth: true,
             last_instant: None,
             stars,
@@ -1097,8 +1099,16 @@ impl Viewer {
             bodies,
             overlays,
             lines: orbit_lines(&system, &pose),
-            labels: hud.labels,
-            panels: hud.panels,
+            labels: if self.is_clean {
+                Vec::new()
+            } else {
+                hud.labels
+            },
+            panels: if self.is_clean {
+                Vec::new()
+            } else {
+                hud.panels
+            },
         };
         pass_times::lap("montagem do quadro");
         renderer.render(gpu, target, &frame)

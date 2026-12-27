@@ -8,6 +8,8 @@ use super::{
     Choice, Profile, RATE_LIMITS, RENDER_SCALES, SOUND_VOLUMES, Settings, TARGET_RATES, TEXT_SIZES,
 };
 
+const FOLDER: &str = "Earth";
+const FORMER_FOLDER: &str = "Terra";
 const FILE_NAME: &str = "settings.json";
 const DAMAGED_NAME: &str = "settings.damaged.json";
 const DAMAGED_WARNING: &str = "O arquivo de configurações está danificado: o padrão está em uso";
@@ -20,21 +22,41 @@ pub struct Store {
 }
 
 pub fn user_file() -> Option<PathBuf> {
+    let path = user_folder(FOLDER)?.join(FILE_NAME);
+    if let Some(former) = user_folder(FORMER_FOLDER) {
+        bring_former(&former.join(FILE_NAME), &path);
+    }
+    Some(path)
+}
+
+fn bring_former(former: &Path, path: &Path) {
+    if path.exists() || !former.is_file() {
+        return;
+    }
+    if let Some(folder) = path.parent()
+        && fs::create_dir_all(folder).is_ok()
+    {
+        let _ = fs::copy(former, path);
+    }
+}
+
+fn user_folder(name: &str) -> Option<PathBuf> {
     let variable = |name: &str| {
         std::env::var_os(name)
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     };
-    let folder = if cfg!(windows) {
-        variable("APPDATA")?.join("Terra")
+    Some(if cfg!(windows) {
+        variable("APPDATA")?.join(name)
     } else if cfg!(target_os = "macos") {
-        variable("HOME")?.join("Library/Application Support/Terra")
+        variable("HOME")?
+            .join("Library/Application Support")
+            .join(name)
     } else {
         variable("XDG_CONFIG_HOME")
             .or_else(|| Some(variable("HOME")?.join(".config")))?
-            .join("terra")
-    };
-    Some(folder.join(FILE_NAME))
+            .join(name.to_lowercase())
+    })
 }
 
 impl Store {

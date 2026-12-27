@@ -137,7 +137,7 @@ mod gdi {
             let middle = width / 2;
             line(
                 context,
-                "Terra",
+                "Earth",
                 (middle, top - scaled(48.0)),
                 scaled(48.0),
                 TITLE,

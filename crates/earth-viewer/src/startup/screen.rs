@@ -80,7 +80,7 @@ impl Screen {
             anchor: Anchor::BottomCenter,
         };
         let labels = [
-            label("Terra", -42.0, 56.0, [0.85, 0.9, 1.0, 1.0]),
+            label("Earth", -42.0, 56.0, [0.85, 0.9, 1.0, 1.0]),
             label(progress.label(), 42.0, 17.0, [0.45, 0.52, 0.65, 1.0]),
         ];
         let instances = gpu.vertex_buffer(&panel_instances(&panels, width, height));

@@ -88,7 +88,7 @@ fn create_instance() -> wgpu::Instance {
 impl Loading {
     fn start(event_loop: &ActiveEventLoop, build: Build) -> Result<Self, String> {
         let attributes = Window::default_attributes()
-            .with_title("Terra")
+            .with_title("Earth")
             .with_inner_size(LogicalSize::new(1280.0, 800.0));
         #[cfg(windows)]
         let attributes = super::with_embedded_icon(attributes);

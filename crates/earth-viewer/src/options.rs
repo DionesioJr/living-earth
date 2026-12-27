@@ -37,6 +37,7 @@ pub const USAGE: &str = "Uso: earth-viewer [opções]
   --size <LxA>           tamanho da imagem do --screenshot, padrão 1600x1000
   --search <texto>       abre a busca de lugares com o texto
   --no-facades           desliga as fachadas ilustrativas dos prédios
+  --clean                esconde textos e botões, para tirar fotos do mapa
   --screenshot <arquivo.png> salva uma imagem e encerra
   --render-scale <%>     fixa a resolução da cena antes da ampliação (50 a 100)
   --benchmark            mede o tempo de quadro sem abrir janela e encerra
@@ -65,6 +66,7 @@ pub struct Options {
     pub place: Option<&'static Place>,
     pub benchmark: bool,
     pub shows_facades: bool,
+    pub is_clean: bool,
     pub quality: Option<Profile>,
     pub shows_settings: bool,
     pub text_size: Option<u32>,
@@ -92,6 +94,7 @@ impl Options {
             place: None,
             benchmark: false,
             shows_facades: true,
+            is_clean: false,
             quality: None,
             shows_settings: false,
             text_size: None,
@@ -104,6 +107,10 @@ impl Options {
         while let Some(name) = arguments.next() {
             if name == "--help" {
                 options.help = true;
+                continue;
+            }
+            if name == "--clean" {
+                options.is_clean = true;
                 continue;
             }
             if name == "--no-facades" {

@@ -3,8 +3,8 @@ fn main() {
     #[cfg(windows)]
     winresource::WindowsResource::new()
         .set_icon_with_id("../../assets/icon/earth.ico", "1")
-        .set("ProductName", "Terra")
-        .set("FileDescription", "Terra")
+        .set("ProductName", "Earth")
+        .set("FileDescription", "Earth")
         .compile()
         .expect("windows resource");
 }

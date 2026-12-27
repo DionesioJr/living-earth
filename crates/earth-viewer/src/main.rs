@@ -122,6 +122,7 @@ fn prepare_viewer(options: Options, is_window: bool) -> Result<Viewer, String> {
     let mut store = Store::open(is_window.then(user_file).flatten());
     store.for_this_run(|settings| override_settings(settings, &options));
     viewer.load_settings(store);
+    viewer.is_clean = options.is_clean;
     if let Some(text) = &options.search {
         viewer.open_search(text);
     }
