@@ -5,7 +5,8 @@ struct Light {
     physical: bool,
 }
 
-const SUN_GAIN: f32 = 1.25;
+const SUN_GAIN: f32 = 2.0;
+const SHADED_TINT: vec3<f32> = vec3<f32>(0.9, 1.0, 0.97);
 const DIFFUSED_SHARE: f32 = 0.6;
 const DIFFUSED_LOSS: f32 = 0.105;
 const CLOUD_GROUND_BOUNCE: f32 = 0.036;
@@ -75,12 +76,13 @@ fn cloud_light(light: Light, direction: vec3<f32>, up: vec3<f32>, height: f32, s
     var radiance = sunlight * scattered(dot(direction, light.sun), sun_depth) * SUN_GAIN * mix(1.0, open, 0.45);
     let skylight = sky_light(up, up) * PER_PI;
     let paled = vec3<f32>(dot(skylight, vec3<f32>(0.2126, 0.7152, 0.0722)));
-    radiance += mix(skylight, paled, mix(0.75, 0.35, saturate(rise))) * mix(0.25, 1.0, smoothstep(0.0, 0.8, rise)) * open;
+    radiance += mix(skylight, paled, mix(0.95, 0.55, saturate(rise))) * mix(0.25, 1.0, smoothstep(0.0, 0.8, rise)) * open;
     radiance += sunlight * max(sun_cosine, 0.0) * CLOUD_GROUND_BOUNCE * (1.0 - saturate(rise));
     if light.is_moonlit {
         let moonlight = light_through_air(light, radius, dot(up, light.moon)) * globals.moon_beam_top;
         radiance += moonlight * scattered(dot(direction, light.moon), moon_depth) * SUN_GAIN;
     }
+    radiance *= mix(SHADED_TINT, vec3<f32>(1.0), smoothstep(0.1, 0.9, rise));
     return radiance * (1.0 - 0.55 * darkness * (1.0 - 0.6 * saturate(rise)));
 }
 
