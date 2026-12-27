@@ -13,7 +13,7 @@ fn clear_sky(direction: vec3<f32>, up: vec3<f32>) -> vec3<f32> {
         let level = direction - up * min(height - 0.01, 0.0);
         return sky_radiance(normalize(level));
     }
-    return mix(globals.haze_color, sky_light(up, up) * PER_PI, smoothstep(0.0, 0.55, height));
+    return mix(globals.haze_color, open_sky_light(up, up) * PER_PI, smoothstep(0.0, 0.55, height));
 }
 
 fn mirrored_clouds(sky: vec3<f32>, position: vec3<f32>, direction: vec3<f32>, up: vec3<f32>) -> vec3<f32> {
@@ -28,7 +28,7 @@ fn mirrored_clouds(sky: vec3<f32>, position: vec3<f32>, direction: vec3<f32>, up
     let sun_climb = max(dot(sun, cloud_shade.up.xyz), 0.08);
     let towards = direction / max(climb, 0.06) - sun / sun_climb;
     let cover = smoothstep(0.02, 0.6, cloud_shadow(position + towards * CLOUD_HEIGHT_M) / cloud_shade.up.w);
-    let white = (sun_beam(up) * CLOUD_SUNLIT + sky_light(up, up)) * PER_PI;
+    let white = (sun_beam(up) * CLOUD_SUNLIT + open_sky_light(up, up)) * PER_PI;
     return mix(sky, white, cover * smoothstep(0.02, 0.15, climb));
 }
 

@@ -8,6 +8,7 @@ pub mod facade_materials;
 pub mod facade_quality;
 pub mod facades;
 pub mod ground_plants;
+pub mod lamps;
 pub mod near_facades;
 pub mod orbits;
 pub mod railways;
@@ -29,11 +30,25 @@ use bytemuck::Pod;
 pub const SAMPLES: u32 = 4;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
+pub const GLOW_BLENDING: wgpu::BlendState = wgpu::BlendState {
+    color: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Dst,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    },
+    alpha: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Zero,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    },
+};
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum SurfaceKind {
     Opaque,
     Cutout,
     Overlay,
+    Glow,
 }
 
 pub struct PipelineSpec<'a> {
@@ -153,7 +168,10 @@ impl<'a> PipelineFactory<'a> {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(spec.surface != SurfaceKind::Overlay),
+                    depth_write_enabled: Some(!matches!(
+                        spec.surface,
+                        SurfaceKind::Overlay | SurfaceKind::Glow
+                    )),
                     depth_compare: Some(wgpu::CompareFunction::Greater),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -169,8 +187,13 @@ impl<'a> PipelineFactory<'a> {
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: self.format,
-                        blend: (spec.surface == SurfaceKind::Overlay)
-                            .then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        blend: match spec.surface {
+                            SurfaceKind::Overlay => {
+                                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)
+                            }
+                            SurfaceKind::Glow => Some(GLOW_BLENDING),
+                            SurfaceKind::Opaque | SurfaceKind::Cutout => None,
+                        },
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),

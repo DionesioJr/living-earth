@@ -9,6 +9,8 @@ use wgpu_text::{BrushBuilder, TextBrush};
 
 #[cfg(test)]
 mod globals_tests;
+#[cfg(test)]
+mod light_probe_tests;
 
 use crate::camera::{Pose, VERTICAL_FOV};
 use crate::ground_rings::GroundFrame;
@@ -21,6 +23,7 @@ use crate::layers::city_details::CityDetailsBlock;
 use crate::layers::clouds::{CloudFrame, CloudScene, CloudShade};
 use crate::layers::facades::FacadeView;
 use crate::layers::ground_plants::PlantView;
+use crate::layers::lamps::LampUniform;
 use crate::layers::orbits::{LineVertex, OrbitLayer};
 use crate::layers::railways::RailwayBlock;
 use crate::layers::remarkable::RemarkableBlock;
@@ -69,6 +72,7 @@ struct Globals {
     snow: Vec4,
     air: AirUniform,
     light: LightUniform,
+    lamps: LampUniform,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -552,6 +556,17 @@ impl Renderer {
                 f64::from(environment.moon.w),
                 pose.geodetic.height_m,
                 sky::space_share(pose.geodetic.height_m),
+            ),
+            lamps: LampUniform::gather(
+                frame
+                    .city_details
+                    .iter()
+                    .filter(|_| environment.uses_real_sun && frame.occlusion.is_some())
+                    .flat_map(|block| block.lamps(frame.exaggeration)),
+                pose.eye,
+                pose.geodetic.up(),
+                pose.forward,
+                pose.geodetic.up().dot(environment.sun_direction),
             ),
         };
         if let Some(snow) = &frame.snow

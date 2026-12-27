@@ -3,6 +3,7 @@
 
 const CONCRETE: i32 = 5;
 const WOOD: i32 = 6;
+const HERITAGE_LIGHT: vec3<f32> = vec3<f32>(1.0, 0.70, 0.34);
 
 struct Sky {
     ambient: vec3<f32>,
@@ -196,6 +197,7 @@ fn lit_wall(surface: Surface, wall: Wall, lit: Lit) -> vec3<f32> {
         albedo = simple;
     }
     albedo *= mix(0.9, 1.0, smoothstep(0.0, 1.6, wall.at.y));
+    lit_at(lit.position);
     let sky = sky_at(normal, lit.up);
     let open = 1.0 - lit.blocked;
     let visible = sun_visibility(lit.shadow_at, lit.normal);
@@ -209,6 +211,10 @@ fn lit_wall(surface: Surface, wall: Wall, lit: Lit) -> vec3<f32> {
     if surface.glass > 0.0 {
         let pane = glazed(surface, lit, light, visible);
         color = mix(color, pane, surface.glass);
+    }
+    if wall.kind == DESCRIBED {
+        let washed = HERITAGE_LIGHT * (0.08 + 0.62 * exp(-max(wall.at.y, 0.0) / 7.0));
+        color += albedo * glow(washed) * sky.lights * (1.0 - surface.glass);
     }
     return color + glow(surface.lamp) * sky.lights;
 }

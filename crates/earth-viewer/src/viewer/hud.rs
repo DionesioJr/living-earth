@@ -201,6 +201,8 @@ impl Viewer {
             if self.facade_detail().0 {
                 let text = "Fachadas ilustrativas: a fachada real é desconhecida";
                 lines.push((text.to_owned(), MUTED_COLOR));
+                let text = "Luz à noite: cor, alcance dos postes e fachadas históricas iluminadas ilustrativos";
+                lines.push((text.to_owned(), MUTED_COLOR));
             }
             let (latitude, longitude) = self.camera.focus();
             for metadata in self.buildings.source().color_metadata() {

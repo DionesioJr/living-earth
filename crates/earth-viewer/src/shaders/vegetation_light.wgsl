@@ -20,6 +20,7 @@ fn lit(
     is_leaf: f32,
     height: f32,
 ) -> vec3<f32> {
+    lit_at(view_position);
     let sky_view = (0.66 + 0.34 * dot(normal, up)) * shade;
     if globals.uses_real_sun <= 0.5 {
         let relief = max(dot(normal, globals.relief_light), 0.0);

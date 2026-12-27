@@ -44,6 +44,7 @@ fn air_unit_paint(detail: Detail) -> vec3<f32> {
 }
 
 fn detail_color(detail: Detail) -> vec4<f32> {
+    lit_at(detail.position);
     let sky = sky_at(detail.normal, detail.up);
     let visible = sun_visibility(detail.position, detail.normal);
     let light = sky.ambient + sky.sunny * visible;

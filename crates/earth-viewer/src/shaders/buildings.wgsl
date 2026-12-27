@@ -65,6 +65,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let storey = input.above_ground / FLOOR_HEIGHT_M;
     let blur = max(footprint.y / FLOOR_HEIGHT_M, 0.0001);
 
+    lit_at(input.view_position);
     let sky = sky_at(normal, input.up);
 
     var tint = mix(vec3<f32>(0.50, 0.42, 0.35), vec3<f32>(0.62, 0.59, 0.54), is_wall);

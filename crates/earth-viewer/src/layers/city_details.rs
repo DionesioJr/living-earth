@@ -1,3 +1,4 @@
+mod lamps;
 mod wires;
 
 use bytemuck::{Pod, Zeroable};
@@ -184,7 +185,7 @@ impl CityDetailsLayer {
                     include_str!("../shaders/city_details.wgsl"),
                     include_str!("../shaders/city_details_pool.wgsl")
                 ),
-                SurfaceKind::Overlay,
+                SurfaceKind::Glow,
             ),
             cables: wires::pipeline::<Instance>(factory, &instance_attributes),
             vertices: buffer(
@@ -357,6 +358,7 @@ impl CityDetailsLayer {
             batches.add(&self.light_pool, pools);
             if !batches.draws.is_empty() {
                 pass.set_pipeline(&self.pools);
+                self.draw_batches(gpu, pass, &batches);
                 self.draw_batches(gpu, pass, &batches);
             }
         }

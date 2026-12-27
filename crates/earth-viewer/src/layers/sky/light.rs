@@ -6,7 +6,7 @@ use super::air::space_share;
 
 use super::table::{self, ROWS};
 
-pub const NOON_EXPOSURE: f64 = 5.5;
+pub const NOON_EXPOSURE: f64 = 6.5;
 pub const NIGHT_EXPOSURE: f64 = 400.0;
 const LAMP_EXPOSURE: f64 = 80.0;
 const BRIGHTEST_LAMP: f64 = 1.3;
@@ -191,7 +191,7 @@ mod tests {
                 .iter()
                 .all(|&level| (NOON_EXPOSURE * 0.9..=NIGHT_EXPOSURE).contains(&level))
         );
-        assert!(levels[0] < 7.0, "{levels:?}");
+        assert!(levels[0] < 8.0, "{levels:?}");
         assert!(levels[5] > 20.0 * levels[0], "{levels:?}");
     }
 
@@ -238,7 +238,7 @@ mod tests {
         let mut eye = Eye::default();
         eye.adapt(Light::default(), 0.016);
         let next = eye.adapt(dark, 0.016);
-        assert!(next.exposure > NOON_EXPOSURE && next.exposure < 7.0);
+        assert!(next.exposure > NOON_EXPOSURE && next.exposure < 8.0);
         assert_eq!(eye.adapt(dark, 1.0), dark);
     }
 }

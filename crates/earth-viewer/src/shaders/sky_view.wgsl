@@ -1,6 +1,8 @@
 @group(0) @binding(6) var sky_view_lut: texture_2d_array<f32>;
 @group(0) @binding(7) var sky_view_sampler: sampler;
 
+const CLEAR_DAY_GAIN: f32 = 1.45;
+
 fn sky_azimuth_cosine(ray: vec3<f32>, light: vec3<f32>) -> f32 {
     let up = globals.local_up;
     let level_ray = ray - up * dot(ray, up);
@@ -23,7 +25,8 @@ fn sky_radiance(ray: vec3<f32>) -> vec3<f32> {
         radiance += textureSampleLevel(sky_view_lut, sky_view_sampler, moon_uv, 1, 0.0).rgb * AIR_MOON_TINT * globals.moon_strength;
     }
     let sun_cosine = dot(globals.sky_sun, globals.local_up);
-    return radiance + air_night(zenith_cosine, sun_cosine);
+    let lit = mix(1.0, CLEAR_DAY_GAIN, smoothstep(0.1, 0.45, sun_cosine));
+    return radiance * lit + air_night(zenith_cosine, sun_cosine);
 }
 
 const GROUND_HAZE_PER_KM: f32 = 0.06;

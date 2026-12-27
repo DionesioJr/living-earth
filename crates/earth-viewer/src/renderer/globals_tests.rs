@@ -33,6 +33,7 @@ fn globals_have_the_same_layout_in_rust_and_in_the_shaders() {
     assert_eq!(offset("haze_color"), offset_of!(Globals, haze));
     assert_eq!(offset("air_extinction"), offset_of!(Globals, air));
     assert_eq!(offset("lamp_unit"), offset_of!(Globals, light));
+    assert_eq!(offset("lamps"), offset_of!(Globals, lamps));
 }
 
 const PROBE: &str = "
