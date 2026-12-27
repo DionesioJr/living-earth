@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::data_file::{DataError, inflate, parse_metadata, read_optional};
 use crate::tile::TileId;
-use crate::vector_tiles::{LongitudeLatitude, Street, StreetClass};
+use crate::vector_tiles::{LongitudeLatitude, Street, StreetClass, StreetMarks};
 
 const UNITS_PER_DEGREE: f64 = 100_000.0;
 const LARGEST_CELL_BYTES: usize = 64 << 20;
@@ -16,6 +16,7 @@ const LINK: u8 = 1;
 const BRIDGE: u8 = 2;
 const TUNNEL: u8 = 4;
 const ONEWAY: u8 = 8;
+const SURFACE_SHIFT: u8 = 4;
 
 pub const NEAR_LEVEL: u8 = 13;
 
@@ -107,7 +108,7 @@ impl WorldStreetStore {
 
     pub fn roads(&self, tile: TileId) -> Result<Vec<Street>, DataError> {
         let mut streets = Vec::new();
-        for group in ["near", "local"] {
+        for group in ["near", "local", "minor"] {
             let Some((path, raw)) = self.cell(group, NEAR_FILE_LEVEL, tile)? else {
                 continue;
             };
@@ -254,8 +255,25 @@ fn class_of(rank: u8, attributes: u8) -> StreetClass {
         (5, _) => StreetClass::Unclassified,
         (6, _) => StreetClass::Residential,
         (7, _) => StreetClass::LivingStreet,
+        (8, _) => StreetClass::Service,
+        (9, _) => StreetClass::Track,
+        (10 | 11 | 14 | 15, _) => StreetClass::Path,
+        (12, _) => StreetClass::Cycleway,
+        (13, _) => StreetClass::Pedestrian,
         _ => StreetClass::Road,
     }
+}
+
+fn surface_of(rank: u8, attributes: u8) -> Option<String> {
+    let name = match (attributes >> SURFACE_SHIFT, rank) {
+        (1, _) | (0, 10 | 14) => "paved",
+        (2, _) => "unpaved",
+        (3, _) => "gravel",
+        (4, _) => "dirt",
+        (5, _) => "paving_stones",
+        _ => return None,
+    };
+    Some(name.to_owned())
 }
 
 fn decode_roads(raw: &[u8], tile: TileId, streets: &mut Vec<Street>) -> Option<()> {
@@ -285,7 +303,10 @@ fn decode_roads(raw: &[u8], tile: TileId, streets: &mut Vec<Street>) -> Option<(
             layer: i32::from(bridge) - i32::from(tunnel),
             source_width_m: None,
             points,
-            marks: Default::default(),
+            marks: StreetMarks {
+                surface: surface_of(rank, attributes),
+                ..Default::default()
+            },
             axis: Vec::new(),
             before: None,
             after: None,

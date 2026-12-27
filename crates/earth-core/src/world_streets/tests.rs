@@ -90,6 +90,35 @@ fn reads_a_road_with_its_name_direction_and_bridge() {
 }
 
 #[test]
+fn reads_trails_and_sidewalks_with_their_surface() {
+    let folder = Folder::new();
+    let tile = TileId::containing(NEAR_LEVEL, -8.47, -35.73);
+    let mut raw = Vec::new();
+    for (rank, attributes) in [(9, 3 << SURFACE_SHIFT), (10, 0), (11, 0)] {
+        raw.extend([rank, attributes, 0]);
+        number(&mut raw, 2);
+        for delta in [100, -200, 50, 0] {
+            signed(&mut raw, delta);
+        }
+    }
+    let (path, cell) = path_of("minor", NEAR_FILE_LEVEL, tile);
+    folder.write(&path, &cell_file(cell, &raw));
+    let streets = store(&folder).roads(tile).unwrap();
+    let found: Vec<_> = streets
+        .iter()
+        .map(|street| (street.class, street.marks.surface.as_deref()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (StreetClass::Track, Some("gravel")),
+            (StreetClass::Path, Some("paved")),
+            (StreetClass::Path, None),
+        ]
+    );
+}
+
+#[test]
 fn a_truncated_record_is_an_error_and_not_a_panic() {
     let folder = Folder::new();
     let tile = TileId::containing(NEAR_LEVEL, 0.01, 0.01);

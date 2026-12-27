@@ -6,7 +6,7 @@ from concurrent.futures import ProcessPoolExecutor
 import codec
 import overture
 
-GROUPS = ["near", "local", "mid", "far", "furniture"]
+GROUPS = ["near", "local", "minor", "mid", "far", "furniture"]
 
 
 def main():

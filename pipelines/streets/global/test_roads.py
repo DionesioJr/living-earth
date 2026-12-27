@@ -21,6 +21,12 @@ class Roads(unittest.TestCase):
         self.assertEqual(roads.direction_of([rule("backward", ["bicycle"])]), 0)
         self.assertEqual(roads.direction_of(None), 0)
 
+    def test_the_longest_surface_names_the_road(self):
+        rules = [{"value": "gravel", "between": [0.0, 0.3]}, {"value": "dirt", "between": [0.3, 1.0]}]
+        self.assertEqual(roads.surface_code(rules), roads.SURFACES["dirt"])
+        self.assertEqual(roads.surface_code([{"value": "paved", "between": None}]), roads.SURFACES["paved"])
+        self.assertEqual(roads.surface_code(None), 0)
+
     def test_a_bridge_over_part_of_a_road_cuts_it_in_three(self):
         line = np.array([[0, 0], [1000, 0]])
         pieces = roads.split_by_flags(line, [{"values": ["is_bridge"], "between": [0.2, 0.3]}])

@@ -29,6 +29,9 @@ NEAR_FILE_LEVEL = 8
 NEAR_CELL_LEVEL = 13
 LINK, BRIDGE, TUNNEL, ONEWAY = 1, 2, 4, 8
 COLUMNS = ["geometry", "subtype", "class", "subclass", "names.primary", "road_flags", "access_restrictions"]
+CROSSINGS = {"crosswalk", "cycle_crossing"}
+SURFACE_SHIFT = 4
+SURFACES = {"paved": 1, "unpaved": 2, "gravel": 3, "dirt": 4, "paving_stones": 5, "metal": 6}
 MOTOR_MODES = {"vehicle", "motor_vehicle", "car"}
 
 
@@ -135,6 +138,22 @@ def one_way_rules(column):
     return rows_where(column, pc.list_parent_indices(column), pc.and_(heading, denied))
 
 
+def surface_code(rules):
+    lengths = defaultdict(float)
+    for rule in rules or []:
+        start, end = rule["between"] or (0.0, 1.0)
+        lengths[SURFACES.get(rule["value"], 0)] += end - start
+    return max(lengths, key=lengths.get) if lengths else 0
+
+
+def inside(table, bounds):
+    west, south, east, north = bounds
+    box = table["bbox"].combine_chunks()
+    across = pc.and_(pc.less(box.field("xmin"), east), pc.greater(box.field("xmax"), west))
+    along = pc.and_(pc.less(box.field("ymin"), north), pc.greater(box.field("ymax"), south))
+    return table.filter(pc.and_(across, along))
+
+
 def features_of(table, wanted):
     kinds = pa.array([CLASSES[order] for order in wanted])
     table = table.filter(pc.and_(pc.is_in(table["class"], kinds), pc.equal(table["subtype"], "road"))).combine_chunks()
@@ -148,14 +167,17 @@ def features_of(table, wanted):
     names = table["names"].combine_chunks().field("primary").to_pylist()
     kinds = table["class"].to_pylist()
     subclasses = table["subclass"].to_pylist()
+    surfaces = table["road_surface"].to_pylist() if "road_surface" in table.column_names else None
     flags = bridged(table["road_flags"].combine_chunks())
     rules = one_way_rules(table["access_restrictions"].combine_chunks())
     for row, (end, count, name, kind, subclass) in enumerate(zip(ends, counts.tolist(), names, kinds, subclasses)):
-        if count < 2:
+        if count < 2 or subclass in CROSSINGS:
             continue
         order = rank[kind]
         line = units[end - count:end]
         attributes = LINK if subclass == "link" else 0
+        if surfaces:
+            attributes |= surface_code(surfaces[row]) << SURFACE_SHIFT
         heading = direction_of(rules.get(row))
         if heading:
             attributes |= ONEWAY
@@ -262,7 +284,7 @@ def near_records(merged):
         owners.tolist(), columns[starts].tolist(), rows[starts].tolist(), sizes.tolist(), low, high
     ):
         order, prefix, text = heads[owner]
-        group = "near" if order < MAJOR else "local" if order < KEPT else "extra"
+        group = "near" if order < MAJOR else "local" if order < KEPT else "minor"
         head = prefix + bytes((len(text),)) + text + codec.varint(count)
         cells[group, column, row, order].append(head + coded[first:last])
     return cells
@@ -359,7 +381,7 @@ def process(path, measure, part, parts, download_threads=32):
     files = defaultdict(list)
     for (group, x, y, cell), parts in outputs.items():
         record = codec.record(cell, b"".join(parts))
-        if group == "extra":
+        if group == "minor":
             continue
         files[group, x, y].append(record)
     if measure:
@@ -368,3 +390,31 @@ def process(path, measure, part, parts, download_threads=32):
     lengths = chain_lengths(merged)
     stage("encoded")
     return {key: b"".join(parts) for key, parts in files.items()}, dict(measured), lengths
+
+
+def groups_inside(metadata, bounds):
+    west, south, east, north = bounds
+    order = {metadata.schema.column(index).path: index for index in range(len(metadata.schema))}
+    for group in range(metadata.num_row_groups):
+        row_group = metadata.row_group(group)
+        low = [row_group.column(order[f"bbox.{side}"]).statistics.min for side in ("xmin", "ymin")]
+        high = [row_group.column(order[f"bbox.{side}"]).statistics.max for side in ("xmax", "ymax")]
+        if low[0] < east and high[0] > west and low[1] < north and high[1] > south:
+            yield group
+
+
+def process_minor(path, group, bounds):
+    gc.disable()
+    s3 = overture.storage()
+    metadata = pq.read_metadata(path, filesystem=s3)
+    table = inside(overture.read_group(s3, path, metadata, group, [*COLUMNS, "road_surface", "bbox"]), bounds)
+    features = sorted(features_of(table, range(KEPT, len(CLASSES))), key=lambda feature: feature[0])
+    merged = list(chains(features))
+    outputs = defaultdict(list)
+    for (_, column, row, _), parts in near_records(merged).items():
+        outputs[file_of(column, row, NEAR_FILE_LEVEL, NEAR_CELL_LEVEL)].extend(parts)
+    files = defaultdict(list)
+    for (x, y, cell), parts in outputs.items():
+        files["minor", x, y].append(codec.record(cell, b"".join(parts)))
+    lengths = chain_lengths(merged) if merged else {}
+    return {key: b"".join(parts) for key, parts in files.items()}, lengths

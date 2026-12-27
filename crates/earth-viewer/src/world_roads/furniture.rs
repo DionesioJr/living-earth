@@ -1,7 +1,7 @@
 use earth_core::city_details::{DetailMesh, DetailPlacement, DetailVertex, PropKind};
 use earth_core::geodesy::{EnuFrame, Geodetic};
 use earth_core::streets::surface_lift_m;
-use earth_core::vector_tiles::{LongitudeLatitude, Street};
+use earth_core::vector_tiles::{LongitudeLatitude, Street, StreetClass};
 use earth_core::world_streets::{Furniture, FurnitureKind};
 use glam::{DVec2, DVec3};
 
@@ -49,6 +49,10 @@ fn snap<'a>(arms: &[Arm<'a>], point: DVec2, reach_m: f64) -> Option<Snapped<'a>>
         })
         .filter(|found| found.distance_m <= reach_m)
         .min_by(|a, b| a.distance_m.total_cmp(&b.distance_m))
+}
+
+fn carries_cars(class: StreetClass) -> bool {
+    class.draw_order() >= StreetClass::LivingStreet.draw_order()
 }
 
 struct Site<'a> {
@@ -127,7 +131,7 @@ pub fn mesh(
     }
     let arms: Vec<Arm> = streets
         .iter()
-        .filter(|street| !street.tunnel)
+        .filter(|street| !street.tunnel && carries_cars(street.class))
         .flat_map(|street| {
             street.points.windows(2).map(move |pair| Arm {
                 ends: [pair[0], pair[1]].map(|point| flat(frame, point).truncate()),
