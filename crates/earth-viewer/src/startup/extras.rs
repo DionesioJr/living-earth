@@ -4,7 +4,7 @@ use super::later::{Later, Workers};
 use crate::ground_surface::GroundSurface;
 use crate::layers::airports::AirportLayer;
 use crate::layers::ambient_occlusion::AmbientOcclusionLayer;
-use crate::layers::buildings::BuildingLayer;
+use crate::layers::buildings::ReliefPipelines;
 use crate::layers::city_details::CityDetailsLayer;
 use crate::layers::clouds::{CloudLayer, CloudShade};
 use crate::layers::railways::RailwayLayer;
@@ -78,7 +78,7 @@ pub struct Extras {
     pub remarkable: Later<RemarkableLayer>,
     pub vegetation: Later<VegetationLayer>,
     pub clouds: Later<CloudLayer>,
-    pub relief: Later<wgpu::RenderPipeline>,
+    pub relief: Later<ReliefPipelines>,
     pub sea: Later<CompleteSea>,
     pub world_roads: Later<WorldRoadLayer>,
     workers: Option<Workers>,
@@ -119,7 +119,7 @@ impl Extras {
             vegetation: kit.later(|kit| VegetationLayer::new(&kit.factory(), &kit.gpu)),
             clouds: kit
                 .later(|kit| CloudLayer::new(&kit.factory(), &kit.globals, &kit.sky.entries())),
-            relief: kit.later(move |kit| BuildingLayer::relief(&kit.factory(), &facades)),
+            relief: kit.later(move |kit| ReliefPipelines::new(&kit.factory(), &facades)),
             sea: kit
                 .later(move |kit| CompleteSea::new(&kit.gpu.device, kit.format, &kit.layout, &sea)),
             world_roads: kit.later(|kit| WorldRoadLayer::new(&kit.factory())),

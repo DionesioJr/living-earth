@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
@@ -15,6 +15,9 @@ const ROUNDS: usize = 3;
 const MARGIN_M: f64 = 6.0;
 const SECONDS_BEHIND: f64 = 0.35;
 const EYE_CLEARANCE_M: f64 = 4.0;
+const ASKED_AGAIN_AFTER_M: f64 = 0.5;
+const ASKED_AGAIN_AFTER_FRAMES: u64 = 8;
+const TRUSTED_FRAMES: u64 = 20;
 
 static BLOCKS: AtomicU64 = AtomicU64::new(1);
 
@@ -39,12 +42,68 @@ pub struct Volume {
     pub half: [DVec3; 3],
 }
 
+impl Volume {
+    pub fn reach(&self) -> f64 {
+        let squared: f64 = self.half.iter().map(|side| side.length_squared()).sum();
+        squared.sqrt()
+    }
+}
+
 struct Round {
     queries: wgpu::QuerySet,
     readable: wgpu::Buffer,
     keys: Vec<Key>,
     is_ready: Arc<AtomicBool>,
+    question: Question,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Question {
     number: u64,
+    eye: DVec3,
+    margin_m: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Answer {
+    question: Question,
+    is_hidden: bool,
+}
+
+#[derive(Default)]
+struct Memory {
+    asked: HashMap<Key, Question>,
+    answers: HashMap<Key, Answer>,
+}
+
+impl Memory {
+    fn needs_asking(&self, key: Key, now: Question) -> bool {
+        self.asked.get(&key).is_none_or(|last| {
+            let turn = ASKED_AGAIN_AFTER_FRAMES + u64::from(key.2 % 4);
+            now.number - last.number >= turn || now.eye.distance(last.eye) > ASKED_AGAIN_AFTER_M
+        })
+    }
+
+    fn hides(&self, key: Key, now: Question) -> bool {
+        self.answers.get(&key).is_some_and(|answer| {
+            answer.is_hidden
+                && now.number - answer.question.number <= TRUSTED_FRAMES
+                && now.eye.distance(answer.question.eye) <= answer.question.margin_m
+        })
+    }
+
+    fn learn(&mut self, key: Key, answer: Answer) {
+        let known = self.answers.entry(key).or_insert(answer);
+        if answer.question.number >= known.question.number {
+            *known = answer;
+        }
+    }
+
+    fn forget(&mut self, number: u64) {
+        let is_recent = |question: &Question| number - question.number <= TRUSTED_FRAMES;
+        self.asked.retain(|_, question| is_recent(question));
+        self.answers.retain(|_, answer| is_recent(&answer.question));
+    }
 }
 
 pub struct HiddenCells {
@@ -54,13 +113,13 @@ pub struct HiddenCells {
     waiting: Vec<Round>,
     current: Option<Round>,
     asked: Vec<(Key, Volume)>,
-    hidden: HashSet<Key>,
+    memory: Memory,
+    skipped: usize,
     normals: [DVec3; 5],
     eye: DVec3,
     margin_m: f64,
     began: Option<Instant>,
     number: u64,
-    newest: u64,
 }
 
 impl HiddenCells {
@@ -96,19 +155,19 @@ impl HiddenCells {
                     readable: buffer(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ),
                     keys: Vec::new(),
                     is_ready: Arc::default(),
-                    number: 0,
+                    question: Question::default(),
                 })
                 .collect(),
             waiting: Vec::new(),
             current: None,
             asked: Vec::new(),
-            hidden: HashSet::new(),
+            memory: Memory::default(),
+            skipped: 0,
             normals: [DVec3::ZERO; 5],
             eye: DVec3::ZERO,
             margin_m: MARGIN_M,
             began: None,
             number: 0,
-            newest: 0,
         }
     }
 
@@ -130,24 +189,21 @@ impl HiddenCells {
         self.normals = normals;
         self.margin_m = MARGIN_M + speed_m_s * SECONDS_BEHIND;
         self.asked.clear();
+        self.skipped = 0;
         self.number += 1;
+        self.memory.forget(self.number);
         self.current = self.free.pop();
     }
 
     fn receive(&mut self, round: Round) {
-        if round.number > self.newest {
-            self.newest = round.number;
-            self.hidden.clear();
-            if let Ok(bytes) = round.readable.slice(..).get_mapped_range() {
-                let seen: Vec<u64> = bytemuck::pod_collect_to_vec(&bytes);
-                self.hidden.extend(
-                    round
-                        .keys
-                        .iter()
-                        .zip(seen)
-                        .filter(|(_, samples)| *samples == 0)
-                        .map(|(key, _)| *key),
-                );
+        if let Ok(bytes) = round.readable.slice(..).get_mapped_range() {
+            let seen: Vec<u64> = bytemuck::pod_collect_to_vec(&bytes);
+            for (key, samples) in round.keys.iter().zip(seen) {
+                let answer = Answer {
+                    question: round.question,
+                    is_hidden: samples == 0,
+                };
+                self.memory.learn(*key, answer);
             }
         }
         round.readable.unmap();
@@ -155,12 +211,27 @@ impl HiddenCells {
         self.free.push(round);
     }
 
+    fn question(&self) -> Question {
+        Question {
+            number: self.number,
+            eye: self.eye,
+            margin_m: self.margin_m,
+        }
+    }
+
     pub fn hides(&mut self, key: Key, volume: Volume) -> bool {
-        if self.asked.len() >= MOST_QUERIES || !self.can_judge(&volume) {
+        if !self.can_judge(&volume) {
             return false;
         }
-        self.asked.push((key, volume));
-        self.hidden.contains(&key)
+        let now = self.question();
+        let can_ask = self.current.is_some() && self.asked.len() < MOST_QUERIES;
+        if can_ask && self.memory.needs_asking(key, now) {
+            self.memory.asked.insert(key, now);
+            self.asked.push((key, volume));
+        }
+        let is_hidden = self.memory.hides(key, now);
+        self.skipped += usize::from(is_hidden);
+        is_hidden
     }
 
     fn can_judge(&self, volume: &Volume) -> bool {
@@ -231,7 +302,7 @@ impl HiddenCells {
             self.free.push(round);
             return;
         }
-        round.number = self.number;
+        round.question = self.question();
         let is_ready = round.is_ready.clone();
         round
             .readable
@@ -243,6 +314,9 @@ impl HiddenCells {
     }
 
     pub fn summary(&self) -> (usize, usize) {
-        (self.hidden.len(), self.asked.len())
+        (self.skipped, self.asked.len())
     }
 }
+
+#[cfg(test)]
+mod tests;

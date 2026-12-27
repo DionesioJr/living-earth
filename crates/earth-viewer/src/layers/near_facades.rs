@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use earth_core::buildings::{Probe, ReliefLimits, ReliefMesh, StyleBook, WallSet};
-use earth_core::cells::{self, Cell};
+use earth_core::cells::{FacingCell, group_facing};
 use glam::{DVec3, Vec3};
 
 use super::buildings::BuildingBlock;
@@ -13,11 +13,14 @@ use crate::tile_stream::casters::Casters;
 
 pub const MARGIN_M: f64 = 30.0;
 const SHORTEST_REACH_M: f64 = 8.0;
+const RELIEF_CELL_M: f32 = 25.0;
+const ROOF_CELL_M: f32 = 75.0;
 
 pub struct Geometry {
     pub vertices: wgpu::Buffer,
-    pub indices: Option<(wgpu::Buffer, Vec<Cell>)>,
-    pub casting: Option<(wgpu::Buffer, Vec<Cell>)>,
+    pub solid: Option<(wgpu::Buffer, Vec<FacingCell>)>,
+    pub cut: Option<(wgpu::Buffer, Vec<FacingCell>)>,
+    pub casting: Option<(wgpu::Buffer, Vec<FacingCell>)>,
     reach_m: f64,
 }
 
@@ -26,6 +29,7 @@ pub struct NearMesh {
     pub roofs: Option<Geometry>,
     pub probe: Probe,
     pub origin: DVec3,
+    pub axes: [Vec3; 3],
     pub blocks: BTreeSet<u64>,
     pub generation: u64,
 }
@@ -76,21 +80,34 @@ pub struct NearFacades {
     generation: u64,
 }
 
-fn upload(gpu: &Gpu, mesh: &ReliefMesh) -> Option<Geometry> {
-    let up = mesh.origin.normalize_or(DVec3::Z).as_vec3();
+fn axes_at(origin: DVec3) -> [Vec3; 3] {
+    let up = origin.normalize_or(DVec3::Z).as_vec3();
     let east = Vec3::Z.cross(up).normalize_or(Vec3::X);
+    [east, up.cross(east), up]
+}
+
+fn upload(gpu: &Gpu, mesh: &ReliefMesh, cell_m: f32) -> Option<Geometry> {
+    let axes = axes_at(mesh.origin);
     let indices = |list: &[u32]| {
         (!list.is_empty()).then(|| {
             let mut list = list.to_vec();
-            let cells = cells::group(&mut list, 0, [east, up.cross(east)], |index| {
-                Vec3::from(mesh.vertices[index as usize].position)
+            let cells = group_facing(&mut list, cell_m, |index| {
+                let position = Vec3::from(mesh.vertices[index as usize].position);
+                Vec3::from(axes.map(|axis| axis.dot(position)))
             });
             (gpu.index_buffer(&list), cells)
         })
     };
+    let (solid, cut): (Vec<[u32; 3]>, Vec<[u32; 3]>) = mesh
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .partition(|triangle| mesh.vertices[triangle[0] as usize].is_solid());
     (!mesh.vertices.is_empty()).then(|| Geometry {
         vertices: gpu.vertex_buffer(&mesh.vertices),
-        indices: indices(&mesh.indices),
+        solid: indices(solid.as_flattened()),
+        cut: indices(cut.as_flattened()),
         casting: indices(&mesh.casting_indices),
         reach_m: mesh.reach_m,
     })
@@ -105,18 +122,19 @@ fn build(job: Job, styles: &StyleBook) -> (NearMesh, NearLimits) {
         upload(
             &job.gpu,
             &ReliefMesh::build(&job.sets, styles, job.eye, limits),
+            RELIEF_CELL_M,
         )
     });
-    let roofs = job
-        .limits
-        .roofs
-        .map(widened)
-        .and_then(|limits| upload(&job.gpu, &ReliefMesh::rooftops(&job.sets, job.eye, limits)));
+    let roofs = job.limits.roofs.map(widened).and_then(|limits| {
+        let mesh = ReliefMesh::rooftops(&job.sets, job.eye, limits);
+        upload(&job.gpu, &mesh, ROOF_CELL_M)
+    });
     let near = NearMesh {
         relief,
         roofs,
         probe: Probe::around(&job.sets, job.eye),
         origin: job.eye,
+        axes: axes_at(job.eye),
         blocks: job.blocks,
         generation: job.generation,
     };

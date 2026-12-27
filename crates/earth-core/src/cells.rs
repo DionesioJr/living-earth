@@ -1,6 +1,10 @@
+mod facing;
+
 use std::ops::Range;
 
 use glam::Vec3;
+
+pub use facing::{Face, FacingCell, group_facing};
 
 pub const CELL_M: f32 = 150.0;
 const JOINED_GAP: u32 = 1_536;

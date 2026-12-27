@@ -2,7 +2,7 @@ pub mod hidden;
 
 use std::ops::Range;
 
-use earth_core::cells::{Cell, runs};
+use earth_core::cells::{Cell, FacingCell, runs};
 use glam::{DVec3, Vec3};
 
 use crate::camera::{Pose, VERTICAL_FOV};
@@ -22,6 +22,12 @@ struct Sweep {
     cascade: Cascade,
     toward_light: DVec3,
     eye_height_m: f64,
+}
+
+pub struct Shown {
+    pub nearest_m: f64,
+    pub farthest_m: f64,
+    pub runs: Vec<Range<u32>>,
 }
 
 pub struct Sight {
@@ -177,13 +183,50 @@ impl Sight {
             .iter()
             .map(|cell| {
                 let volume = self.volume(origin, axes, cell, margin_m);
-                let reach: f64 = volume.half.iter().map(|side| side.length_squared()).sum();
-                let gap = volume.center.distance(self.eye) - reach.sqrt();
-                (gap, cell.first..cell.first + cell.count)
+                (self.gap(&volume), cell.first..cell.first + cell.count)
             })
             .collect();
         nearest_first.sort_by(|a, b| a.0.total_cmp(&b.0));
         nearest_first.into_iter().map(|(_, run)| run).collect()
+    }
+
+    pub fn facing_runs(
+        &self,
+        (id, origin, axes): (u64, DVec3, [Vec3; 3]),
+        cells: &[FacingCell],
+        margin_m: f32,
+        mut hidden: Option<&mut HiddenCells>,
+    ) -> Vec<Shown> {
+        let is_shadow = self.sweep.is_some();
+        let offset = self.eye - origin;
+        let eye = Vec3::from(axes.map(|axis| offset.dot(axis.as_dvec3()) as f32));
+        let mut nearest_first = Vec::new();
+        for (index, facing) in (0_u32..).zip(cells) {
+            let volume = self.volume(origin, axes, &facing.cell, margin_m);
+            if !self.shows_box(volume.center, volume.half)
+                || hidden
+                    .as_deref_mut()
+                    .is_some_and(|hidden| hidden.hides((id, 1, index), volume))
+            {
+                continue;
+            }
+            let runs = if is_shadow {
+                facing.whole()
+            } else {
+                facing.runs_toward(eye)
+            };
+            nearest_first.push(Shown {
+                nearest_m: self.gap(&volume),
+                farthest_m: self.gap(&volume) + 2.0 * volume.reach(),
+                runs,
+            });
+        }
+        nearest_first.sort_by(|a, b| a.nearest_m.total_cmp(&b.nearest_m));
+        nearest_first
+    }
+
+    fn gap(&self, volume: &Volume) -> f64 {
+        volume.center.distance(self.eye) - volume.reach()
     }
 
     pub fn runs(

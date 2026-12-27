@@ -14,6 +14,7 @@ use crate::viewer::Viewer;
 
 const BENCHMARK_SIZES: [(u32, u32); 2] = [(1920, 1030), (960, 515)];
 const BENCHMARK_FRAMES: usize = 120;
+const FEWEST_FRAMES: usize = 24;
 const REFRESH_INTERVAL: Duration = Duration::from_micros(16_667);
 const RATE_WINDOW_SECONDS: f64 = 0.5;
 const TURN_SECONDS: f64 = 4.0;
@@ -76,7 +77,7 @@ impl Offscreen {
         let mut total = Vec::new();
         let beginning = Instant::now();
         let (mut window_started, mut window_frames) = (Instant::now(), 0);
-        while beginning.elapsed().as_secs_f64() < seconds {
+        while beginning.elapsed().as_secs_f64() < seconds || total.len() < FEWEST_FRAMES {
             let started = Instant::now();
             animate(viewer, beginning.elapsed().as_secs_f64());
             viewer.frame(
@@ -99,7 +100,18 @@ impl Offscreen {
                 (window_started, window_frames) = (Instant::now(), 0);
             }
         }
+        let card: Vec<f64> = total
+            .iter()
+            .zip(&processor)
+            .map(|(all, own)| all - own)
+            .collect();
+        let in_window = median(card).max(median(processor.clone()));
         println!("  {name}: {}", percentiles(total));
+        println!(
+            "    Na janela, com processador e placa ao mesmo tempo: cerca de {} ms ({} FPS)",
+            number(in_window, 1),
+            number(1000.0 / in_window, 1)
+        );
         println!("    Processador: {}", percentiles(processor));
         if let Some(times) = &mut self.renderer.times {
             times.report();
@@ -201,6 +213,11 @@ pub fn benchmark(mut viewer: Viewer) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn median(mut times: Vec<f64>) -> f64 {
+    times.sort_by(f64::total_cmp);
+    times[times.len() / 2]
 }
 
 fn percentiles(mut times: Vec<f64>) -> String {

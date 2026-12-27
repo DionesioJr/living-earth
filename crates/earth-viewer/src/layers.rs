@@ -50,6 +50,8 @@ pub enum SurfaceKind {
     Cutout,
     Overlay,
     Glow,
+    DepthOnly,
+    Exact,
 }
 
 pub struct PipelineSpec<'a> {
@@ -171,9 +173,13 @@ impl<'a> PipelineFactory<'a> {
                     format: DEPTH_FORMAT,
                     depth_write_enabled: Some(!matches!(
                         spec.surface,
-                        SurfaceKind::Overlay | SurfaceKind::Glow
+                        SurfaceKind::Overlay | SurfaceKind::Glow | SurfaceKind::Exact
                     )),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
+                    depth_compare: Some(if spec.surface == SurfaceKind::Exact {
+                        wgpu::CompareFunction::Equal
+                    } else {
+                        wgpu::CompareFunction::Greater
+                    }),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -184,7 +190,11 @@ impl<'a> PipelineFactory<'a> {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some("fragment_main"),
+                    entry_point: Some(if spec.surface == SurfaceKind::DepthOnly {
+                        "depth_main"
+                    } else {
+                        "fragment_main"
+                    }),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: self.format,
@@ -193,9 +203,13 @@ impl<'a> PipelineFactory<'a> {
                                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)
                             }
                             SurfaceKind::Glow => Some(GLOW_BLENDING),
-                            SurfaceKind::Opaque | SurfaceKind::Cutout => None,
+                            _ => None,
                         },
-                        write_mask: wgpu::ColorWrites::ALL,
+                        write_mask: if spec.surface == SurfaceKind::DepthOnly {
+                            wgpu::ColorWrites::empty()
+                        } else {
+                            wgpu::ColorWrites::ALL
+                        },
                     })],
                 }),
                 multiview_mask: None,

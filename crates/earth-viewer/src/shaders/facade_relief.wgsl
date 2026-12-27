@@ -27,7 +27,7 @@ struct ReliefInput {
 }
 
 struct ReliefOutput {
-    @builtin(position) clip: vec4<f32>,
+    @builtin(position) @invariant clip: vec4<f32>,
     @location(0) view_position: vec3<f32>,
     @location(1) @interpolate(flat) normal: vec3<f32>,
     @location(2) @interpolate(flat) plane: vec3<f32>,
@@ -83,6 +83,11 @@ fn uses_painted_surface(element: u32) -> bool {
 }
 
 @fragment
+fn depth_main() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0);
+}
+
+@fragment
 fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     let normal = normalize(input.normal);
     let plane = normalize(input.plane);
@@ -96,7 +101,7 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     );
     let view = input.view_position / max(distance, 0.001);
     let element = input.element;
-    if !faded_near(input.view_position + plane * input.depth, input.reach, input.clip.xy) {
+    if FADES_RELIEF && !faded_near(input.view_position + plane * input.depth, input.reach, input.clip.xy) {
         discard;
         return vec4<f32>(0.0);
     }

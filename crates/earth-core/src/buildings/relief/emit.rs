@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
 
-use super::plan::{Head, Opening, Paint, Plan, Solid, TILES};
+use super::plan::{BARS, FOLIAGE, Head, Opening, Paint, Plan, RAIL_GLASS, Solid, TILES};
 use super::walls::ReliefWall;
 
 const WALL: u8 = 0;
@@ -21,6 +21,13 @@ pub struct ReliefVertex {
     pub facade: [u32; 4],
     pub color: [u8; 4],
     pub paint: [u8; 4],
+}
+
+impl ReliefVertex {
+    pub fn is_solid(&self) -> bool {
+        let element = self.normal[3] as u8;
+        self.plane[3] == 0 && ![RAIL_GLASS, BARS, FOLIAGE].contains(&element)
+    }
 }
 
 #[derive(Default)]

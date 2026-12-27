@@ -113,6 +113,10 @@ fn sun_visibility(position: vec3<f32>, normal: vec3<f32>) -> f32 {
         hidden = shadows.strength * facing * (1.0 - shadow_visibility(position, normal).x);
     }
     lit_at(position);
-    let clouded = cloud_shadow(position) * smoothstep(0.0, 0.15, dot(normal, cloud_shade.sun.xyz));
+    var over = cloud_over;
+    if any(position != lit_place.xyz) {
+        over = cloud_shadow(position);
+    }
+    let clouded = over * smoothstep(0.0, 0.15, dot(normal, cloud_shade.sun.xyz));
     return (1.0 - hidden) * (1.0 - clouded);
 }

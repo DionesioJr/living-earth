@@ -72,6 +72,15 @@ impl Batches {
     }
 }
 
+fn join(whole: &mut Vec<(usize, Range<u32>)>, cluster: usize, trees: Range<u32>) {
+    match whole.last_mut() {
+        Some((last, joined)) if *last == cluster && joined.end == trees.start => {
+            joined.end = trees.end;
+        }
+        _ => whole.push((cluster, trees)),
+    }
+}
+
 fn fade(start_m: f32, end_m: f32) -> [f32; 4] {
     let width = |edge: f32| {
         if edge.abs() < ALWAYS {
@@ -229,7 +238,7 @@ impl VegetationLayer {
                 }
                 let nearest = (position.length() - group.radius_m) as f32;
                 if cluster.detail > 0 || nearest >= middle_reach {
-                    whole.push((index, group.first..group.first + group.count));
+                    join(&mut whole, index, group.first..group.first + group.count);
                     continue;
                 }
                 for tree in cluster.members(group) {
@@ -371,9 +380,12 @@ impl VegetationLayer {
                 pass.draw(0..4, batch.trees.clone());
             }
         }
+        let mut bound = None;
         for (cluster, range) in whole {
-            pass.set_vertex_buffer(0, clusters[*cluster].trees.slice(..));
-            pass.set_vertex_buffer(1, placed(*cluster, FAR));
+            if bound.replace(*cluster) != Some(*cluster) {
+                pass.set_vertex_buffer(0, clusters[*cluster].trees.slice(..));
+                pass.set_vertex_buffer(1, placed(*cluster, FAR));
+            }
             pass.draw(0..4, range.clone());
         }
     }
@@ -392,6 +404,15 @@ mod tests {
         };
         let models = [0, 1, 4, 5].map(|variation| model_of(&tree(variation)));
         assert_eq!(models, [10, 11, 14, 10]);
+    }
+
+    #[test]
+    fn groups_in_a_row_become_one_draw() {
+        let mut whole = Vec::new();
+        for (cluster, trees) in [(0, 0..5), (0, 5..9), (0, 12..14), (1, 14..20)] {
+            join(&mut whole, cluster, trees);
+        }
+        assert_eq!(whole, [(0, 0..9), (0, 12..14), (1, 14..20)]);
     }
 
     #[test]

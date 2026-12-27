@@ -12,7 +12,7 @@ struct VertexInput {
 }
 
 struct VertexOutput {
-    @builtin(position) clip: vec4<f32>,
+    @builtin(position) @invariant clip: vec4<f32>,
     @location(0) view_position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) @interpolate(flat) up: vec3<f32>,
@@ -57,6 +57,11 @@ fn vertex_main(input: VertexInput) -> VertexOutput {
 }
 
 @fragment
+fn depth_main() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0);
+}
+
+@fragment
 fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let normal = normalize(input.normal);
     let distance = length(input.view_position);
@@ -78,7 +83,7 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let kind = data & 7u;
     let is_facade = facade_settings.shown > 0.5 && (is_wall > 0.5 || is_house_roof(data)) && kind > 0u;
     let has_relief = input.has_known_height > -0.5;
-    if is_facade && has_relief && is_wall > 0.99 && input.facade.x > 0u && faded_near(input.view_position, input.near_reach, input.clip.xy) {
+    if FADES_NEAR && is_facade && has_relief && is_wall > 0.99 && input.facade.x > 0u && faded_near(input.view_position, input.near_reach, input.clip.xy) {
         discard;
     }
 
