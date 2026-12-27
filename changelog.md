@@ -10,7 +10,7 @@
 - O que ainda não tem commit fica só na seção "Sem commit, com status", no topo, e desce para a data quando o commit for feito. A lista completa do que falta fica em [`backlog.md`](./backlog.md).
 
 ## Sem commit, com status
-Atualizado em 27/12/2026, 3h. Detalhes em [`backlog.md`](./backlog.md).
+Atualizado em 27/12/2026, 15h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
 - 24 FPS no Máximo.
@@ -19,6 +19,8 @@ Atualizado em 27/12/2026, 3h. Detalhes em [`backlog.md`](./backlog.md).
 1. Detalhe completo no resto do mundo, que depende de espaço em disco.
 
 ## 27/12/2026
+- **Velocidade no Máximo, segunda etapa, com a mesma imagem:** no Marco Zero, parado, o quadro leva cerca de metade do tempo. Árvores distantes vizinhas vão à placa em um comando só (`vegetation/draw.rs`), e a resposta sobre o que está escondido é reaproveitada com a câmera parada (`visibility/hidden.rs`). As paredes maciças têm a profundidade calculada antes da pintura, para não pintar o que está tapado (`layers/buildings.rs`, `cells/facing.rs`).
+- **Perfil "Máximo leve"** para computador fraco: tudo o que o Máximo mostra, com a cena em 77% e ampliada. O Máximo não muda, e um teste impede que seja reduzido (`settings.rs`).
 - **Ruas do mapa inteiro:** a metade direita da pista aparecia coberta de areia e mato, porque o desenho lia largura zero no meio da rua. Corrigido na ligação dos triângulos (`streets/extrude.rs`), com teste.
 - **Caminhos do Brasil:** 1,0 milhão de km de estradas de terra, 309 mil de vias de serviço, 133 mil de trilhas, 43 mil de calçadas e 9 mil de ciclovias, com o piso quando a fonte informa (Overture e OpenStreetMap, `streets/global/minor.py`, `world_streets.rs`). `audit.py` lista as cidades com poucas ruas.
 - **Cidades do interior:** Bonito e Caruaru geradas por um comando (`pipelines/new_city.py`), com relevo, prédios, ruas, árvores, telhados e lugares. Parte das alturas e do piso das ruas é estimada.
