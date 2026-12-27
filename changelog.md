@@ -26,7 +26,7 @@ Atualizado em 27/12/2026, 3h. Detalhes em [`backlog.md`](./backlog.md).
 - **Nuvens** com volume, detalhe fino e luz espalhada no miolo, sem granulado (`clouds_*.wgsl`).
 - **Fozes:** o rio passa ao mar aos poucos, sem faixa de areia, em todo o litoral (`water_layer/mouths.rs`). O fundo raso fica abaixo da maré, e a cor real da água cobre até Maria Farinha. `check_mouths.py` confere as fozes sozinho.
 - **Prédios** apoiados na altura do piso da cidade (`raised_ground.rs`), contornos sobrepostos separados (`pipelines/buildings/separate.py`) e cornijas que param no vizinho.
-- **Marco Zero:** Armazéns do Porto, guarda do cais, bancos, tocos, placa, cestos, faixa de pedestres e base da torre redonda, comparados com o Street View.
+- **Marco Zero:** Armazéns do Porto, guarda do cais, bancos, tocos, placa, cestos, faixa de pedestres e base da torre redonda, comparados com o Street View. Segunda rodada: refletores à noite, interior e vidro dos armazéns, faixa gasta, manchas e sujeira no piso, letreiro legível e grelhas do cais.
 - **Ruas:** largura, calçamento e obstáculos corrigidos com o cadastro da Prefeitura (`pipelines/streets/refine.py`).
 
 ## 26/12/2026
