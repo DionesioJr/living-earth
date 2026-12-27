@@ -7,5 +7,7 @@
   "fortaleza": {"bounds": [-38.66, -3.9, -38.39, -3.68], "ocean_cells": ["S04_00_W038_00"]},
   "salvador": {"bounds": [-38.56, -13.03, -38.29, -12.78], "ocean_cells": ["S14_00_W038_00"]},
   "bonito": {"bounds": [-35.85, -8.62, -35.54, -8.373], "inland": true, "title": "Bonito", "centre": [-35.7288, -8.4705]},
-  "caruaru": {"bounds": [-36.05, -8.36, -35.89, -8.21], "inland": true, "title": "Caruaru", "centre": [-35.9762, -8.2835]}
+  "caruaru": {"bounds": [-36.05, -8.36, -35.89, -8.21], "inland": true, "title": "Caruaru", "centre": [-35.9762, -8.2835]},
+  "afogados_da_ingazeira": {"bounds": [-37.69, -7.8, -37.57, -7.7], "inland": true, "title": "Afogados da Ingazeira", "centre": [-37.6381, -7.7501]},
+  "sao_jose_do_egito": {"bounds": [-37.33, -7.53, -37.22, -7.42], "inland": true, "title": "S\u00e3o Jos\u00e9 do Egito", "centre": [-37.275, -7.4785]}
 }

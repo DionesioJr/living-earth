@@ -1,0 +1,105 @@
+title = "São José do Egito (PE)"
+observed_on = 2026-12-27
+rule = "Só observação escrita, posições de dados abertos e links de fotos livres. Nenhuma foto é copiada para o projeto"
+
+[limits]
+ibge_code = "2613602"
+municipality_box = [-37.4497, -7.7171, -37.0257, -7.3542]
+municipality_area_km2 = 774.037
+municipality_source = "IBGE, API de malhas v3 e metadados, qualidade máxima, lido em 2026-12-27; OSM relation 303688"
+town_built_extent = [-37.300, -7.495, -37.255, -7.455]
+town_built_extent_note = "Estimativa visual pelos bairros e praças do OSM. Não há limite oficial da cidade nas fontes lidas"
+chosen_bounds = [-37.33, -7.53, -37.22, -7.42]
+chosen_bounds_note = "Cidade, barragem, aeródromo e entorno rural"
+
+[coverage]
+measured_on = 2026-12-27
+overture_buildings = "12.106 (Google Open Buildings 12.053, OSM 53); 0 com altura, 0 com andares"
+overture_places = 419
+open_buildings_2_5d = "epoch 2023-06-30 cobre; 41% de área construída no km central, altura mediana 5,5 m (estimativa do modelo)"
+copernicus_glo30 = "Copernicus_DSM_COG_10_S08_00_W038_00_DEM, 562 a 727 m nos limites"
+sentinel2 = "41 cenas com menos de 5% de nuvem desde 2025-12-01; melhor S2C_24MXS_20261016_0_L2A, 0%"
+openstreetmap = "Ruas, rio Pajeú, açude, matrizes, mercado, pátio da feira, praças e aeródromo mapeados; contagem total não lida (Overpass recusou a conexão)"
+
+[[place]]
+kind = "mother_church"
+name = "Igreja Matriz de São José"
+position = [-37.27417, -7.47984]
+position_source = "OSM way 549907472; foto georreferenciada em -7.47994,-37.27427"
+observed = [
+    "Fachada larga amarelo-ocre com pilastras, frisos e molduras brancas",
+    "Cinco portas altas em arco ogival, brancas e creme, e cinco janelas ogivais duplas no andar de cima",
+    "Frontão central com óculo redondo e torre única octogonal de dois níveis, com cobertura piramidal marrom e cruz",
+    "Pináculos brancos nas divisões da fachada",
+    "Adro elevado com degraus largos de cimento claro; palmeiras ao lado",
+]
+photos = [
+    { title = "Igreja Católica - Catholic Church - panoramio.jpg", author = "Ivandro batista de queiroz", date = "2011-03-17", licence = "CC BY 3.0" },
+]
+
+[[place]]
+kind = "main_square"
+name = "Praça do Centro, Praça da Igreja e Praça dos Poetas"
+position = [-37.27505, -7.47928]
+position_source = "OSM ways 677250141, 1079816518 a 1079816521, 677251903, 677251541"
+observed = [
+    "Sequência de canteiros compridos entre a matriz, a prefeitura e a Praça dos Poetas",
+    "Nenhuma foto livre da praça encontrada; arranjo só pelo OSM",
+]
+
+[[place]]
+kind = "market"
+name = "Mercado Público Monsenhor Rabelo e Pátio da Feira"
+position = [-37.27579, -7.47365]
+position_source = "OSM ways 1417411435 e 1417411434"
+observed = ["Nenhuma foto livre encontrada"]
+
+[[place]]
+kind = "town_hall"
+name = "Prefeitura Municipal"
+position = [-37.27594, -7.47876]
+position_source = "OSM way 550876007"
+observed = ["Endereço na Praça Seresteiro João Pequeno; nenhuma foto livre encontrada"]
+
+[[place]]
+kind = "second_church"
+name = "Matriz São Judas Tadeu"
+position = [-37.27650, -7.47199]
+position_source = "OSM way 684075374"
+observed = ["Nenhuma foto livre encontrada"]
+
+[[place]]
+kind = "notable_house"
+name = "Sobrado Centenário"
+position = [-37.27530, -7.47977]
+position_source = "Coordenada da foto no Commons (ponto de vista)"
+observed = [
+    "Sobrado estreito de dois pavimentos, rosa forte com molduras verdes e amarelas",
+    "Platibanda ornamentada com frontão curvo; duas janelas em cima e duas portas escuras embaixo",
+]
+photos = [
+    { title = "Between the Old and the New- HQ - panoramio.jpg", author = "Ivandro batista de queiroz", date = "2011-03-19", licence = "CC BY 3.0" },
+]
+
+[[place]]
+kind = "dam"
+name = "Barragem São José do Egito 1"
+position = [-37.29310, -7.46557]
+position_source = "OSM way 696040221"
+observed = ["Açude raso cercado de caatinga, árvores secas na margem"]
+photos = [
+    { title = "São José do Egito.JPG", author = "Maria.leticia.martins", date = "2014-07-26", licence = "CC BY-SA 3.0" },
+]
+
+[townscape]
+observed = [
+    "Rua residencial estreita e em ladeira, pavimento de pedra irregular coberto de areia, mato nas bordas",
+    "Calçadas estreitas e altas com meio-fio pintado de branco",
+    "Casas térreas coladas, fachadas lisas creme, amarelo-claro e branco, portas e janelas altas e estreitas, telhado de duas águas com telha cerâmica e empena para a rua",
+    "Atrás, sobrados de concreto sem pintura, antenas parabólicas, postes com fiação, coqueiros",
+    "No centro, piso da rua em paralelepípedo e meio-fio amarelo",
+]
+photos = [
+    { title = "Rua Estreita - Narrow street - panoramio.jpg", author = "Ivandro batista de queiroz", date = "2011-03-17", licence = "CC BY 3.0" },
+    { title = "Between the Old and the New- HQ - panoramio.jpg", author = "Ivandro batista de queiroz", date = "2011-03-19", licence = "CC BY 3.0" },
+]

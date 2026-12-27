@@ -52,12 +52,17 @@ def folder_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", plain).strip("_")
 
 
-def municipality(name: str) -> tuple[str, list[float]]:
+def ibge_folder() -> Path:
     folder = DATA / "source/places/search"
     folder.mkdir(parents=True, exist_ok=True)
     for file in IBGE_FILES:
         if not (folder / file).exists():
             shutil.copyfile(REFERENCE / "source/places/search" / file, folder / file)
+    return folder
+
+
+def municipality(name: str) -> tuple[str, list[float]]:
+    folder = ibge_folder()
     towns = json.loads((folder / IBGE_FILES[0]).read_text(encoding="utf-8"))
     found = [town for town in towns
              if folder_name(town["nome"]) == folder_name(name) and str(town["id"]).startswith(PERNAMBUCO)]
@@ -222,6 +227,7 @@ def main() -> None:
     parser.add_argument("--redo", nargs="*", default=[], help="refaz as etapas com estes prefixos")
     parser.add_argument("--workers", type=int, default=WORKERS)
     options = parser.parse_args()
+    ibge_folder()
     started = time.monotonic()
     city = register(options)
     os.environ.setdefault("EARTH_OVERPASS", overpass_server())
