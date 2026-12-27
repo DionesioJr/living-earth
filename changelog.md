@@ -19,6 +19,10 @@ Atualizado em 27/12/2026, 3h. Detalhes em [`backlog.md`](./backlog.md).
 1. Detalhe completo no resto do mundo, que depende de espaço em disco.
 
 ## 27/12/2026
+- **Ruas do mapa inteiro:** a metade direita da pista aparecia coberta de areia e mato, porque o desenho lia largura zero no meio da rua. Corrigido na ligação dos triângulos (`streets/extrude.rs`), com teste.
+- **Caminhos do Brasil:** 1,0 milhão de km de estradas de terra, 309 mil de vias de serviço, 133 mil de trilhas, 43 mil de calçadas e 9 mil de ciclovias, com o piso quando a fonte informa (Overture e OpenStreetMap, `streets/global/minor.py`, `world_streets.rs`). `audit.py` lista as cidades com poucas ruas.
+- **Cidades do interior:** Bonito e Caruaru geradas por um comando (`pipelines/new_city.py`), com relevo, prédios, ruas, árvores, telhados e lugares. Parte das alturas e do piso das ruas é estimada.
+- **Centro de Bonito** com matriz, capela, prefeitura, praça e teleférico (`towers.rs`, `rope_way.rs`, `terraces.rs`), e **Nova Cruz II** com piso, calçada, postes e 7 fachadas (`nova_cruz.py`).
 - **O mundo inteiro:** estradas das rodovias às ruas de bairro, 2 milhões de semáforos e 13,8 milhões de faixas de pedestre (Overture e OpenStreetMap, `world_streets.rs`, `world_roads.rs`), rios e lagos (OpenStreetMap pelo Protomaps, `water_layer/atlas.rs`) e 5,7 milhões de lugares na busca (GeoNames, `search/shards.rs`).
 - **Velocidade no Máximo, sem cortar nada:** no Marco Zero, parado, o quadro caiu de 392 para cerca de 145 ms. O programa parou de consultar o disco a cada quadro (`tile_stream.rs`), desenha os prédios antes do chão e do mais perto para o mais longe, e pula o que a placa diz estar escondido (`visibility/hidden.rs`). A lista de plantas é guardada enquanto a câmera quase não muda (`vegetation/steady.rs`), e o reflexo só é calculado onde há água visível.
 - **Cronômetro por etapa** do quadro, ligado com `EARTH_STATS` na medição (`pass_times.rs`).
