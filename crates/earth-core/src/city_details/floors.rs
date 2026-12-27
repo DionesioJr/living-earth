@@ -15,6 +15,8 @@ const STREET_LIFT_M: f64 = 0.35;
 const STREET_LIFT_BY_CLASS_M: f64 = 0.35;
 const HIGHEST_STREET_ORDER: f64 = 17.0;
 const ABOVE_STREET_M: f64 = 0.1;
+const FLUSH_ABOVE_STREET_M: f64 = 0.03;
+const PAINT_ABOVE_STREET_M: f64 = 0.045;
 const RAIL_PROUD_M: f64 = 0.012;
 const CAUSEWAY_FOOT_M: f64 = 3.0;
 const COARSE_M: f64 = 10.0;
@@ -40,6 +42,7 @@ pub fn lift(kind: FloorKind, order: u8) -> f64 {
         | FloorKind::WalkPavers
         | FloorKind::WalkStone
         | FloorKind::WalkGravel => 0.445,
+        FloorKind::Paint if order > 0 => street_lift(order) + PAINT_ABOVE_STREET_M,
         FloorKind::Paint => 0.455,
         FloorKind::SquareBorder | FloorKind::Azulejo => 0.462,
         FloorKind::DiagonalGrey | FloorKind::Grooved | FloorKind::RosySett => 0.458,
@@ -47,7 +50,7 @@ pub fn lift(kind: FloorKind, order: u8) -> f64 {
             1.32
         }
         FloorKind::Shoal => 0.05,
-        FloorKind::Herringbone => street_lift(order) + ABOVE_STREET_M,
+        FloorKind::Herringbone => street_lift(order) + FLUSH_ABOVE_STREET_M,
         FloorKind::Causeway => 1.3,
         FloorKind::Deck => 0.50,
     }
@@ -145,6 +148,9 @@ pub fn pave(builder: &mut Builder, site: &Site, floors: &[Floor]) {
         } else {
             lift
         };
+        if floor.kind == FloorKind::Paint {
+            continue;
+        }
         for ring in &rings {
             builder.skirt(
                 ring,

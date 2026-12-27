@@ -9,6 +9,7 @@ from pathlib import Path
 
 from marco_breakwater import bounds_of, refine_breakwater
 from marco_clearance import clear_walkway
+from halls import halls_of
 from marco_common import Tiles, degrees, metres, osm_ways
 from marco_park import refine_park
 from marco_square import refine_square
@@ -21,15 +22,25 @@ class Frame:
     def metres(self, longitude: float, latitude: float) -> tuple[float, float]:
         return metres((longitude, latitude))
 
+    def degrees(self, spot: tuple[float, float]) -> list:
+        return degrees(spot)
+
 CREDIT = (
     " Marco Zero, Parque das Esculturas e molhe: traçado do OpenStreetMap (ODbL); desenho a partir de fotos de"
-    " Junancy B Wanderley Jr e LeonardoOG (CC BY-SA 4.0), adonis (CC BY-SA 2.5), Rodrigo Pereira da Silva"
+    " Junancy B Wanderley Jr e LeonardoOG (CC BY 4.0 e CC BY-SA 4.0), adonis (CC BY-SA 2.5), Rodrigo Pereira da Silva"
     " (CC BY-SA 3.0), Leonaardog (CC BY-SA 3.0 e 4.0), Wilfredo Rodríguez (CC0) e Portal da Copa/ME (CC BY 3.0 br). Formas das pedras: Poly Haven (CC0)."
 )
-ILLUSTRATIVE = "faixa e azulejos da borda, mobiliário da praça, fileiras de esculturas e pedras do molhe"
+ILLUSTRATIVE = "faixa e azulejos da borda, mobiliário da praça, fachadas dos Armazéns do Porto, fileiras de esculturas e pedras do molhe"
 
 
-def refine(folder: Path, osm: Path, palms: Path, streets: Path) -> None:
+def place_halls(tiles: Tiles, buildings: Path) -> None:
+    for content in tiles.content.values():
+        content["halls"] = []
+    for hall in halls_of(buildings, Frame()):
+        tiles.tile(hall["corners"][0])["halls"].append(hall)
+
+
+def refine(folder: Path, osm: Path, palms: Path, streets: Path, buildings: Path) -> None:
     ways = osm_ways(osm)
     listed = json.loads(palms.read_text(encoding="utf-8"))["palms"]
     tiles = Tiles(folder)
@@ -38,6 +49,7 @@ def refine(folder: Path, osm: Path, palms: Path, streets: Path) -> None:
     ground = refine_breakwater(tiles, ways)
     refine_park(tiles, ground)
     clear_walkway(tiles)
+    place_halls(tiles, buildings)
     share_quays(tiles.content)
     tiles.write()
     path = folder / "metadata.json"
@@ -58,12 +70,13 @@ def main() -> None:
     parser.add_argument("--osm", type=Path, required=True, help="resposta do Overpass; baixada se não existir")
     parser.add_argument("--palms", type=Path, required=True, help="palms.json da vegetação")
     parser.add_argument("--streets", type=Path, required=True, help="pasta streets da região")
+    parser.add_argument("--buildings", type=Path, required=True, help="pasta buildings da região")
     options = parser.parse_args()
     if options.source.resolve() == options.output.resolve():
         raise SystemExit("--from e --to precisam ser pastas diferentes")
     shutil.rmtree(options.output, ignore_errors=True)
     shutil.copytree(options.source, options.output)
-    refine(options.output, options.osm, options.palms, options.streets)
+    refine(options.output, options.osm, options.palms, options.streets, options.buildings)
 
 
 if __name__ == "__main__":

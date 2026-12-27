@@ -41,7 +41,7 @@ pub struct PropModel {
 }
 
 impl PropKind {
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 81] = [
         Self::Lamp,
         Self::Arm,
         Self::Lantern,
@@ -120,6 +120,9 @@ impl PropKind {
         Self::RockFlat,
         Self::RockSmall,
         Self::RockShard,
+        Self::QuayStub,
+        Self::BigBin,
+        Self::UtilityPole,
     ];
 
     pub fn reach_m(self) -> f64 {
@@ -159,6 +162,9 @@ impl PropKind {
             | Self::CrownedBirdClay
             | Self::CrownedBustWhite => 1_500.0,
             Self::RockSmall | Self::RockShard => 450.0,
+            Self::QuayStub => 160.0,
+            Self::BigBin => 260.0,
+            Self::UtilityPole => 600.0,
             Self::RockLarge | Self::RockRound | Self::RockFlat => 1_800.0,
         }
     }

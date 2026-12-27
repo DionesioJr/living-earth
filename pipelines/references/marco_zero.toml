@@ -94,3 +94,43 @@ observed = [
     "Plataforma de concreto com quatro colunas de cerâmica laranja e ocre, com anéis de bolas e ave ou busto no topo",
     "Coluna de Cristal em bloco de cerâmica ferrugem com porta: base azul e branca com braços de animais, fuste com fitas grossas entrelaçadas em relevo e topo em forma de pinha",
 ]
+
+[[view]]
+name = "south_warehouse_from_the_square"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.0635,-34.87135&heading=150&pitch=5&fov=90"
+picture_date = "jun. 2024"
+observed = [
+    "Armazéns do Porto: empena branca com letreiro, faixa de vidro esverdeado, sacada escura com guarda-corpo e térreo envidraçado",
+    "Lateral com pilares brancos de capitel aberto em dois braços, térreo recuado, janelas entre os pilares e beiral corrido",
+    "Deck de madeira com mesas e cadeiras na frente da empena; cerca metálica provisória, que não entra no mapa",
+]
+
+[[view]]
+name = "south_floor_close"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.0635,-34.87135&heading=35&pitch=-30&fov=90"
+picture_date = "jun. 2024"
+observed = [
+    "Banco comprido e fino, marrom avermelhado, sobre quatro apoios",
+    "Placa marrom larga com o desenho da ilha e o título do Bairro do Recife, sobre dois postes",
+    "Cestos grandes verde-limão ao lado da placa",
+    "Poste alto de concreto com caixa, braço e muitos fios",
+]
+
+[[view]]
+name = "avenue_crossing"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.062975,-34.871446&heading=200&pitch=5&fov=90"
+picture_date = "jun. 2024"
+observed = [
+    "Faixa de pedestres com listras no sentido da avenida, da borda da praça até a calçada oeste",
+    "Torre redonda com base branca quase cega e faixas claras finas entre os vidros escuros",
+]
+
+[[view]]
+name = "quay_and_south_warehouse_photos"
+link = "https://commons.wikimedia.org/wiki/File:Marco_Zero_de_Recife_-_Pra%C3%A7a_Rio_Branco_-_(19-09-2017)_-_Culture_of_Pernambuco.jpg e https://commons.wikimedia.org/wiki/File:2017-10-19_-_Pra%C3%A7a_Rio_Branco_-_Marco_Zero_-_Recife_-_PE_-_Brasil.jpg"
+picture_date = "19/09/2017 e 19/10/2017, LeonardoOG, CC BY 4.0 e CC BY-SA 4.0"
+observed = [
+    "Guarda do cais é uma viga marrom avermelhada sobre postes quadrados, na altura de um banco, sem grade branca ao longo da praça",
+    "Fileira de tocos quadrados marrom avermelhados separando o paralelepípedo da praça",
+    "Armazéns do Porto com empena clara, letreiro, vidro esverdeado em cima e térreo escuro recuado",
+]

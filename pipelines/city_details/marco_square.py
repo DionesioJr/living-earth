@@ -20,6 +20,11 @@ PIECE_M = 4.0
 AREA = (-112.0, -35.0, -18.0, 98.0)
 AVENUE_BESIDE = (-55.0, 122.0)
 AVENUE_SPAN = box(-80.0, 92.0, 20.0, 260.0)
+ZEBRA_FROM_M, ZEBRA_STRIPES = 5.0, 8
+STUB_OFFSET_M, STUB_SPACING_M = 4.65, 1.45
+STUB_WEST_END_X = -89.0
+BIG_BINS = ((-75.4, -9.8), (-78.9, -8.3))
+UTILITY_POLES = ((-86.0, 8.0),)
 
 
 def inside(spot, area=AREA) -> bool:
@@ -105,15 +110,24 @@ def crossing(tiles: Tiles, chain: list) -> None:
     part = [spot for spot in chain if spot[1] > 45.0]
     near, far = offset(part, -0.15), offset(part, -7.6)
     bands(tiles, "herringbone", near, far, ROAD_ORDER)
-    for spot, direction in along(part, 0.9, 5.0):
-        if math.dist(spot, part[0]) > 17.0:
-            break
-        out = toward(spot, direction, ROSE_CENTRE)
-        out = (-out[0], -out[1])
-        side = (direction[0] * 0.2, direction[1] * 0.2)
-        ring = [add(add(spot, out, 2.0), side), add(add(spot, out, 6.4), side),
-                add(add(spot, out, 6.4), side, -1), add(add(spot, out, 2.0), side, -1)]
+    spot, direction = next(along(part, 100.0, ZEBRA_FROM_M))
+    out = toward(spot, direction, ROSE_CENTRE)
+    out = (-out[0], -out[1])
+    for stripe in range(ZEBRA_STRIPES):
+        near_side = add(spot, out, 0.4 + 0.95 * stripe)
+        far_side = add(spot, out, 0.9 + 0.95 * stripe)
+        ring = [add(near_side, direction, -2.4), add(far_side, direction, -2.4),
+                add(far_side, direction, 2.4), add(near_side, direction, 2.4)]
         tiles.floor("paint", ring, ROAD_ORDER + 1)
+
+
+def line_stubs(tiles: Tiles) -> None:
+    arc, outs = south_arc()
+    edge = [add(spot, out, STUB_OFFSET_M) for spot, out in zip(arc, outs)]
+    for spot, direction in along(edge, STUB_SPACING_M, 0.6):
+        if spot[0] < STUB_WEST_END_X:
+            continue
+        tiles.thing("quay_stub", spot, heading_of(direction))
 
 
 def quay_wall(tiles: Tiles, ways: dict) -> None:
@@ -158,6 +172,10 @@ def furnish(tiles: Tiles, chain: list, palms: list) -> None:
     for statue in singer:
         tiles.thing("drum_figure", metres(statue["point"]), 280.0)
     tiles.thing("map_plaque", (-77.0, -9.0), 30.0)
+    for spot in BIG_BINS:
+        tiles.thing("big_bin", spot)
+    for spot in UTILITY_POLES:
+        tiles.thing("utility_pole", spot, 30.0)
     for spot in ((-83.0, -5.0), (-60.5, -12.5), (-47.0, 77.0)):
         tiles.thing("pole_bins", spot, 30.0)
 
@@ -179,6 +197,7 @@ def refine_square(tiles: Tiles, ways: dict, palms: list, streets: list) -> None:
     bands(tiles, "square_border", inner, offset(chain, AZULEJO_M + BORDER_M))
     pave_south(tiles)
     crossing(tiles, chain)
+    line_stubs(tiles)
     quay_wall(tiles, ways)
     furnish(tiles, chain, palms)
     yellow_kerb(tiles, streets)

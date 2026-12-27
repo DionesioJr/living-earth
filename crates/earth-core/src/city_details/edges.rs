@@ -15,10 +15,10 @@ const FENCE_HEIGHT_M: f64 = 1.5;
 const POST_SPACING_M: f64 = 2.4;
 const CAUSEWAY_M: f64 = 1.3;
 const QUAY_M: f64 = 0.45;
-const WHITE_IRON: Color = [0.66, 0.66, 0.62];
+const QUAY_WOOD: Color = [0.15, 0.062, 0.042];
 const WORN_CONCRETE: Color = [0.30, 0.28, 0.24];
 const QUAY_STONE: Color = [0.42, 0.39, 0.33];
-const RAIL_POST_SPACING_M: f64 = 2.0;
+const RAIL_POST_SPACING_M: f64 = 1.9;
 const FENCE_POST_SPACING_M: f64 = 2.7;
 const POST_WOOD: Color = [0.075, 0.035, 0.018];
 const PALE_ROPE: Color = [0.55, 0.52, 0.42];
@@ -48,17 +48,17 @@ fn fence(builder: &mut Builder, site: &Site, [start, end]: [DVec2; 2]) {
 }
 
 fn quay_rail(builder: &mut Builder, site: &Site, [start, end]: [DVec2; 2]) {
-    let ends = [start, end].map(|at| site.point(at, QUAY_M));
-    builder.beam(ends, 0.42, 0.42, QUAY_STONE, WORN);
+    let footing = [start, end].map(|at| site.point(at, QUAY_M));
+    builder.beam(footing, 0.5, 0.1, QUAY_STONE, WORN);
+    let along = (end - start).normalize_or_zero();
     let count = (start.distance(end) / RAIL_POST_SPACING_M).ceil().max(1.0) as usize;
     for index in 0..count {
         let at = start.lerp(end, index as f64 / count as f64);
-        upright(builder, site.point(at, QUAY_M + 0.42), 0.09, 0.55);
+        let foot = site.point(at, QUAY_M + 0.1);
+        builder.beam([foot, foot.moved(along * 0.24)], 0.22, 0.5, QUAY_WOOD, WORN);
     }
-    for height in [QUAY_M + 0.68, QUAY_M + 0.95] {
-        let rail = [start, end].map(|at| site.point(at, height));
-        builder.beam(rail, 0.07, 0.07, WHITE_IRON, PLAIN);
-    }
+    let top = [start, end].map(|at| site.point(at, QUAY_M + 0.6));
+    builder.beam(top, 0.34, 0.16, QUAY_WOOD, WORN);
 }
 
 fn post(builder: &mut Builder, foot: Point) {

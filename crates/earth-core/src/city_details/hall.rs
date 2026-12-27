@@ -1,8 +1,8 @@
 use glam::DVec2;
 
-use super::Hall;
 use super::builder::{Builder, Color, GRAIN, PLAIN, Point, WORN};
 use super::mesh::Site;
+use super::{Hall, HallStyle};
 
 const SIGN: &str = include_str!("hall_sign.json");
 const SIGN_UNIT: f64 = 100_000.0;
@@ -37,16 +37,16 @@ const RIB_SPACING_M: f64 = 0.75;
 const PILLAR_SPACING_M: f64 = 7.5;
 const VENT_SIDES: usize = 10;
 
-struct Face<'a> {
-    builder: &'a mut Builder,
-    origin: DVec2,
-    along: DVec2,
-    out: DVec2,
-    ground: f64,
+pub(super) struct Face<'a> {
+    pub(super) builder: &'a mut Builder,
+    pub(super) origin: DVec2,
+    pub(super) along: DVec2,
+    pub(super) out: DVec2,
+    pub(super) ground: f64,
 }
 
 impl Face<'_> {
-    fn point(&self, u: f64, height: f64, depth: f64) -> Point {
+    pub(super) fn point(&self, u: f64, height: f64, depth: f64) -> Point {
         Point::new(
             self.origin + self.along * u + self.out * depth,
             self.ground,
@@ -54,13 +54,13 @@ impl Face<'_> {
         )
     }
 
-    fn sheet(&mut self, corners: &[[f64; 2]], depth: f64, color: Color, material: u8) {
+    pub(super) fn sheet(&mut self, corners: &[[f64; 2]], depth: f64, color: Color, material: u8) {
         let ring: Vec<DVec2> = corners.iter().map(|at| DVec2::from_array(*at)).collect();
         let place = Face::placer(self.origin, self.along, self.out * depth, self.ground);
         self.builder.polygon(&[ring], &place, color, material);
     }
 
-    fn placer(
+    pub(super) fn placer(
         origin: DVec2,
         along: DVec2,
         out: DVec2,
@@ -69,7 +69,13 @@ impl Face<'_> {
         move |at| Point::new(origin + along * at.x + out, ground, at.y)
     }
 
-    fn slab(&mut self, [u0, u1]: [f64; 2], [v0, v1]: [f64; 2], depth: f64, color: Color) {
+    pub(super) fn slab(
+        &mut self,
+        [u0, u1]: [f64; 2],
+        [v0, v1]: [f64; 2],
+        depth: f64,
+        color: Color,
+    ) {
         self.sheet(
             &[[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
             depth,
@@ -91,7 +97,14 @@ impl Face<'_> {
         }
     }
 
-    fn rod(&mut self, from: [f64; 2], to: [f64; 2], half: f64, depth: f64, color: Color) {
+    pub(super) fn rod(
+        &mut self,
+        from: [f64; 2],
+        to: [f64; 2],
+        half: f64,
+        depth: f64,
+        color: Color,
+    ) {
         let across = (DVec2::from_array(to) - DVec2::from_array(from))
             .normalize_or_zero()
             .perp()
@@ -285,7 +298,13 @@ impl Face<'_> {
     }
 }
 
-fn roof(builder: &mut Builder, hall: &Hall, corners: [DVec2; 4], ground: f64) {
+pub(super) fn roof(
+    builder: &mut Builder,
+    hall: &Hall,
+    corners: [DVec2; 4],
+    ground: f64,
+    [sheet, rib]: [Color; 2],
+) {
     let [front_left, front_right, back_right, back_left] = corners;
     let eaves = hall.eaves_m + ROOF_PROUD_M;
     let ridge = [
@@ -312,18 +331,17 @@ fn roof(builder: &mut Builder, hall: &Hall, corners: [DVec2; 4], ground: f64) {
     for [front, back] in [[front_left, back_left], [front_right, back_right]] {
         builder.quad(
             [low(front), low(back), top(ridge[1]), top(ridge[0])],
-            ROOF,
+            sheet,
             WORN,
         );
         for index in 0..=count {
             let share = index as f64 / count.max(1) as f64;
             let foot = low(front.lerp(back, share));
             let head = top(ridge[0].lerp(ridge[1], share));
-            builder.beam([foot, head], 0.14, 0.07, RIB, PLAIN);
+            builder.beam([foot, head], 0.14, 0.07, rib, PLAIN);
         }
     }
-    builder.beam([top(ridge[0]), top(ridge[1])], 0.5, 0.16, RIB, PLAIN);
-    vents(builder, hall, corners, ground);
+    builder.beam([top(ridge[0]), top(ridge[1])], 0.5, 0.16, rib, PLAIN);
 }
 
 fn end_of(at: DVec2, ridge: [DVec2; 2], out: DVec2) -> f64 {
@@ -351,7 +369,7 @@ fn vents(builder: &mut Builder, hall: &Hall, corners: [DVec2; 4], ground: f64) {
     }
 }
 
-fn face(builder: &mut Builder, [from, to]: [DVec2; 2], ground: f64) -> Face<'_> {
+pub(super) fn face(builder: &mut Builder, [from, to]: [DVec2; 2], ground: f64) -> Face<'_> {
     let along = (to - from).normalize_or_zero();
     Face {
         builder,
@@ -365,6 +383,10 @@ fn face(builder: &mut Builder, [from, to]: [DVec2; 2], ground: f64) -> Face<'_> 
 pub fn build(builder: &mut Builder, site: &Site, halls: &[Hall]) {
     for hall in halls {
         let flat = site.flatten(&hall.corners);
+        if hall.style == HallStyle::Port {
+            super::hall_port::build(builder, site, hall);
+            continue;
+        }
         let [front_left, front_right, back_right, back_left] = [flat[0], flat[1], flat[2], flat[3]];
         let ground = site.ground((front_left + front_right) / 2.0);
         face(builder, [front_left, front_right], ground).front(
@@ -382,11 +404,8 @@ pub fn build(builder: &mut Builder, site: &Site, halls: &[Hall]) {
             hall.eaves_m,
             false,
         );
-        roof(
-            builder,
-            hall,
-            [front_left, front_right, back_right, back_left],
-            ground,
-        );
+        let outline = [front_left, front_right, back_right, back_left];
+        roof(builder, hall, outline, ground, [ROOF, RIB]);
+        vents(builder, hall, outline, ground);
     }
 }

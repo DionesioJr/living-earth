@@ -7,6 +7,8 @@ RISE_PER_WIDTH = 0.24
 HIGHEST_RISE_M = 3.0
 BUILDINGS_LEVEL = 14
 HALLS = {"recife:686719": {"front_bearing": 199.0, "longitude": -34.87063, "latitude": -8.06212}}
+PORT_HALLS = [{"parts": ("recife:686411", "recife:686412"), "front_bearing": 28.0,
+               "longitude": -34.87143, "latitude": -8.06398, "eaves_m": 8.0, "rise_m": 3.6}]
 
 
 def footprint(buildings: Path, identifier: str, longitude: float, latitude: float):
@@ -44,8 +46,32 @@ def corners_of(ring: list, front_bearing: float, projection) -> list:
     return [left, right, *back]
 
 
-def halls_of(buildings: Path, projection) -> list:
+def rectangle_of(points: list, front_bearing: float) -> list:
+    out = (math.sin(math.radians(front_bearing)), math.cos(math.radians(front_bearing)))
+    along = (-out[1], out[0])
+    across = [x * along[0] + y * along[1] for x, y in points]
+    ahead = [x * out[0] + y * out[1] for x, y in points]
+
+    def corner(side: float, depth: float) -> tuple:
+        return along[0] * side + out[0] * depth, along[1] * side + out[1] * depth
+
+    return [corner(min(across), max(ahead)), corner(max(across), max(ahead)),
+            corner(max(across), min(ahead)), corner(min(across), min(ahead))]
+
+
+def port_halls_of(buildings: Path, projection) -> list:
     found = []
+    for hall in PORT_HALLS:
+        points = [projection.metres(*point) for part in hall["parts"]
+                  for point in footprint(buildings, part, hall["longitude"], hall["latitude"])["rings"][0]]
+        corners = rectangle_of(points, hall["front_bearing"])
+        found.append({"style": "port", "corners": [projection.degrees(corner) for corner in corners],
+                      "eaves_m": hall["eaves_m"], "rise_m": hall["rise_m"]})
+    return found
+
+
+def halls_of(buildings: Path, projection) -> list:
+    found = port_halls_of(buildings, projection)
     for identifier, hall in HALLS.items():
         building = footprint(buildings, identifier, hall["longitude"], hall["latitude"])
         corners = corners_of(building["rings"][0], hall["front_bearing"], projection)

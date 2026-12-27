@@ -81,4 +81,7 @@ pub enum PropKind {
     RockFlat,
     RockSmall,
     RockShard,
+    QuayStub,
+    BigBin,
+    UtilityPole,
 }

@@ -91,14 +91,13 @@ def styles() -> dict:
             floor(5.0, "arch", "door", 1.5, 0.05, 4.1),
             floor(5.0, "arch", "door", 1.4, 0.05, 4.2, balcony="each"),
         ], parapet_m=1.3, plinth_m=0.5),
-        "open_warehouse": style(dict(wall="#e9e5d8", trim="#f4f1e6", frame="#6b6f72", plinth="#8d877a", rail="#8d8d8a"), 3.8, [
-            floor(5.2, "rect", "void", 3.1, 0.1, 4.5),
-            floor(4.8, "rect", "shutter", 2.6, 0.9, 3.5),
-        ], parapet_m=0.3, plinth_m=0.5, pilasters=True),
-        "round_glass_tower": style(dict(wall="#aeb0ac", trim="#cfccc2", frame="#1b2026", plinth="#77746c", rail="#555555"), 1.6, [
-            floor(6.0, "rect", "glass", 1.2, 0.3, 5.0),
-            *[floor(3.4, "ribbon", "glass", 1.0, 1.0, 3.3) for _ in range(8)],
-        ], parapet_m=0.8, cornices=False),
+        "port_shell": style(dict(wall="#d8d6cd", trim="#e6e4dc", frame="#6b6f72", plinth="#8d877a", rail="#8d8d8a"), 4.0, [
+            floor(7.4),
+        ], parapet_m=0.2, plinth_m=0.3, cornices=False),
+        "round_glass_tower": style(dict(wall="#c3ccd2", trim="#e4e5e0", frame="#161b21", plinth="#dddad0", rail="#555555"), 1.6, [
+            floor(6.0, "rect", "glass", 0.3, 1.2, 3.6),
+            *[floor(3.4, "ribbon", "glass", 1.0, 0.55, 3.25) for _ in range(8)],
+        ], parapet_m=1.3, plinth_m=5.7, cornices=False),
         "ribbon_block": style(dict(wall="#b9955f", trim="#cdb98c", frame="#3b3226", plinth="#6e6050", rail="#3a3a3e"), 1.7, [
             floor(4.2, "rect", "door", 1.4, 0.1, 3.3),
             *[floor(3.6, "ribbon", "glass", 1.0, 1.3, 3.0) for _ in range(3)],
@@ -163,7 +162,8 @@ def buildings() -> dict:
         "recife:685759": {"style": "malakoff_wing", "roof": "#8f8c84"},
         "recife:685759-2": {"style": "malakoff_wing", "roof": "#8f8c84"},
         "recife:686719": {"style": "attic_santander", "roof": "#9fa2a2", "roof_kind": "gable"},
-        "recife:686412": {"style": "open_warehouse", "roof": "#c8612d", "roof_kind": "hip"},
+        "recife:686411": {"style": "port_shell", "height_m": 7.6, "roof": "#c8612d"},
+        "recife:686412": {"style": "port_shell", "height_m": 7.6, "roof": "#c8612d"},
         "recife:686454": {"style": "round_glass_tower", "roof": "#8c8a84"},
         "recife:686454-2": {"style": "round_glass_tower", "roof": "#8c8a84"},
         "recife:686462": {"style": "ribbon_block"},
