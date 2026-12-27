@@ -10,13 +10,24 @@
 - O que ainda não tem commit fica só na seção "Sem commit, com status", no topo, e desce para a data quando o commit for feito. A lista completa do que falta fica em [`backlog.md`](./backlog.md).
 
 ## Sem commit, com status
-Atualizado em 25/12/2026, 17h. Detalhes em [`backlog.md`](./backlog.md).
+Atualizado em 27/12/2026, 3h. Detalhes em [`backlog.md`](./backlog.md).
 
 **Em andamento**
-- Nada no momento.
+- Estradas, rios e lugares do mundo inteiro.
+- Segunda rodada do Marco Zero.
+- Nuvens de dia e 24 FPS no Máximo.
 
 **Próximo**
-1. Ruas e cidades do resto do mundo.
+1. Detalhe completo no resto do mundo, que depende de espaço em disco.
+
+## 27/12/2026
+- **Velocidade no Máximo, sem cortar nada:** no Marco Zero, parado, o quadro caiu de 392 para cerca de 145 ms. O programa parou de consultar o disco a cada quadro (`tile_stream.rs`), desenha os prédios antes do chão e do mais perto para o mais longe, e pula o que a placa diz estar escondido (`visibility/hidden.rs`). A lista de plantas é guardada enquanto a câmera quase não muda (`vegetation/steady.rs`), e o reflexo só é calculado onde há água visível.
+- **Cronômetro por etapa** do quadro, ligado com `EARTH_STATS` na medição (`pass_times.rs`).
+- **Nuvens** com volume, detalhe fino e luz espalhada no miolo, sem granulado (`clouds_*.wgsl`).
+- **Fozes:** o rio passa ao mar aos poucos, sem faixa de areia, em todo o litoral (`water_layer/mouths.rs`). O fundo raso fica abaixo da maré, e a cor real da água cobre até Maria Farinha. `check_mouths.py` confere as fozes sozinho.
+- **Prédios** apoiados na altura do piso da cidade (`raised_ground.rs`), contornos sobrepostos separados (`pipelines/buildings/separate.py`) e cornijas que param no vizinho.
+- **Marco Zero:** Armazéns do Porto, guarda do cais, bancos, tocos, placa, cestos, faixa de pedestres e base da torre redonda, comparados com o Street View.
+- **Ruas:** largura, calçamento e obstáculos corrigidos com o cadastro da Prefeitura (`pipelines/streets/refine.py`).
 
 ## 26/12/2026
 - Folhas contra o Sol baixo não brilham mais do que a luz que recebem (`vegetation_light.wgsl`).
