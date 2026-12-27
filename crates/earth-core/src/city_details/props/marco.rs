@@ -1,6 +1,6 @@
 use glam::DVec2;
 
-use super::super::builder::{Builder, Color, GRAIN, PLAIN, WORN};
+use super::super::builder::{Builder, Color, GRAIN, GRIME, PLAIN, WEATHERED_METAL, WORN};
 use super::super::stroke_font;
 use super::lathe::turned;
 use super::{PropKind, at, block, column};
@@ -12,6 +12,8 @@ const SEAT_STONE: Color = [0.125, 0.074, 0.060];
 const SEAT_FOOT: Color = [0.17, 0.125, 0.105];
 const DRUM: Color = [0.13, 0.37, 0.018];
 const DRUM_LID: Color = [0.075, 0.23, 0.012];
+const GRATE_FRAME: Color = [0.045, 0.022, 0.012];
+const GRATE_BAR: Color = [0.12, 0.055, 0.03];
 const STUB: Color = [0.14, 0.058, 0.042];
 const BIG_BIN: Color = [0.22, 0.48, 0.012];
 const BIG_BIN_MOUTH: Color = [0.012, 0.016, 0.008];
@@ -56,7 +58,13 @@ fn palm_pit(builder: &mut Builder) {
     }
 }
 
+fn grime(builder: &mut Builder, [x, y]: [f64; 2]) {
+    let corners = [[-x, -y], [x, -y], [x, y], [-x, y]].map(|[east, north]| at(east, north, 0.012));
+    builder.quad(corners, SOIL, GRIME);
+}
+
 fn granite_bench(builder: &mut Builder) {
+    grime(builder, [2.5, 0.55]);
     for x in [-1.95, -0.65, 0.65, 1.95] {
         block(builder, [x, 0.0], [0.24, 0.40], [0.0, 0.36], SEAT_FOOT);
     }
@@ -64,6 +72,7 @@ fn granite_bench(builder: &mut Builder) {
 }
 
 fn drum(builder: &mut Builder) {
+    grime(builder, [0.55, 0.55]);
     let body = [
         [0.29, 0.0],
         [0.29, 0.28],
@@ -141,11 +150,13 @@ fn map_plaque(builder: &mut Builder) {
 }
 
 fn quay_stub(builder: &mut Builder) {
+    grime(builder, [0.26, 0.26]);
     block(builder, [0.0, 0.0], [0.2, 0.2], [0.0, 0.42], STUB);
     block(builder, [0.0, 0.0], [0.16, 0.16], [0.42, 0.46], STUB);
 }
 
 fn big_bin(builder: &mut Builder) {
+    grime(builder, [0.75, 0.75]);
     let body = [
         [0.34, 0.0],
         [0.40, 0.08],
@@ -164,7 +175,24 @@ fn big_bin(builder: &mut Builder) {
     );
 }
 
+fn drain_grate(builder: &mut Builder) {
+    block(
+        builder,
+        [0.0, 0.0],
+        [1.96, 0.42],
+        [0.004, 0.014],
+        GRATE_FRAME,
+    );
+    for bar in 0..16 {
+        let x = -0.9 + 0.12 * f64::from(bar);
+        let corners = [[x, -0.17], [x + 0.055, -0.17], [x + 0.055, 0.17], [x, 0.17]]
+            .map(|[east, north]| at(east, north, 0.017));
+        builder.quad(corners, GRATE_BAR, WEATHERED_METAL);
+    }
+}
+
 fn utility_pole(builder: &mut Builder) {
+    grime(builder, [0.55, 0.55]);
     let body = [[0.15, 0.0], [0.095, 11.0], [0.0, 11.02]];
     turned(builder, DVec2::ZERO, &body, 12, POLE, WORN);
     block(builder, [0.0, 0.22], [0.46, 0.22], [3.6, 4.25], POLE_BOX);
@@ -211,6 +239,7 @@ pub(super) fn draw(builder: &mut Builder, kind: PropKind) {
         PropKind::QuayStub => quay_stub(builder),
         PropKind::BigBin => big_bin(builder),
         PropKind::UtilityPole => utility_pole(builder),
+        PropKind::DrainGrate => drain_grate(builder),
         _ => {}
     }
 }

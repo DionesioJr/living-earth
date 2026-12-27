@@ -141,6 +141,9 @@ fn pattern(material: u32, uv: vec2<f32>) -> f32 {
         case BRONZE: {
             return 1.0 + (noise(uv / 0.09) - 0.5) * 0.45 + (noise(uv / 0.014) - 0.5) * 0.2;
         }
+        case WALL_PANEL: {
+            return wall_panels(uv);
+        }
         case PLANKS: {
             return jointed(uv, vec2<f32>(2.2, 0.16), 0.008, 0.4, 0.35);
         }
@@ -161,7 +164,13 @@ fn fragment_main(input: VertexOutput) -> @location(0) vec4<f32> {
     let night = lamps_on(input.up);
     let visible = sun_visibility(input.view_position, normal);
     let light = surface_light(normal, input.up, visible);
+    if input.material == GRIME && !grime_shows(input.uv) {
+        discard;
+    }
     var color = paving(input.material, input.uv, input.albedo, surface) * light;
+    if input.material == REFLECT_GLASS || input.material == SHOP_GLASS {
+        color = glazed(input, normal, night);
+    }
     if input.material == RIPPLES {
         let glance = 1.0 - abs(dot(normal, normalize(input.view_position)));
         let wave = noise(input.uv / 0.45) * noise(input.uv / 1.7 + vec2<f32>(7.0, 3.0));

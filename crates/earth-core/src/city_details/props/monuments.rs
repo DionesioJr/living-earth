@@ -1,8 +1,9 @@
 use glam::DVec2;
 
-use super::super::builder::{Builder, Color, PLAIN, ring};
+use super::super::builder::{Builder, Color, PLAIN, WEATHERED_METAL, ring};
 use super::{PropKind, at, block, column};
 
+const RAIL_WHITE: Color = [0.66, 0.66, 0.62];
 const CREAM_STONE: Color = [0.55, 0.49, 0.36];
 const GREY_STONE: Color = [0.33, 0.34, 0.31];
 const GRANITE: Color = [0.16, 0.20, 0.18];
@@ -113,6 +114,33 @@ fn crab(builder: &mut Builder) {
     }
 }
 
+fn stair_rail(builder: &mut Builder) {
+    let tube = |builder: &mut Builder, from: [f64; 3], to: [f64; 3], size: f64| {
+        let ends = [at(from[0], from[1], from[2]), at(to[0], to[1], to[2])];
+        builder.beam(ends, size, size, RAIL_WHITE, WEATHERED_METAL);
+    };
+    for side in [-0.06, 1.26] {
+        for index in 0..=4 {
+            let step = f64::from(index) * 2.25;
+            let along = -2.6 + step * 0.55;
+            let foot = -step * 0.24;
+            let base = [
+                at(along, side, foot - 0.1),
+                at(along + 0.06, side, foot - 0.1),
+            ];
+            builder.beam(base, 0.06, 1.05, RAIL_WHITE, WEATHERED_METAL);
+        }
+        for height in [0.5, 0.93] {
+            tube(
+                builder,
+                [-2.6, side, height],
+                [2.35, side, height - 2.16],
+                0.06,
+            );
+        }
+    }
+}
+
 pub(super) fn draw(builder: &mut Builder, kind: PropKind) {
     match kind {
         PropKind::RioBranco => rio_branco(builder),
@@ -168,6 +196,7 @@ pub(super) fn draw(builder: &mut Builder, kind: PropKind) {
                 let top = -f64::from(index) * 0.24;
                 block(builder, [along, 0.6], [0.56, 1.2], [-3.4, top], GREY_STONE);
             }
+            stair_rail(builder);
         }
         _ => {}
     }

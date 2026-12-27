@@ -38,7 +38,7 @@ pub fn shine(kind: PropKind) -> Option<Shine> {
         PropKind::Arm => (WHITE_LED, 0.65, 8.8, 22.0, 2.2),
         PropKind::Petal => (WHITE_LED, 0.8, 9.8, 24.0, 0.0),
         PropKind::TwinArm => (WHITE_LED, 0.75, 9.0, 24.0, 0.0),
-        PropKind::Floodlight => (FLOODLIGHT_WHITE, 1.1, 14.6, 42.0, 0.3),
+        PropKind::Floodlight => (FLOODLIGHT_WHITE, 2.1, 16.5, 58.0, 0.3),
         _ => return None,
     };
     Some(Shine {

@@ -12,6 +12,8 @@ struct VertexInput {
     @location(10) turn: vec4<f32>,
 }
 
+const SHOP_GLASS_MATERIAL: u32 = 30u;
+
 struct VertexOutput {
     @builtin(position) clip: vec4<f32>,
     @location(0) view_position: vec3<f32>,
@@ -60,6 +62,9 @@ fn vertex_main(input: VertexInput) -> VertexOutput {
     output.normal = input.tile_east * normal.x + input.tile_north * normal.y + up * input.normal.z;
     output.up = up;
     output.uv = input.uv;
+    if u32(round(input.color.a * 255.0)) == SHOP_GLASS_MATERIAL {
+        output.uv = vec2<f32>(input.uv.x, input.position.z);
+    }
     output.albedo = input.color.rgb * input.color.rgb;
     output.material = u32(round(input.color.a * 255.0));
     output.from_centre = length(input.position.xy);

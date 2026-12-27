@@ -84,4 +84,5 @@ pub enum PropKind {
     QuayStub,
     BigBin,
     UtilityPole,
+    DrainGrate,
 }

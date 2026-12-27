@@ -45,6 +45,13 @@ fn pink_granite(uv: vec2<f32>, albedo: vec3<f32>) -> vec3<f32> {
     let far = 1.0 - smoothstep(0.12, 0.45, pixel_size(uv));
     color *= granite_grain(uv) * (1.0 + (noise(uv / 2.7) - 0.5) * 0.16 + (group - 0.5) * 0.13 * far);
     color *= 1.0 - 0.34 * seam(piece.z, 0.003, pixel_size(uv));
+    let slab = floor(uv / vec2<f32>(0.4, 0.2));
+    let mended = step(0.988, speckle(slab + vec2<f32>(41.0, 17.0))) * far;
+    color = mix(color, color * vec3<f32>(0.74, 0.76, 0.8), mended);
+    let soil = smoothstep(0.55, 0.9, noise(uv / 1.3 + vec2<f32>(23.0, 4.0)) * noise(uv / 0.37) * 2.0);
+    color *= 1.0 - 0.2 * soil;
+    let gum = step(0.992, speckle(floor(uv / 0.045))) * (1.0 - smoothstep(0.01, 0.04, pixel_size(uv)));
+    color *= 1.0 - 0.45 * gum;
     let divider = abs(fract(uv.x / 4.4) - 0.5) * 4.4;
     return color * (1.0 - 0.22 * seam(divider, 0.035, pixel_size(uv)));
 }
@@ -243,6 +250,15 @@ fn paving(material: u32, uv: vec2<f32>, albedo: vec3<f32>, surface: f32) -> vec3
         }
         case WET_CONCRETE: {
             return wet_concrete(uv, albedo);
+        }
+        case ROAD_PAINT: {
+            return road_paint(uv, albedo);
+        }
+        case WEATHERED_METAL: {
+            return weathered_metal(uv, albedo);
+        }
+        case GRIME: {
+            return albedo;
         }
         case ROCK: {
             return rock_stone(uv, albedo);

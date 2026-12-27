@@ -383,6 +383,10 @@ pub(super) fn face(builder: &mut Builder, [from, to]: [DVec2; 2], ground: f64) -
 pub fn build(builder: &mut Builder, site: &Site, halls: &[Hall]) {
     for hall in halls {
         let flat = site.flatten(&hall.corners);
+        if hall.style == HallStyle::Tower {
+            super::hall_tower::build(builder, site, hall);
+            continue;
+        }
         if hall.style == HallStyle::Port {
             super::hall_port::build(builder, site, hall);
             continue;

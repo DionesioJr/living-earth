@@ -77,6 +77,11 @@ fn element_paint(input: ReliefOutput, wall: Wall) -> vec3<f32> {
     return input.paint.rgb;
 }
 
+fn uses_painted_surface(element: u32) -> bool {
+    return element == PLAIN_ELEMENT || element == PAINTED_ELEMENT || element == JOINERY_ELEMENT
+        || element == GLASS_ELEMENT || element == REVEAL_ELEMENT || element == PORCH_ELEMENT;
+}
+
 @fragment
 fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     let normal = normalize(input.normal);
@@ -91,6 +96,10 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     );
     let view = input.view_position / max(distance, 0.001);
     let element = input.element;
+    if !faded_near(input.view_position + plane * input.depth, input.reach, input.clip.xy) {
+        discard;
+        return vec4<f32>(0.0);
+    }
     let front = sky_at(plane, up);
     let ray = vec3<f32>(dot(view, along), dot(view, up), max(-dot(view, plane), 0.03));
     var wall = wall_of(input.at, max(surface_footprint, vec2<f32>(0.001)), f32(input.facade.x) * 0.1, f32(input.facade.y) * 0.1, input.facade.z, input.facade.w, input.color, ray, front.lights);
@@ -114,19 +123,18 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     }
     let lit = Lit(input.view_position, normal, up, along, view, distance, surface_footprint, blocked, shut, shadow_at, 1.0);
     let paint = element_paint(input, wall);
-    let beyond = !faded_near(input.view_position + plane * input.depth, input.reach, input.clip.xy);
 
     var color = vec3<f32>(0.0);
     var coverage = 1.0;
-    var surface = painted_surface(wall);
+    var surface: Surface;
+    if uses_painted_surface(element) {
+        surface = painted_surface(wall);
+    }
     var shaded = wall;
     var is_solid = false;
     if element >= AIR_UNIT_ELEMENT {
         let detail = Detail(element, input.at, input.hole, paint, normal, up, view, input.view_position, surface_footprint);
         let found = detail_color(detail);
-        if beyond {
-            discard;
-        }
         return vec4<f32>(finish(found.rgb, input.view_position), found.a * thin_coverage(input.thickness, distance));
     }
     switch element {
@@ -190,9 +198,6 @@ fn fragment_main(input: ReliefOutput) -> @location(0) vec4<f32> {
     }
     if is_solid {
         color = lit_wall(surface, shaded, lit);
-    }
-    if beyond {
-        discard;
     }
     return vec4<f32>(finish(color, input.view_position), coverage * thin_coverage(input.thickness, distance));
 }

@@ -33,6 +33,12 @@ pub const ROCK: u8 = 25;
 pub const FAN_SETTS: u8 = 26;
 pub const ARC_MOSAIC: u8 = 27;
 pub const WET_CONCRETE: u8 = 28;
+pub const REFLECT_GLASS: u8 = 29;
+pub const SHOP_GLASS: u8 = 30;
+pub const WALL_PANEL: u8 = 31;
+pub const ROAD_PAINT: u8 = 32;
+pub const GRIME: u8 = 33;
+pub const WEATHERED_METAL: u8 = 34;
 
 pub type Color = [f32; 3];
 

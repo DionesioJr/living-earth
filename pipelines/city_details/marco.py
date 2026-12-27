@@ -4,6 +4,7 @@
 # ///
 import argparse
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -30,6 +31,7 @@ CREDIT = (
     " Junancy B Wanderley Jr e LeonardoOG (CC BY 4.0 e CC BY-SA 4.0), adonis (CC BY-SA 2.5), Rodrigo Pereira da Silva"
     " (CC BY-SA 3.0), Leonaardog (CC BY-SA 3.0 e 4.0), Wilfredo Rodríguez (CC0) e Portal da Copa/ME (CC BY 3.0 br). Formas das pedras: Poly Haven (CC0)."
 )
+EARLIER_CREDIT = re.compile(r" Marco Zero, Parque das Esculturas e molhe:.*?Poly Haven \(CC0\)\.")
 ILLUSTRATIVE = "faixa e azulejos da borda, mobiliário da praça, fachadas dos Armazéns do Porto, fileiras de esculturas e pedras do molhe"
 
 
@@ -58,8 +60,8 @@ def refine(folder: Path, osm: Path, palms: Path, streets: Path, buildings: Path)
     low, high = degrees((west, south)), degrees((east, north))
     old = metadata["bounds"]
     metadata["bounds"] = [min(old[0], low[0]), min(old[1], low[1]), max(old[2], high[0]), max(old[3], high[1])]
-    metadata["attribution"] = metadata["attribution"].replace(CREDIT, "") + CREDIT
-    metadata["illustrative"] = [item for item in metadata["illustrative"] if item != ILLUSTRATIVE] + [ILLUSTRATIVE]
+    metadata["attribution"] = EARLIER_CREDIT.sub("", metadata["attribution"]) + CREDIT
+    metadata["illustrative"] = [item for item in metadata["illustrative"] if "fileiras de esculturas" not in item] + [ILLUSTRATIVE]
     path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

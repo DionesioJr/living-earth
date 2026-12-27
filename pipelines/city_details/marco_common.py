@@ -11,6 +11,9 @@ ORIGIN = (-34.8705, -8.0635)
 METRES_EAST, METRES_NORTH = 110_250.0, 110_570.0
 MARK = "marco"
 SECTIONS = ("floors", "quays", "roses", "bridges", "objects", "edges", "crossings", "wires", "halls")
+REPLACED = {kind: "statue" for kind in (
+    "drum_figure", "twin_figure", "totem_beads", "totem_bird", "totem_bust", "totem_horns", "totem_woman", "totem_egg",
+)} | {"granite_bench": "bench"}
 OVERPASS = "https://overpass-api.de/api/interpreter"
 QUERY = """[out:json][timeout:90];
 (
@@ -47,6 +50,15 @@ def lerp(a, b, share):
     return a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share
 
 
+def restored(item):
+    if not isinstance(item, dict) or item.get("src") != MARK:
+        return item
+    original = REPLACED.get(item.get("kind"))
+    if original is None:
+        return None
+    return {"kind": original, "point": item["point"], "heading": item.get("heading", 0.0)}
+
+
 def osm_ways(path: Path) -> dict:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -69,7 +81,7 @@ class Tiles:
             found = json.loads(zlib.decompress(path.read_bytes()))
             tile = self.empty()
             for section, items in found.items():
-                tile[section] = [item for item in items if not (isinstance(item, dict) and item.get("src") == MARK)]
+                tile[section] = [kept for kept in map(restored, items) if kept is not None]
             self.content[(int(path.parent.name), int(path.stem))] = tile
 
     @staticmethod

@@ -134,3 +134,22 @@ observed = [
     "Fileira de tocos quadrados marrom avermelhados separando o paralelepípedo da praça",
     "Armazéns do Porto com empena clara, letreiro, vidro esverdeado em cima e térreo escuro recuado",
 ]
+
+[[view]]
+name = "aerial_open_photo"
+link = "https://commons.wikimedia.org/wiki/File:Recife_Antigo,_Recife_(PE).jpg"
+picture_date = "Portal da Copa/ME, CC BY 3.0 br"
+observed = [
+    "Armazéns do Porto com telhado alaranjado de duas águas e colunata dos dois lados",
+    "Torre redonda com núcleo vertical escuro de um lado e anel saliente no topo",
+]
+
+[[view]]
+name = "sculpture_park_harbour_side"
+link = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-8.063934,-34.869167&heading=200&pitch=0&fov=90"
+picture_date = "mar. 2017, foto de visitante"
+observed = [
+    "Borda do porto com capeamento de pedra bruta marrom, irregular, na altura do joelho",
+    "Chão de pedras pequenas claras, colunas de cerâmica sobre bases quadradas de blocos",
+    "Coluna de Cristal sobre cubo de tijolo com porta",
+]

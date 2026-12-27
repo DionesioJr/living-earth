@@ -3,6 +3,7 @@ import math
 from marco_common import Tiles, add, lerp, metres, unit
 from pavements import Carriageways
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely import make_valid
 from shapely.ops import linemerge, unary_union
 
 ROSE_CENTRE = (-69.0, 39.0)
@@ -20,9 +21,12 @@ PIECE_M = 4.0
 AREA = (-112.0, -35.0, -18.0, 98.0)
 AVENUE_BESIDE = (-55.0, 122.0)
 AVENUE_SPAN = box(-80.0, 92.0, 20.0, 260.0)
-ZEBRA_FROM_M, ZEBRA_STRIPES = 5.0, 8
+ZEBRA_FROM_M, ZEBRA_STRIPES = 5.0, 14
+AVENUE_REACH_M, DRAIN_INLAND_M = 18.0, 1.25
+NEARBY_STREETS_M = 400.0
 STUB_OFFSET_M, STUB_SPACING_M = 4.65, 1.45
 STUB_WEST_END_X = -89.0
+SAME_SEAT_M = 1.0
 BIG_BINS = ((-75.4, -9.8), (-78.9, -8.3))
 UTILITY_POLES = ((-86.0, 8.0),)
 
@@ -106,19 +110,35 @@ def pave_south(tiles: Tiles) -> None:
         bands(tiles, kind, first, second)
 
 
-def crossing(tiles: Tiles, chain: list) -> None:
+def crossing(tiles: Tiles, chain: list, streets: list) -> None:
     part = [spot for spot in chain if spot[1] > 45.0]
-    near, far = offset(part, -0.15), offset(part, -7.6)
-    bands(tiles, "herringbone", near, far, ROAD_ORDER)
+    roads = unary_union(Carriageways(streets).areas)
+    reach = Polygon(offset(part, -0.15) + offset(part, -AVENUE_REACH_M)[::-1])
+    paved = make_valid(reach).intersection(make_valid(roads.buffer(KERB_REACH_M)))
+    for piece in getattr(paved, "geoms", [paved]):
+        if isinstance(piece, Polygon) and piece.area > 1.0:
+            tiles.floor("herringbone", list(piece.exterior.coords)[:-1], ROAD_ORDER)
     spot, direction = next(along(part, 100.0, ZEBRA_FROM_M))
     out = toward(spot, direction, ROSE_CENTRE)
     out = (-out[0], -out[1])
     for stripe in range(ZEBRA_STRIPES):
         near_side = add(spot, out, 0.4 + 0.95 * stripe)
         far_side = add(spot, out, 0.9 + 0.95 * stripe)
+        if not roads.contains(Point(far_side)):
+            break
         ring = [add(near_side, direction, -2.4), add(far_side, direction, -2.4),
                 add(far_side, direction, 2.4), add(near_side, direction, 2.4)]
         tiles.floor("paint", ring, ROAD_ORDER + 1)
+
+
+def drain(tiles: Tiles, lines: list) -> None:
+    for first, second in lines:
+        direction = unit(first, second)
+        middle = lerp(first, second, 0.5)
+        inward = toward(middle, direction, ROSE_CENTRE)
+        for share in (0.25, 0.75):
+            spot = add(lerp(first, second, share), inward, DRAIN_INLAND_M)
+            tiles.thing("drain_grate", spot, heading_of(direction) + 90)
 
 
 def line_stubs(tiles: Tiles) -> None:
@@ -145,6 +165,7 @@ def quay_wall(tiles: Tiles, ways: dict) -> None:
                     lines.append((first, second))
     for first, second in lines:
         tiles.edge("quay_rail", first, second)
+    drain(tiles, lines)
 
     def doubled(edge: dict) -> bool:
         if edge["kind"] != "wall":
@@ -163,9 +184,11 @@ def furnish(tiles: Tiles, chain: list, palms: list) -> None:
     for seat in seats:
         tiles.thing("granite_bench", metres(seat["point"]), seat.get("heading", 0.0))
     southern = sorted((spot for spot in near if spot[1] < 0.0), key=lambda spot: spot[0])
+    taken = [metres(seat["point"]) for seat in seats]
     for a, b in zip(southern, southern[1:]):
-        if 4.5 < math.dist(a, b) < 20.0:
-            tiles.thing("granite_bench", lerp(a, b, 0.5), heading_of(unit(a, b)) + 90)
+        middle = lerp(a, b, 0.5)
+        if 4.5 < math.dist(a, b) < 20.0 and all(math.dist(middle, seat) > SAME_SEAT_M for seat in taken):
+            tiles.thing("granite_bench", middle, heading_of(unit(a, b)) + 90)
     for spot, direction in along(offset(chain, AZULEJO_M + BORDER_M + 0.9), 15.0, 6.0):
         tiles.thing("drum", spot, heading_of(direction))
     singer = tiles.remove("objects", lambda o: o["kind"] == "statue" and math.dist(metres(o["point"]), (-67, -9)) < 3)
@@ -191,12 +214,13 @@ def yellow_kerb(tiles: Tiles, streets: list) -> None:
 
 
 def refine_square(tiles: Tiles, ways: dict, palms: list, streets: list) -> None:
+    streets = [street for street in streets if street.line.distance(Point(ROSE_CENTRE)) < NEARBY_STREETS_M]
     chain = street_side(outline(tiles), streets)
     inner = offset(chain, AZULEJO_M)
     bands(tiles, "azulejo", chain, inner)
     bands(tiles, "square_border", inner, offset(chain, AZULEJO_M + BORDER_M))
     pave_south(tiles)
-    crossing(tiles, chain)
+    crossing(tiles, chain, streets)
     line_stubs(tiles)
     quay_wall(tiles, ways)
     furnish(tiles, chain, palms)

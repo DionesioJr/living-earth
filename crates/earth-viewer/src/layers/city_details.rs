@@ -179,7 +179,8 @@ impl CityDetailsLayer {
                 concat!(
                     include_str!("../shaders/city_details.wgsl"),
                     include_str!("../shaders/city_details_surface.wgsl"),
-                    include_str!("../shaders/city_details_granite.wgsl")
+                    include_str!("../shaders/city_details_granite.wgsl"),
+                    include_str!("../shaders/city_details_facade.wgsl")
                 ),
                 SurfaceKind::Opaque,
             ),

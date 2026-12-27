@@ -5,6 +5,7 @@ mod edges;
 mod floors;
 mod hall;
 mod hall_port;
+mod hall_tower;
 mod mesh;
 mod props;
 mod quay_reach;
@@ -164,6 +165,7 @@ pub enum HallStyle {
     #[default]
     Craft,
     Port,
+    Tower,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

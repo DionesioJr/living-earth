@@ -3,7 +3,7 @@ use glam::DVec2;
 use super::builder::{
     ARC_MOSAIC, AZULEJO, Builder, COBBLES, CONCRETE, Color, DIAGONAL_GREY, FAN_SETTS, GRAIN, GRASS,
     GROOVED, HERRINGBONE, MOSAIC, PAVERS, PINK_GRANITE, PLAIN, PLANKS, PORTUGUESE_STONE, RIPPLES,
-    ROAD_CONCRETE, ROCK, ROSY_SETTS, SCROLLS, SLABS, SQUARE_BORDER, WET_CONCRETE,
+    ROAD_CONCRETE, ROAD_PAINT, ROCK, ROSY_SETTS, SCROLLS, SLABS, SQUARE_BORDER, WET_CONCRETE,
 };
 use super::mesh::Site;
 use super::{Floor, FloorKind};
@@ -123,7 +123,10 @@ fn first_side(rings: &[Vec<DVec2>]) -> (DVec2, DVec2) {
 pub fn pave(builder: &mut Builder, site: &Site, floors: &[Floor]) {
     for floor in floors {
         let rings: Vec<Vec<DVec2>> = floor.rings.iter().map(|ring| site.flatten(ring)).collect();
-        let (color, material, longest_m) = look(floor.kind);
+        let (color, mut material, longest_m) = look(floor.kind);
+        if floor.kind == FloorKind::Paint && floor.order > 0 {
+            material = ROAD_PAINT;
+        }
         let lift = lift(floor.kind, floor.order);
         let (along, edge) = match material {
             SCROLLS | ROAD_CONCRETE => (longest_side(&rings), DVec2::ZERO),

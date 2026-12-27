@@ -4,6 +4,7 @@ ATTRIBUTION = (
     "Fachadas do Recife Antigo descritas a partir de fotos abertas: Portal da Copa/ME (CC BY 3.0 br), "
     "Wilfredo Rodríguez (CC0), Marcos Elias de Oliveira Júnior (CC0), Lais Castro, Karlavidal, "
     "Antoine Guillas, Pedro P. Palazzo, Joelkaula, Leonaardog, Ricardo André Frantz (CC BY-SA), "
+    "LeonardoOG (CC BY 4.0 e CC BY-SA 4.0), "
     "A. Júnior e Abdias Jr (CC BY 2.0). Lista em assets/licenses/buildings_of_note.txt"
 )
 
@@ -26,6 +27,8 @@ PHOTOS = [
     "Rua do Bom Jesus - Recife Antigo - Recife, Pernambuco, Brasil (8646644308).jpg",
     "Torre malakoff.jpg",
     "(1) Marco Zero (Recife).jpg",
+    "Marco Zero de Recife - Praça Rio Branco - (19-09-2017) - Culture of Pernambuco.jpg",
+    "2017-10-19 - Praça Rio Branco - Marco Zero - Recife - PE - Brasil.jpg",
 ]
 
 CAIXA = dict(wall="#e3c679", trim="#f1e9d0", frame="#e6e2d6", plinth="#77757a", rail="#e8e0cc")
@@ -91,9 +94,10 @@ def styles() -> dict:
             floor(5.0, "arch", "door", 1.5, 0.05, 4.1),
             floor(5.0, "arch", "door", 1.4, 0.05, 4.2, balcony="each"),
         ], parapet_m=1.3, plinth_m=0.5),
-        "port_shell": style(dict(wall="#d8d6cd", trim="#e6e4dc", frame="#6b6f72", plinth="#8d877a", rail="#8d8d8a"), 4.0, [
-            floor(7.4),
-        ], parapet_m=0.2, plinth_m=0.3, cornices=False),
+        "port_shell": style(dict(wall="#d8d6cd", trim="#e6e4dc", frame="#3a4246", plinth="#8d877a", rail="#8d8d8a"), 5.6, [
+            floor(3.9, "rect", "void", 3.8, 0.4, 3.4),
+            floor(3.5, "rect", "glass", 2.2, 0.9, 2.8),
+        ], parapet_m=0.2, plinth_m=0.0, cornices=False),
         "round_glass_tower": style(dict(wall="#c3ccd2", trim="#e4e5e0", frame="#161b21", plinth="#dddad0", rail="#555555"), 1.6, [
             floor(6.0, "rect", "glass", 0.3, 1.2, 3.6),
             *[floor(3.4, "ribbon", "glass", 1.0, 0.55, 3.25) for _ in range(8)],
@@ -162,8 +166,8 @@ def buildings() -> dict:
         "recife:685759": {"style": "malakoff_wing", "roof": "#8f8c84"},
         "recife:685759-2": {"style": "malakoff_wing", "roof": "#8f8c84"},
         "recife:686719": {"style": "attic_santander", "roof": "#9fa2a2", "roof_kind": "gable"},
-        "recife:686411": {"style": "port_shell", "height_m": 7.6, "roof": "#c8612d"},
-        "recife:686412": {"style": "port_shell", "height_m": 7.6, "roof": "#c8612d"},
+        "recife:686411": {"style": "port_shell", "height_m": 7.6, "roof": "#c8612d", "roof_kind": "gable"},
+        "recife:686412": {"style": "port_shell", "height_m": 7.6, "roof": "#c8612d", "roof_kind": "gable"},
         "recife:686454": {"style": "round_glass_tower", "roof": "#8c8a84"},
         "recife:686454-2": {"style": "round_glass_tower", "roof": "#8c8a84"},
         "recife:686462": {"style": "ribbon_block"},

@@ -46,6 +46,22 @@ def corners_of(ring: list, front_bearing: float, projection) -> list:
     return [left, right, *back]
 
 
+TOWERS = [{"centre": (-124.0, 8.0), "rim": (-113.1, 8.0), "core": ((-131.0, -7.95), (-122.0, -5.2)),
+           "origin": (-34.8705, -8.0635), "eaves_m": 33.9}]
+METRES_PER_DEGREE_EAST, METRES_PER_DEGREE_NORTH = 110_250.0, 110_570.0
+
+
+def towers_of() -> list:
+    found = []
+    for tower in TOWERS:
+        longitude, latitude = tower["origin"]
+        spots = [tower["centre"], tower["rim"], *tower["core"]]
+        corners = [[round(longitude + x / METRES_PER_DEGREE_EAST, 7), round(latitude + y / METRES_PER_DEGREE_NORTH, 7)]
+                   for x, y in spots]
+        found.append({"style": "tower", "corners": corners, "eaves_m": tower["eaves_m"], "rise_m": 0.0})
+    return found
+
+
 def rectangle_of(points: list, front_bearing: float) -> list:
     out = (math.sin(math.radians(front_bearing)), math.cos(math.radians(front_bearing)))
     along = (-out[1], out[0])
@@ -71,7 +87,7 @@ def port_halls_of(buildings: Path, projection) -> list:
 
 
 def halls_of(buildings: Path, projection) -> list:
-    found = port_halls_of(buildings, projection)
+    found = port_halls_of(buildings, projection) + towers_of()
     for identifier, hall in HALLS.items():
         building = footprint(buildings, identifier, hall["longitude"], hall["latitude"])
         corners = corners_of(building["rings"][0], hall["front_bearing"], projection)
