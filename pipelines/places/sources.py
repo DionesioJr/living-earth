@@ -1,6 +1,7 @@
+import os
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+DATA = Path(os.environ.get("EARTH_DATA") or Path(__file__).resolve().parents[2] / "data")
 SOURCE = DATA / "source/places"
 OUTPUT = DATA / "places"
 

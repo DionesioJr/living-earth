@@ -1,0 +1,8 @@
+data/places (level 7) and data/places/search/world: villages, neighbourhoods,
+mountains, islands, bays, parks and airports of the world.
+(c) GeoNames, Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+https://download.geonames.org/export/dump/readme.txt
+
+Taken from allCountries.zip, with Portuguese names from alternateNamesV2,
+filtered and re-encoded by pipelines/places/world.py.

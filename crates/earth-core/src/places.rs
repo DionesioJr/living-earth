@@ -22,6 +22,12 @@ pub enum WorldPlaceKind {
     Strait,
     Lagoon,
     Fjord,
+    Village,
+    Neighbourhood,
+    Peak,
+    Island,
+    Park,
+    Airport,
     #[serde(other)]
     Other,
 }
@@ -44,6 +50,8 @@ pub struct PlaceMetadata {
     pub attribution: String,
     pub encoding: String,
     pub levels: Vec<u8>,
+    #[serde(default)]
+    pub local_level: Option<u8>,
 }
 
 pub struct PlaceStore {
@@ -62,6 +70,15 @@ impl PlaceStore {
 
     pub fn metadata(&self) -> Option<&PlaceMetadata> {
         self.layer.as_ref().map(|(_, metadata)| metadata)
+    }
+
+    pub fn load_tile(&self, tile: TileId) -> Result<Vec<WorldPlace>, DataError> {
+        let Some((folder, _)) = &self.layer else {
+            return Ok(Vec::new());
+        };
+        let folder = folder.join("local").join(tile.level.to_string());
+        let found = read_tile::<PlaceTile>(&folder, tile)?;
+        Ok(found.map_or_else(Vec::new, |tile| tile.places))
     }
 
     pub fn load_level(&self, level: u8) -> Result<Vec<WorldPlace>, DataError> {
@@ -95,7 +112,7 @@ mod tests {
         );
         let tile = br#"{"places":[
             {"id":1,"name":"Recife","kind":"city","rank":5,"population":1,"country":"BR","point":[-34.9,-8.05]},
-            {"id":2,"name":"Pico","kind":"peak","rank":4,"population":null,"country":null,"point":[-32.4,-3.8]}]}"#;
+            {"id":2,"name":"Pico","kind":"volcano","rank":4,"population":null,"country":null,"point":[-32.4,-3.8]}]}"#;
         folder.write("3/6/4.bin", &deflate(tile));
         let store = PlaceStore::open(&folder.0).unwrap();
         let places = store.load_level(3).unwrap();

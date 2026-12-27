@@ -1,5 +1,6 @@
 mod landmark_lines;
 mod matching;
+mod shards;
 
 use std::path::Path;
 
@@ -7,6 +8,7 @@ use serde::Deserialize;
 
 use crate::data_file::{DataError, inflate, read, read_optional};
 use crate::landmarks::{LandmarkKind, Landmarks};
+use shards::Shards;
 
 pub use matching::normalize;
 
@@ -29,6 +31,10 @@ pub enum FoundKind {
     Beach,
     Peak,
     Station,
+    Village,
+    Bay,
+    Park,
+    Airport,
     Landmark(LandmarkKind),
 }
 
@@ -71,6 +77,7 @@ pub struct SearchIndex {
     text: String,
     entries: Vec<Entry>,
     words: Vec<Word>,
+    shards: Option<Box<Shards>>,
 }
 
 impl FoundKind {
@@ -89,6 +96,10 @@ impl FoundKind {
             "beach" => Self::Beach,
             "peak" => Self::Peak,
             "station" => Self::Station,
+            "village" => Self::Village,
+            "bay" => Self::Bay,
+            "park" => Self::Park,
+            "airport" => Self::Airport,
             _ => return LandmarkKind::from_code(code).map(Self::Landmark),
         })
     }
@@ -108,6 +119,10 @@ impl FoundKind {
             Self::Beach => "praia",
             Self::Peak => "pico",
             Self::Station => "estação",
+            Self::Village => "vila",
+            Self::Bay => "baía",
+            Self::Park => "parque",
+            Self::Airport => "aeroporto",
             Self::Landmark(kind) => kind.word(),
         }
     }
@@ -156,7 +171,9 @@ impl SearchIndex {
             .chain(landmarks.attributions.iter().cloned())
             .collect::<Vec<_>>()
             .join("; ");
-        Self::parse(attribution, text).map(Some).map_err(invalid)
+        let mut index = Self::parse(attribution, text).map_err(invalid)?;
+        index.shards = Shards::open(&folder.join("world"))?.map(Box::new);
+        Ok(Some(index))
     }
 
     fn parse(attribution: String, text: String) -> Result<Self, String> {
@@ -186,6 +203,7 @@ impl SearchIndex {
             text,
             entries,
             words,
+            shards: None,
         })
     }
 

@@ -64,6 +64,39 @@ fn paints_areas_with_holes_and_thin_lines_over_the_tile() {
     assert_eq!(painted.image.mips.len(), 10);
 }
 
+#[test]
+fn paints_the_world_tile_that_holds_the_terrain_tile() {
+    let folder = Folder::new();
+    let tile = TileId::containing(12, 48.85, 2.35);
+    let holder = TileId::containing(7, 48.85, 2.35);
+    let bounds = tile.bounds();
+    let middle = bounds.latitude(0.5);
+    let content = format!(
+        r#"{{"rivers":[{{"id":1,"name":"La Seine","class":"river","rank":5,"points":[[{},{middle}],[{},{middle}]]}}],"areas":[]}}"#,
+        bounds.longitude(0.0),
+        bounds.longitude(1.0),
+    );
+    folder.write(
+        "rivers/metadata.json",
+        br#"{"source":"s","attribution":"a","license":"l","levels":[3,7],"tiled_levels":[7],"encoding":"zlib-json"}"#,
+    );
+    folder.write(
+        &format!("rivers/7/{}/{}.bin", holder.x, holder.y),
+        &deflate(content.as_bytes()),
+    );
+    let atlas = atlas(&folder);
+    let painted = atlas.paint(tile);
+    assert!(painted.problem.is_none());
+    assert!(inland_at(&painted.image, tile, middle, bounds.longitude(0.5)) > 100);
+    let cell = atlas.name_cell(48.85, 2.35).unwrap();
+    assert_eq!(atlas.names_around(cell)[0].name, "La Seine");
+    folder.write(
+        "regions/paris/rivers/metadata.json",
+        br#"{"source":"s","attribution":"a","license":"l","levels":[14],"encoding":"zlib-json","bounds":[2.0,48.0,3.0,49.0]}"#,
+    );
+    assert!(self::atlas(&folder).names_around(cell).is_empty());
+}
+
 fn salt_at(image: &WaterImage, tile: TileId, latitude: f64, longitude: f64) -> u8 {
     let (column, row) = tile.bounds().fractions(latitude, longitude);
     let texel = |fraction: f64| ((fraction * image.size as f64) as usize).min(image.size - 1);

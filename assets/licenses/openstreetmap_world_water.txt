@@ -1,0 +1,11 @@
+data/rivers, level 7: rivers, canals, lakes and reservoirs of the world.
+(c) OpenStreetMap contributors, Open Database License (ODbL) 1.0
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Read from the water layer of the Protomaps basemap build 20261226
+(https://build.protomaps.com), zoom 10, by HTTP range requests.
+Protomaps basemap tiles are an ODbL Produced Work of OpenStreetMap.
+https://docs.protomaps.com/basemaps/downloads
+
+Levels 3 and 6 of data/rivers stay Natural Earth 1:10m, public domain.

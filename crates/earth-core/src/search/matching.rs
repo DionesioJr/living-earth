@@ -55,13 +55,31 @@ impl SearchIndex {
     pub fn find(&self, query: &str, limit: usize) -> Vec<Found> {
         let query = normalize(query);
         let tokens: Vec<&str> = query.split(' ').filter(|token| !token.is_empty()).collect();
+        if tokens.is_empty() {
+            return Vec::new();
+        }
+        let mut found = self.matches(&query, &tokens, limit);
+        if let Some(shard) = self.shards.as_ref().and_then(|all| all.for_query(&query)) {
+            found.extend(shard.matches(&query, &tokens, limit));
+            found.sort_by_key(|(tier, score, _)| (*tier, *score));
+            found.truncate(limit);
+        }
+        found.into_iter().map(|(_, _, place)| place).collect()
+    }
+
+    fn matches(
+        &self,
+        query: &str,
+        tokens: &[&str],
+        limit: usize,
+    ) -> Vec<(u8, Reverse<u16>, Found)> {
         let Some(first) = tokens.first() else {
             return Vec::new();
         };
         let mut ranked = if tokens.len() == 1 {
-            self.ranked_by_word(&query, limit)
+            self.ranked_by_word(query, limit)
         } else {
-            self.ranked_by_tier(first, &query, &tokens)
+            self.ranked_by_tier(first, query, tokens)
         };
         if ranked.len() > limit {
             ranked.select_nth_unstable(limit);
@@ -70,7 +88,10 @@ impl SearchIndex {
         ranked.sort_unstable();
         ranked
             .into_iter()
-            .filter_map(|(_, _, index)| self.found(&self.entries[index as usize]))
+            .filter_map(|(tier, score, index)| {
+                let place = self.found(&self.entries[index as usize])?;
+                Some((tier, score, place))
+            })
             .collect()
     }
 

@@ -1,6 +1,7 @@
 import math
 import unicodedata
 from collections import defaultdict
+from functools import lru_cache
 
 from geography import Point, distance_km
 
@@ -21,17 +22,26 @@ WEIGHTS = {
     "neighbourhood": 2.8,
     "locality": 2.0,
     "station": 1.0,
+    "bay": 2.2,
+    "airport": 2.3,
+    "park": 1.8,
 }
 
 
+ASCII_PLAIN = {code: chr(code).lower() if chr(code).isalnum() else " " for code in range(128)}
+
+
+@lru_cache(maxsize=1 << 17)
 def normalize(text: str) -> str:
+    if text.isascii():
+        return " ".join(text.translate(ASCII_PLAIN).split())
     decomposed = unicodedata.normalize("NFKD", text.casefold().translate(PLAIN_LETTERS))
     letters = (c if c.isalnum() else " " for c in decomposed if not unicodedata.combining(c))
     return " ".join("".join(letters).split())
 
 
 def score(kind: str, population: int, country: str | None, rank: int = 12) -> float:
-    if kind == "city":
+    if kind in ("city", "village"):
         weight = math.log10(population + 100)
     else:
         weight = WEIGHTS[kind]

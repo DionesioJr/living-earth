@@ -2,7 +2,8 @@ import json
 import os
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[2] / "data"
+DATA = Path(os.environ.get("EARTH_DATA") or Path(__file__).resolve().parents[2] / "data")
+OUTPUT_ROOT = Path(os.environ.get("EARTH_WORLD_OUTPUT") or DATA)
 SOURCE = DATA / "source/rivers"
 WORLD = "world"
 WORLD_BOUNDS = (-180.0, -90.0, 180.0, 90.0)
@@ -44,4 +45,4 @@ def openstreetmap_path(region: str) -> Path:
 
 
 def output_path(dataset: str) -> Path:
-    return DATA / "rivers" if dataset == WORLD else REGIONS_DIR / dataset / "rivers"
+    return OUTPUT_ROOT / "rivers" if dataset == WORLD else REGIONS_DIR / dataset / "rivers"

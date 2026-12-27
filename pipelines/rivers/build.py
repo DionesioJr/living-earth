@@ -54,16 +54,16 @@ def collect_tiles(rivers: Iterable[River], areas: Iterable[Area], grid: Grid) ->
     return tiles
 
 
-def publish_tiles(tiles: Tiles, output: Path) -> int:
+def publish_tiles(tiles: Tiles, output: Path, remove_others: bool = True, compression: int = 9) -> int:
     size = 0
     for x in {x for x, _ in tiles}:
         (output / str(x)).mkdir(parents=True, exist_ok=True)
     for (x, y), content in tiles.items():
         text = f'{{"rivers":[{",".join(content["rivers"])}],"areas":[{",".join(content["areas"])}]}}'
-        compressed = zlib.compress(text.encode(), 9)
+        compressed = zlib.compress(text.encode(), compression)
         (output / str(x) / f"{y}.bin").write_bytes(compressed)
         size += len(compressed)
-    for path in output.glob("*/*.bin"):
+    for path in output.glob("*/*.bin") if remove_others else ():
         if (int(path.parent.name), int(path.stem)) not in tiles:
             path.unlink()
     return size

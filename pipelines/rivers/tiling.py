@@ -99,6 +99,8 @@ def clip_area(geometry: BaseGeometry, grid: Grid) -> Iterator[tuple[Tile, list[l
     for polygon in polygons_of(repair(geometry, grid.decimals)):
         shell, *holes = [grid.split(ring) for ring in rings_of(polygon)]
         divided = Polygon(shell, holes)
+        if not divided.is_valid:
+            divided = make_valid(divided, method="structure", keep_collapsed=False)
         west, south, east, north = divided.bounds
         left, top = grid.tile_of((max(west, grid.bounds[0]), min(north, grid.bounds[3])))
         right, bottom = grid.tile_of((min(east, grid.bounds[2]), max(south, grid.bounds[1])))

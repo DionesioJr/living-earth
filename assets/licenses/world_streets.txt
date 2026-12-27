@@ -1,0 +1,12 @@
+Estradas, semáforos e travessias do mundo (data/streets)
+
+Dados: Overture Maps Foundation, temas transportation (segment) e base (infrastructure), versão 2026-12-16.0
+© colaboradores do OpenStreetMap, Overture Maps Foundation. O tema transportation inclui dados da TomTom.
+Licença: Open Database License (ODbL) 1.0
+https://opendatacommons.org/licenses/odbl/1-0/
+https://www.openstreetmap.org/copyright
+https://docs.overturemaps.org/attribution/
+
+Os dados foram filtrados por classe, simplificados e reorganizados em blocos. A base resultante segue a mesma
+licença: quem a redistribuir mantém o crédito e compartilha as alterações sob a ODbL.
+Gerado por pipelines/streets/global.
