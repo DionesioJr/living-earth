@@ -16,6 +16,7 @@ Orientação para o Claude Code em `earth/`. As regras gerais ficam no [`CLAUDE.
 - Exceção: o Recife é prioridade. Tudo o que melhora o realismo do Recife segue sozinho, uma etapa após a outra, em paralelo quando não mexer nos mesmos arquivos. Cidades novas e o resto continuam esperando pedido. Decidido em 25/12/2026. **Suspensa desde 26/12/2026, 16h50**: nenhuma tarefa nova, nem do Recife, até o usuário pedir. Só registrar no backlog. As que já rodavam vão até o fim. Continuam permitidos o conserto de problema sério, como o da abertura, e a correção dos débitos técnicos já relatados.
 - **Prioridade desde 26/12/2026: qualidade mais alta (perfil Máximo) com mais de 24 FPS nesta máquina.** Otimizar sem cortar: nenhum detalhe, alcance ou resolução diminui sem a permissão do usuário. O tempo ganho serve para melhorar e criar mais detalhes. Substitui a regra de 25/12/2026 que aceitava FPS baixo.
 - A luz é sempre natural, como o planeta realmente é. Decidido em 25/12/2026.
+- **O critério é o mundo real, não o gosto, em todo o mapa**: nuvem, água, rua, prédio e planta são comparados com como são de verdade, por foto de fonte confiável ou observação do lugar, e voltam para correção até ficarem o mais próximo possível. Não perguntar ao usuário se está bonito. Decidido em 27/12/2026.
 
 ## Idioma do código
 
