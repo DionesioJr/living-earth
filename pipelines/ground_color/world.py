@@ -9,6 +9,8 @@ import multiprocessing
 import os
 import re
 import shutil
+import threading
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -32,6 +34,9 @@ DEGREE_PIXELS = 750
 OVERVIEW = 3
 FULL_REFLECTANCE = 5_000.0
 QUALITY = 82
+KEPT = Path.home() / ".cache/earth-world-color"
+MOST_KEPT = 800
+DOWNLOADS = 10
 SMALLEST_FREE_BYTES = 6_000_000_000
 NAME = re.compile(r"_([NS])(\d+)([EW])(\d+)_S2RGBNIR\.tif$")
 
@@ -47,7 +52,27 @@ def scenes() -> dict[tuple[int, int], str]:
     return found
 
 
+def kept_path(path: str) -> Path:
+    return KEPT / (Path(path).stem + ".npy")
+
+
 def read_scene(path: str) -> np.ndarray:
+    kept = kept_path(path)
+    try:
+        return np.load(kept)
+    except (OSError, ValueError, EOFError):
+        pixels = download(path)
+    KEPT.mkdir(parents=True, exist_ok=True)
+    if len(os.listdir(KEPT)) >= MOST_KEPT:
+        return pixels
+    temporary = kept.with_suffix(f".{os.getpid()}.{threading.get_ident()}.new")
+    with temporary.open("wb") as target:
+        np.save(target, pixels)
+    temporary.replace(kept)
+    return pixels
+
+
+def download(path: str) -> np.ndarray:
     for attempt in range(4):
         try:
             with rasterio.open(f"s3://{path}", OVERVIEW_LEVEL=OVERVIEW) as source:
@@ -91,21 +116,30 @@ def write_tile(output: Path, level: int, x: int, y: int, linear: np.ndarray) -> 
     temporary.replace(path)
 
 
-def build_block(output: Path, x: int, y: int, found: dict[tuple[int, int], str]) -> int:
+def scenes_of(x: int, y: int, found: dict[tuple[int, int], str]) -> dict[tuple[int, int], str]:
     size = 180 / (1 << BLOCK)
     west, north = x * size - 180, 90 - y * size
-    left, top = math.floor(west) - 1, math.ceil(north) + 1
-    across, down = math.ceil(west + size) + 1 - left, top - math.floor(north - size) + 1
-    mosaic = np.zeros((down * DEGREE_PIXELS, across * DEGREE_PIXELS, 3), np.uint16)
+    left, top = math.floor(west), math.ceil(north)
+    across, down = math.ceil(west + size) - left, top - math.floor(north - size)
     wanted = {}
     for (south, tile_west), path in found.items():
         column = (tile_west - left) % 360
         row = top - south - 1
         if column < across and 0 <= row < down:
             wanted[row, column] = path
+    return wanted
+
+
+def build_block(output: Path, x: int, y: int, found: dict[tuple[int, int], str]) -> int:
+    wanted = scenes_of(x, y, found)
     if not wanted:
         return 0
-    with ThreadPoolExecutor(8) as pool:
+    size = 180 / (1 << BLOCK)
+    west, north = x * size - 180, 90 - y * size
+    left, top = math.floor(west), math.ceil(north)
+    across, down = math.ceil(west + size) - left, top - math.floor(north - size)
+    mosaic = np.zeros((down * DEGREE_PIXELS, across * DEGREE_PIXELS, 3), np.uint16)
+    with ThreadPoolExecutor(DOWNLOADS) as pool:
         for (row, column), pixels in zip(wanted, pool.map(read_scene, wanted.values())):
             at = np.s_[row * DEGREE_PIXELS:(row + 1) * DEGREE_PIXELS, column * DEGREE_PIXELS:(column + 1) * DEGREE_PIXELS]
             mosaic[at] = pixels.transpose(1, 2, 0)
@@ -113,11 +147,13 @@ def build_block(output: Path, x: int, y: int, found: dict[tuple[int, int], str])
     steps = (np.arange(side) + 0.5) * size / side
     rows = (top - north + steps) * DEGREE_PIXELS - 0.5
     columns = (west - left + steps) * DEGREE_PIXELS - 0.5
+    rows = np.clip(rows, 0, mosaic.shape[0] - 1)
+    columns = np.clip(columns, 0, mosaic.shape[1] - 1)
     near = np.ix_(np.round(rows).astype(int), np.round(columns).astype(int))
     valid = mosaic[near].any(axis=2)
     if not valid.any():
         return 0
-    grid = np.meshgrid(rows, columns, indexing="ij")
+    grid = np.meshgrid(rows.astype(np.float32), columns.astype(np.float32), indexing="ij")
     color = np.stack([
         map_coordinates(mosaic[..., band].astype(np.float32), grid, order=1, mode="nearest") for band in range(3)
     ], axis=2) / FULL_REFLECTANCE
@@ -161,7 +197,7 @@ def build_parents(output: Path, workers: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gera a cor do chão do planeta a partir da composição Sentinel-2 aberta.")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--around", type=float, nargs=2, action="append", metavar=("LATITUDE", "LONGITUDE"))
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
@@ -175,6 +211,7 @@ def main() -> None:
     done = set(record.read_text().split()) if record.exists() else set()
     todo = sorted(block for block in blocks if f"{block[0]}_{block[1]}" not in done)
     print(len(found), "scenes", len(todo), "of", len(blocks), "blocks", flush=True)
+    uses = Counter(path for block in todo for path in scenes_of(*block, found).values())
     tiles = 0
     with ProcessPoolExecutor(options.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         jobs = {pool.submit(build_block, options.output, *block, found): block for block in todo}
@@ -182,6 +219,10 @@ def main() -> None:
             tiles += job.result()
             with record.open("a") as target:
                 target.write("{}_{}\n".format(*jobs[job]))
+            for path in scenes_of(*jobs[job], found).values():
+                uses[path] -= 1
+                if uses[path] == 0:
+                    kept_path(path).unlink(missing_ok=True)
             if count % 5 == 0:
                 print(count, "of", len(todo), "blocks", tiles, "tiles", flush=True)
             if shutil.disk_usage(options.output).free < SMALLEST_FREE_BYTES:
