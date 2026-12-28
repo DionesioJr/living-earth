@@ -234,8 +234,7 @@ Analisado em 28/12/2026, a pedido do usuário, com Nova York fotografada de cinc
 
 | Item | O que falta | I | C | F | ICE |
 |---|---|---|---|---|---|
-| 114 | Vista de satélite sem nuvens: um botão que limpa o céu ao olhar de cima. As nuvens seguem a previsão real, e em 28/12/2026 Nova York estava encoberta: de 12 a 90 km a tela fica branca, e a 700 m a câmera fica dentro da nuvem | 9 | 10 | 9 | 810 |
-| 115 | Imagem de satélite do planeta inteiro. Hoje, fora das cidades prontas, o chão é uma cor lisa. Fonte testada em Nova York: composição Sentinel-2 de 2021 do ESA WorldCover (CC BY 4.0, `s3://esa-worldcover-s2/rgbnir/2021`). Estimativa: cerca de 3,5 GB com um ponto a cada 160 m, ou 14 GB a cada 80 m | 10 | 9 | 7 | 630 |
+| 115 | **Em execução desde 28/12/2026.** Imagem de satélite do planeta inteiro (`ground_color/world.py`, `world_color.rs`). Hoje, fora das cidades prontas, o chão é uma cor lisa. Fonte testada em Nova York: composição Sentinel-2 de 2021 do ESA WorldCover (CC BY 4.0, `s3://esa-worldcover-s2/rgbnir/2021`). Estimativa: cerca de 3,5 GB com um ponto a cada 160 m, ou 14 GB a cada 80 m | 10 | 9 | 7 | 630 |
 | 116 | Imagem de satélite de 10 m nas maiores cidades do mundo, da mesma fonte. Mostra quarteirões, parques e avenidas, mas não cada casa. Estimativa: 2,4 GB para 300 cidades | 8 | 9 | 7 | 504 |
 | 117 | Contorno preciso do litoral, de rios largos e de portos no mundo. A máscara atual tem um ponto a cada 460 m, e em Manhattan as ruas entram na água. Fonte a usar: linha de costa do OpenStreetMap e água do WorldCover, de 10 m | 8 | 9 | 6 | 432 |
 | 118 | Prédios nas grandes cidades do mundo, começando por Nova York, Paris, Londres e Tóquio. Hoje a Times Square é uma rua sobre um gramado. Fonte: Overture (ODbL), com altura só em parte. O Rio, com 2,3 milhões de prédios, ocupa 150 MB | 10 | 8 | 5 | 400 |

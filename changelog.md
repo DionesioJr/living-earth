@@ -19,6 +19,8 @@ Atualizado em 27/12/2026, 15h. Detalhes em [`backlog.md`](./backlog.md).
 1. Detalhe completo no resto do mundo, que depende de espaço em disco.
 
 ## 28/12/2026
+- **Muros do Recife de volta:** 253 blocos do centro estavam sem muros e quintais desde a retirada dos prédios sobrepostos, porque a lista apontava para a numeração antiga. 774 mil religados, e `check_city.py` agora detecta o caso.
+- **Botão "Céu limpo" (Z)** na tela, que esconde as nuvens e depois as devolve na qualidade de antes (`viewer/settings_view.rs`).
 - **Caminhos do mundo inteiro:** 20,6 milhões de km de estradas de terra, 8,7 de vias de serviço, 5,5 de trilhas, 2,7 de calçadas e 0,5 de ciclovias (Overture e OpenStreetMap, `streets/global/minor.py`), em 2,6 GB. Conferido em Paris, Kyoto, Quênia e Alpes.
 
 ## 27/12/2026
