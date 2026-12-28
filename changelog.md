@@ -18,6 +18,9 @@ Atualizado em 27/12/2026, 15h. Detalhes em [`backlog.md`](./backlog.md).
 **Próximo**
 1. Detalhe completo no resto do mundo, que depende de espaço em disco.
 
+## 28/12/2026
+- **Caminhos do mundo inteiro:** 20,6 milhões de km de estradas de terra, 8,7 de vias de serviço, 5,5 de trilhas, 2,7 de calçadas e 0,5 de ciclovias (Overture e OpenStreetMap, `streets/global/minor.py`), em 2,6 GB. Conferido em Paris, Kyoto, Quênia e Alpes.
+
 ## 27/12/2026
 - **Velocidade no Máximo, segunda etapa, com a mesma imagem:** no Marco Zero, parado, o quadro leva cerca de metade do tempo. Árvores distantes vizinhas vão à placa em um comando só (`vegetation/draw.rs`), e a resposta sobre o que está escondido é reaproveitada com a câmera parada (`visibility/hidden.rs`). As paredes maciças têm a profundidade calculada antes da pintura, para não pintar o que está tapado (`layers/buildings.rs`, `cells/facing.rs`).
 - **Perfil "Máximo leve"** para computador fraco: tudo o que o Máximo mostra, com a cena em 77% e ampliada. O Máximo não muda, e um teste impede que seja reduzido (`settings.rs`).
