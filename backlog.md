@@ -228,6 +228,24 @@ Pausa pedida pelo usuário em 26/12/2026: nenhuma tarefa nova até ele pedir. As
 | Mapas do Google | **Decidido não fazer agora**: os termos proíbem guardar os dados e misturá-los com outros mapas |
 | Cidades 3D do Google ou do Cesium pela internet | **Decidido não fazer**: o programa é todo offline |
 
+## Mapa do mundo: o que falta
+
+Analisado em 28/12/2026, a pedido do usuário, com Nova York fotografada de cinco alturas (`screenshot/tests/2026-12-28_gaps`). Tamanhos são estimativas. Todos **Pronto para começar**, à espera do pedido.
+
+| Item | O que falta | I | C | F | ICE |
+|---|---|---|---|---|---|
+| 114 | Vista de satélite sem nuvens: um botão que limpa o céu ao olhar de cima. As nuvens seguem a previsão real, e em 28/12/2026 Nova York estava encoberta: de 12 a 90 km a tela fica branca, e a 700 m a câmera fica dentro da nuvem | 9 | 10 | 9 | 810 |
+| 115 | Imagem de satélite do planeta inteiro. Hoje, fora das cidades prontas, o chão é uma cor lisa. Fonte testada em Nova York: composição Sentinel-2 de 2021 do ESA WorldCover (CC BY 4.0, `s3://esa-worldcover-s2/rgbnir/2021`). Estimativa: cerca de 3,5 GB com um ponto a cada 160 m, ou 14 GB a cada 80 m | 10 | 9 | 7 | 630 |
+| 116 | Imagem de satélite de 10 m nas maiores cidades do mundo, da mesma fonte. Mostra quarteirões, parques e avenidas, mas não cada casa. Estimativa: 2,4 GB para 300 cidades | 8 | 9 | 7 | 504 |
+| 117 | Contorno preciso do litoral, de rios largos e de portos no mundo. A máscara atual tem um ponto a cada 460 m, e em Manhattan as ruas entram na água. Fonte a usar: linha de costa do OpenStreetMap e água do WorldCover, de 10 m | 8 | 9 | 6 | 432 |
+| 118 | Prédios nas grandes cidades do mundo, começando por Nova York, Paris, Londres e Tóquio. Hoje a Times Square é uma rua sobre um gramado. Fonte: Overture (ODbL), com altura só em parte. O Rio, com 2,3 milhões de prédios, ocupa 150 MB | 10 | 8 | 5 | 400 |
+| 119 | Imagem de 2 m para o Brasil fora das cidades prontas, em que as casas começam a aparecer: CBERS-4A do INPE (CC BY 4.0), já usada nas cidades | 7 | 8 | 5 | 280 |
+| 120 | Relevo fino no mundo: hoje uma medida a cada 460 m, com montanhas em facetas (visto em Zermatt). Fonte: Copernicus GLO-30 | 7 | 9 | 4 | 252 |
+| 121 | Chão visto de perto fora das cidades: textura de grama, terra, areia, rocha e neve conforme o tipo de solo do WorldCover, no lugar do verde liso | 6 | 8 | 5 | 240 |
+| 122 | Árvores e florestas no mundo, pela altura de copa da Meta/WRI e pelo WorldCover (CC BY 4.0) | 7 | 7 | 4 | 196 |
+
+Limite conhecido: imagem em que se vê cada casa (30 a 50 cm) não existe aberta para o mundo todo. A do Google não pode ser guardada nem usada. Nas cidades, as casas aparecem pelos prédios desenhados (item 118).
+
 ## Débito técnico
 
 | Item | Onde | I | C | F | Score |
