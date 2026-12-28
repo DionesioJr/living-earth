@@ -10,12 +10,14 @@ use crate::camera::{CameraMode, Pose};
 use crate::format;
 use crate::menu::mode_name;
 use crate::renderer::{Anchor, Label, Panel};
-use crate::settings::{Choice, Overlay, Profile};
+use crate::settings::{Choice, Clouds, Overlay, Profile};
 use crate::settings_panel::{Hit, LINES, Line, profile_explanation};
 
 const BUTTON_TEXT: &str = "Configurações (F9)";
 const WALK_TEXT: &str = "Caminhar (Enter)";
 const FLY_TEXT: &str = "Voltar a voar (Enter)";
+const CLEAR_SKY_TEXT: &str = "Céu limpo (Z)";
+const CLOUDS_TEXT: &str = "Mostrar nuvens (Z)";
 const SUGGESTION_TEXT: &str = "O mapa está muito lento neste computador.";
 const OPEN_TEXT: &str = "[Ver configurações]";
 const DISMISS_TEXT: &str = "[Não mostrar de novo]";
@@ -95,7 +97,7 @@ impl Viewer {
         let size = 14.0 * self.text_scale;
         Rect {
             left: button.right - text_width(FLY_TEXT, size) - size,
-            bottom: button.bottom + size * 2.4,
+            bottom: button.bottom + size * 4.8,
             ..button
         }
     }
@@ -127,13 +129,13 @@ impl Viewer {
             TEXT_COLOR,
         ));
         self.ui.buttons.push((button, Button::OpenSettings));
-        self.draw_walk_button(hud, button, size);
+        self.draw_view_buttons(hud, button, size);
         if self.ui.suggests_lighter() {
             self.draw_suggestion(hud, (width, height));
         }
     }
 
-    fn draw_walk_button(&mut self, hud: &mut Hud, above: Rect, size: f64) {
+    fn draw_view_buttons(&mut self, hud: &mut Hud, above: Rect, size: f64) {
         if self.camera.body() != Body::Earth {
             return;
         }
@@ -142,13 +144,31 @@ impl Viewer {
         } else {
             WALK_TEXT
         };
-        let wide = text_width(text, size) + size;
         let top = above.top + size * 2.4;
-        let button = area(above.right - wide, top, wide, size * 2.0);
+        self.draw_button(hud, (above.right, top), size, (text, Button::Walk));
+        let has_clouds = self.settings.current.graphics.clouds != Clouds::Off;
+        let sky = if has_clouds {
+            CLEAR_SKY_TEXT
+        } else {
+            CLOUDS_TEXT
+        };
+        let below = (above.right, top + size * 2.4);
+        self.draw_button(hud, below, size, (sky, Button::ToggleClouds));
+    }
+
+    fn draw_button(
+        &mut self,
+        hud: &mut Hud,
+        (right, top): (f64, f64),
+        size: f64,
+        (text, action): (&str, Button),
+    ) {
+        let wide = text_width(text, size) + size;
+        let button = area(right - wide, top, wide, size * 2.0);
         hud.panels.push(filled(button, BUTTON_COLOR));
         let at = (button.left + size / 2.0, button.top + size * 0.4);
         hud.labels.push(label(text, at, size, TEXT_COLOR));
-        self.ui.buttons.push((button, Button::Walk));
+        self.ui.buttons.push((button, action));
     }
 
     fn draw_suggestion(&mut self, hud: &mut Hud, (width, height): (f64, f64)) {

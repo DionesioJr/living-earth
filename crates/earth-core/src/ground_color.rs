@@ -203,7 +203,7 @@ fn composed(folder: &Path, level: u8, tile: TileId) -> Result<Vec<[f32; 4]>, Dat
     Ok(pixels)
 }
 
-fn decoded(folder: &Path, tile: TileId) -> Result<Option<Vec<u8>>, DataError> {
+pub(crate) fn decoded(folder: &Path, tile: TileId) -> Result<Option<Vec<u8>>, DataError> {
     let path = folder.join(format!("{}/{}/{}.jpg", tile.level, tile.x, tile.y));
     let Some(bytes) = read_optional(&path)? else {
         return Ok(None);

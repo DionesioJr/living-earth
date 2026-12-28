@@ -27,6 +27,7 @@ const NO_INTERIOR_REACH: f64 = 0.001;
 pub(super) enum Button {
     OpenSettings,
     Walk,
+    ToggleClouds,
     DismissSuggestion,
 }
 
@@ -37,6 +38,7 @@ pub struct SettingsUi {
     pub(super) buttons: Vec<(Rect, Button)>,
     slow_windows: u32,
     shadows_before: Shadows,
+    clouds_before: Clouds,
     facades_before: Facades,
     names_before: Names,
 }
@@ -50,6 +52,7 @@ impl Default for SettingsUi {
             buttons: Vec::new(),
             slow_windows: 0,
             shadows_before: Shadows::Complete,
+            clouds_before: Clouds::Normal,
             facades_before: Facades::Complete,
             names_before: Names::All,
         }
@@ -273,13 +276,14 @@ impl Viewer {
     }
 
     pub(super) fn toggle_clouds(&mut self) {
-        self.change_graphics(|settings| {
-            settings.graphics.clouds = if settings.graphics.clouds == Clouds::Off {
-                Clouds::Normal
-            } else {
-                Clouds::Off
-            };
-        });
+        let shown = self.settings.current.graphics.clouds;
+        let next = if shown == Clouds::Off {
+            self.ui.clouds_before
+        } else {
+            self.ui.clouds_before = shown;
+            Clouds::Off
+        };
+        self.change_graphics(|settings| settings.graphics.clouds = next);
     }
 
     pub(super) fn toggle_physical_sky(&mut self) {
@@ -412,6 +416,7 @@ impl Viewer {
         match clicked {
             Some(Button::OpenSettings) => self.open_settings(),
             Some(Button::Walk) => self.toggle_walking(),
+            Some(Button::ToggleClouds) => self.toggle_clouds(),
             Some(Button::DismissSuggestion) => {
                 self.ui.slow_windows = 0;
                 self.settings

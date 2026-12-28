@@ -5,12 +5,14 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use earth_core::data_file::DataError;
 use earth_core::ground_color::GroundColorStore;
 use earth_core::ground_cover::{GroundCoverImage, GroundCoverStore};
 use earth_core::mesh::{Surroundings, TerrainMesh};
 use earth_core::terrain::{Heightfield, TerrainCatalog, TerrainError, TerrainStore};
 use earth_core::tile::TileId;
 use earth_core::water_layer::{WaterAtlas, WaterImage};
+use earth_core::world_color::WorldColorStore;
 
 const WORKERS: usize = 3;
 
@@ -51,6 +53,30 @@ impl TerrainFolders {
     pub fn open(&self) -> Result<TerrainStore, TerrainError> {
         TerrainStore::open(&self.global, &self.regions)
     }
+
+    fn world_color(&self) -> Result<Option<Arc<WorldColorStore>>, DataError> {
+        let folder = std::env::var_os("EARTH_WORLD_COLOR")
+            .map_or_else(|| self.global.with_file_name("ground_color"), PathBuf::from);
+        Ok(WorldColorStore::open(&folder)?.map(Arc::new))
+    }
+}
+
+struct Paints {
+    water: Arc<WaterAtlas>,
+    ground_cover: Arc<GroundCoverStore>,
+    ground_color: Arc<GroundColorStore>,
+    world_color: Option<Arc<WorldColorStore>>,
+}
+
+impl Paints {
+    fn cover(&self, tile: TileId) -> Result<Option<GroundCoverImage>, DataError> {
+        let sand = self.ground_cover.paint(tile)?;
+        let painted = self.ground_color.paint(tile, sand)?;
+        match &self.world_color {
+            Some(world) => world.under(tile, painted),
+            None => Ok(painted),
+        }
+    }
 }
 
 struct State {
@@ -70,6 +96,7 @@ pub struct Loader {
     events: Receiver<LoaderEvent>,
     ground_cover: Arc<GroundCoverStore>,
     ground_color: Arc<GroundColorStore>,
+    world_color: Option<Arc<WorldColorStore>>,
 }
 
 impl Shared {
@@ -105,11 +132,19 @@ impl Loader {
                 GroundColorStore::default()
             },
         ));
+        let world_color = folders.world_color().unwrap_or_else(|error| {
+            let _ = sender.send(LoaderEvent::Problem(error.to_string()));
+            None
+        });
         for _ in 0..WORKERS {
             let (shared, sender) = (shared.clone(), sender.clone());
-            let (water, ground_cover) = (water.clone(), ground_cover.clone());
-            let ground_color = ground_color.clone();
-            thread::spawn(move || work(&shared, &sender, &water, &ground_cover, &ground_color));
+            let paints = Paints {
+                water: water.clone(),
+                ground_cover: ground_cover.clone(),
+                ground_color: ground_color.clone(),
+                world_color: world_color.clone(),
+            };
+            thread::spawn(move || work(&shared, &sender, &paints));
         }
         let watched = shared.clone();
         thread::spawn(move || watch(&watched, &sender, &folders, known));
@@ -118,11 +153,17 @@ impl Loader {
             events,
             ground_cover,
             ground_color,
+            world_color,
         }
     }
 
     pub fn ground_color(&self) -> Arc<GroundColorStore> {
         self.ground_color.clone()
+    }
+
+    pub fn world_color_credit(&self) -> Option<&str> {
+        let store = self.world_color.as_ref()?;
+        Some(&store.metadata.attribution)
     }
 
     pub fn ground_cover(&self) -> &GroundCoverStore {
@@ -149,13 +190,7 @@ impl Loader {
     }
 }
 
-fn work(
-    shared: &Shared,
-    sender: &Sender<LoaderEvent>,
-    water: &WaterAtlas,
-    ground_cover: &GroundCoverStore,
-    ground_color: &GroundColorStore,
-) {
+fn work(shared: &Shared, sender: &Sender<LoaderEvent>, paints: &Paints) {
     loop {
         let (job, store, generation) = {
             let mut state = shared.lock();
@@ -184,18 +219,15 @@ fn work(
         }
         let mesh = matches!(job, Job::Mesh(_)).then(|| {
             let around = Surroundings::from_store(&store, id);
-            let painted = water.paint(id);
+            let painted = paints.water.paint(id);
             if let Some(error) = painted.problem {
                 let _ = sender.send(LoaderEvent::Problem(error.to_string()));
             }
             let mesh = TerrainMesh::build(id, &loaded.heightfield, &around);
-            let cover = ground_cover
-                .paint(id)
-                .and_then(|sand| ground_color.paint(id, sand))
-                .unwrap_or_else(|error| {
-                    let _ = sender.send(LoaderEvent::Problem(error.to_string()));
-                    None
-                });
+            let cover = paints.cover(id).unwrap_or_else(|error| {
+                let _ = sender.send(LoaderEvent::Problem(error.to_string()));
+                None
+            });
             Box::new((mesh, painted.image, cover))
         });
         let event = LoaderEvent::Loaded {

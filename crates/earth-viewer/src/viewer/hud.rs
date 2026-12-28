@@ -561,6 +561,7 @@ impl Viewer {
                     .credits(latitude, longitude)
                     .map(str::to_owned),
             );
+            credits.extend(self.loader.world_color_credit().map(str::to_owned));
             credits.extend(
                 self.loader
                     .ground_color()
