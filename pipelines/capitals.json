@@ -1,5 +1,5 @@
 {
-  "rio_de_janeiro": {"bounds": [-43.75, -23.08, -43.0, -22.75]},
+  "rio_de_janeiro": {"bounds": [-43.75, -23.08, -43.0, -22.75], "detailed": true, "title": "Rio de Janeiro", "centre": [-43.1762, -22.9068], "detail": [-43.25, -23.008, -43.145, -22.888]},
   "joao_pessoa": {"bounds": [-34.98, -7.26, -34.79, -6.96], "detailed": true, "title": "João Pessoa", "centre": [-34.8805, -7.1185], "detail": [-34.895, -7.158, -34.79, -7.085], "centre_detail": [-34.895, -7.135, -34.815, -7.102]},
   "natal": {"bounds": [-35.34, -5.93, -35.15, -5.69], "ocean_cells": ["S06_00_W035_00"]},
   "maceio": {"bounds": [-35.84, -9.72, -35.65, -9.44]},

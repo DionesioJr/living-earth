@@ -13,9 +13,10 @@ import buildings_of_note_jaboatao as jaboatao
 import buildings_of_note_joao_pessoa as joao_pessoa
 import buildings_of_note_nova_cruz as nova_cruz
 import buildings_of_note_recife as recife
+import buildings_of_note_rio_de_janeiro as rio_de_janeiro
 
 DATA = Path(os.environ.get("EARTH_BUILDINGS_OF_NOTE") or Path(__file__).resolve().parents[2] / "data")
-REGIONS = {"recife": (recife, aurora, jaboatao, nova_cruz), "bonito": (bonito,), "joao_pessoa": (joao_pessoa,), "aracaju": (aracaju,)}
+REGIONS = {"recife": (recife, aurora, jaboatao, nova_cruz), "bonito": (bonito,), "joao_pessoa": (joao_pessoa,), "aracaju": (aracaju,), "rio_de_janeiro": (rio_de_janeiro,)}
 
 
 def main() -> None:

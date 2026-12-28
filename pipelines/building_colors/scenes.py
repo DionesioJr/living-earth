@@ -12,7 +12,7 @@ REGIONS = {
     "recife": (-35.4, -8.6, -34.7, -7.5),
     "fernando_de_noronha": (-32.70, -4.05, -32.15, -3.65),
 }
-CRS = "EPSG:32725"
+CRS = os.environ.get("EARTH_UTM", "EPSG:32725")
 REGIONS |= {name: bounds_of(name) for name in detailed_cities()}
 LEVEL = 14
 TILE_DEGREES = 180 / 2**LEVEL
