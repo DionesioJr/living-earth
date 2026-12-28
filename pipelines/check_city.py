@@ -6,6 +6,7 @@ import json
 import sys
 import tomllib
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +46,20 @@ def problems(subject: dict, folder: Path, ignored: list[str]) -> list[str]:
         share = known_height_share(folder)
         if share < least:
             found.append(f"{share:.0%} dos prédios com altura, mínimo {least:.0%}")
+    if subject["folder"] == "lots" and (loose := unlinked_lots(folder)):
+        found.append(f"{loose} blocos com muros ligados a prédios que mudaram: gerar os lotes de novo")
     return found
+
+
+def unlinked_lots(folder: Path) -> int:
+    def is_loose(path: Path) -> bool:
+        lots = json.loads(zlib.decompress(path.read_bytes()))
+        buildings = folder.parent / "buildings" / path.relative_to(folder)
+        known = json.loads(zlib.decompress(buildings.read_bytes()))["buildings"] if buildings.exists() else []
+        return lots["buildings"] != len(known)
+
+    with ThreadPoolExecutor(12) as pool:
+        return sum(pool.map(is_loose, folder.glob("*/*.bin")))
 
 
 def check(city: str, standard: dict) -> int:
