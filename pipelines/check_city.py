@@ -16,13 +16,15 @@ NOT_CITIES = {"everest", "aconcagua"}
 INLAND = json.loads((ROOT / "pipelines/capitals.json").read_text(encoding="utf-8"))
 
 
-def known_height_share(folder: Path) -> float:
-    known = total = 0
+def height_shares(folder: Path) -> tuple[float, float]:
+    measured = estimated = total = 0
     for path in folder.glob("*/*.bin"):
         buildings = json.loads(zlib.decompress(path.read_bytes()))["buildings"]
         total += len(buildings)
-        known += sum(building["height"] is not None or "estimated_height" in building for building in buildings)
-    return known / max(total, 1)
+        measured += sum(building["height"] is not None for building in buildings)
+        estimated += sum("estimated_height" in building for building in buildings)
+    total = max(total, 1)
+    return measured / total, estimated / total
 
 
 def problems(subject: dict, folder: Path, ignored: list[str]) -> list[str]:
@@ -43,9 +45,11 @@ def problems(subject: dict, folder: Path, ignored: list[str]) -> list[str]:
         if word not in str(metadata.get(key, ""))
     ]
     if least := subject.get("least_known_height"):
-        share = known_height_share(folder)
-        if share < least:
-            found.append(f"{share:.0%} dos prédios com altura, mínimo {least:.0%}")
+        measured, estimated = height_shares(folder)
+        if measured < least:
+            found.append(
+                f"{measured:.0%} dos prédios com altura medida (mais {estimated:.0%} só estimada), mínimo {least:.0%}"
+            )
     if subject["folder"] == "lots" and (loose := unlinked_lots(folder)):
         found.append(f"{loose} blocos com muros ligados a prédios que mudaram: gerar os lotes de novo")
     return found

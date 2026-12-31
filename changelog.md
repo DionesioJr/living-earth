@@ -18,6 +18,9 @@ Atualizado em 27/12/2026, 15h. Detalhes em [`backlog.md`](./backlog.md).
 **Próximo**
 1. Detalhe completo no resto do mundo, que depende de espaço em disco.
 
+## 31/12/2026
+- **Conferência de cidades mede altura de verdade:** `check_city.py` separava os prédios com altura medida dos só estimados pelo `building_heights`, somando os dois no mesmo contador. O limiar `least_known_height` do assunto `buildings` agora olha só a fração medida, e a linha impressa mostra as duas frações separadas (`height_shares`). Backlog 108, parte 1 de 2.
+
 ## 28/12/2026
 - **Muros do Recife de volta:** 253 blocos do centro estavam sem muros e quintais desde a retirada dos prédios sobrepostos, porque a lista apontava para a numeração antiga. 774 mil religados, e `check_city.py` agora detecta o caso.
 - **Botão "Céu limpo" (Z)** na tela, que esconde as nuvens e depois as devolve na qualidade de antes (`viewer/settings_view.rs`).
